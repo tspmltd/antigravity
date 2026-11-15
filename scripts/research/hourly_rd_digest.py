@@ -1,0 +1,896 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""scripts/research/hourly_rd_digest.py — CURSOR x AGY Hourly R&D and Operations Digest.
+
+Collects:
+  1. CURSOR Experiment Ledger Summary (1h / 24h PASS/FAIL breakdown, latest PASS, backlog tasks)
+  2. AGY Services Health & Active Shadow Rules Summary (systemd, active rules, shadow evaluation)
+  3. Critic Sentinel & Audit Health Summary (latest status, alerts, SHA256)
+  4. Dispatches unified hourly digest embed to Discord webhook (stdlib urllib only)
+
+Governance Lock:
+  WIRE = "NO"
+  ENFORCE = 0
+  LIVE = "OFF"
+  AUTO_APPLY_LIVE = False
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+WIRE = "NO"
+ENFORCE = 0
+LIVE = "OFF"
+AUTO_APPLY_LIVE = False
+assert (
+    WIRE == "NO"
+    and ENFORCE == 0
+    and LIVE == "OFF"
+    and AUTO_APPLY_LIVE is False
+), "GOVERNANCE_VIOLATION"
+
+JST = timezone(timedelta(hours=9))
+# CURSOR research / LIVE-waiting strategy alerts (user-designated channel)
+CURSOR_WEBHOOK_ID = "1570612187016339536"
+SPECIFIED_WEBHOOK = (
+    "https://discord.com/api/webhooks/1570612187016339536/"
+    "IrcGwpQ_R2VoKK67bKHHngRXFxTIzwr_nifzNU_knydNKMFkQzfhhI7ZBcv4-w5G7DUy"
+)
+
+DEFAULT_LEDGER_PATH = ROOT / "data" / "audit" / "experiment_ledger.jsonl"
+DEFAULT_BACKLOG_PATH = ROOT / "docs" / "research_backlog.md"
+DEFAULT_ACTIVE_RULES_PATH = ROOT / "data" / "config" / "active_shadow_rules.json"
+DEFAULT_SENTINEL_LOG_PATH = ROOT / "data" / "audit" / "sentinel_audit_log.jsonl"
+DEFAULT_APEX_SHADOW_PATH = ROOT / "data" / "mm_research" / "apex_micro" / "shadow_hourly.jsonl"
+DEFAULT_UNIFIED_LEDGER_PATH = ROOT / "data" / "mm_research" / "unified_dryrun" / "unified_ledger.jsonl"
+DEFAULT_APEX_RULES_PATH = ROOT / "bots" / "apex_micro" / "config" / "active_alpha_rules.json"
+DEFAULT_DIGEST_HISTORY_PATH = ROOT / "data" / "audit" / "hourly_rd_digest_history.jsonl"
+DEFAULT_UNIFIED_HOUR_SNAP_PATH = (
+    ROOT / "data" / "mm_research" / "unified_dryrun" / "unified_hourly_boundary.jsonl"
+)
+
+
+def hour_aligned_bounds(now: Optional[datetime] = None) -> Tuple[datetime, datetime]:
+    """Completed clock hour [H-1:00, H:00) in JST — matches Unified :00 report boundary."""
+    now = now or datetime.now(JST)
+    hour_end = now.replace(minute=0, second=0, microsecond=0)
+    hour_start = hour_end - timedelta(hours=1)
+    return hour_start, hour_end
+
+
+def _parse_trade_ts(t: Dict[str, Any]) -> Optional[datetime]:
+    t_str = t.get("exit_time") or t.get("time") or t.get("entry_time")
+    if not t_str:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(t_str))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=JST)
+        return dt.astimezone(JST)
+    except Exception:
+        return None
+
+
+def compute_unified_1h_from_ledger(
+    unified_ledger_path: Path,
+    hour_start: datetime,
+    hour_end: datetime,
+) -> Dict[str, Any]:
+    """Count UNIFIED trades in [hour_start, hour_end) using exit/time stamps."""
+    trades = 0
+    pnl_jpy = 0.0
+    ret_bps: List[float] = []
+    if not unified_ledger_path.exists():
+        return {
+            "trades_count": 0,
+            "pnl_jpy": 0.0,
+            "mean_ret_bp": 0.0,
+            "pnl_bp": 0.0,
+            "window_start_jst": hour_start.isoformat(),
+            "window_end_jst": hour_end.isoformat(),
+        }
+    # Scan from end; stop once timestamps fall before hour_start
+    try:
+        with unified_ledger_path.open("r", encoding="utf-8", errors="replace") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            # Read up to last ~8MB (covers multi-hour high-volume)
+            f.seek(max(0, size - 8 * 1024 * 1024))
+            if size > 8 * 1024 * 1024:
+                f.readline()
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    t = json.loads(line)
+                except Exception:
+                    continue
+                dt = _parse_trade_ts(t)
+                if dt is None:
+                    continue
+                if dt < hour_start:
+                    continue
+                if dt >= hour_end:
+                    continue
+                trades += 1
+                pnl_jpy += float(t.get("pnl_jpy", 0.0) or 0.0)
+                ret_bps.append(float(t.get("ret_bp", 0.0) or 0.0))
+    except Exception:
+        pass
+    mean_ret = (sum(ret_bps) / len(ret_bps)) if ret_bps else 0.0
+    pnl_bp = float(sum(ret_bps))
+    return {
+        "trades_count": trades,
+        "pnl_jpy": round(pnl_jpy, 2),
+        "mean_ret_bp": round(mean_ret, 4),
+        "pnl_bp": round(pnl_bp, 4),
+        "window_start_jst": hour_start.isoformat(),
+        "window_end_jst": hour_end.isoformat(),
+    }
+
+
+def append_digest_history(record: Dict[str, Any], path: Path = DEFAULT_DIGEST_HISTORY_PATH) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def append_unified_hour_snapshot(
+    record: Dict[str, Any], path: Path = DEFAULT_UNIFIED_HOUR_SNAP_PATH
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+# CURSOR LIVE-waiting strategy display names (technical id → 通称)
+STRATEGY_ALIASES: Dict[str, str] = {
+    "P8_PASS": "PegTrail",
+    "Phase8 P8_PASS": "PegTrail",
+    "MakerOffset_TrailTP15": "PegTrail",
+    "ML_VACUUM_VETO_20261113_150725": "VacuumGate",
+    "ML_VACUUM_VETO": "VacuumGate",
+    "ML_FRESH_COMBO_20261113_150725": "FreshCombo",
+    "ML_FRESH_COMBO": "FreshCombo",
+    "ML_AUTO_TOXIC_20261113_144714": "ToxicDepth",
+    "ML_AUTO_TOXIC": "ToxicDepth",
+    "ML_INVENTORY_HAZARD": "InventoryHazard",
+    "CSR539_ADVERSE_VETO_GATE": "AdverseVeto",
+    "CSR539_ADVERSE_HEALTH_20261113_152500": "AdverseHealth",
+    "CSR539_ADVERSE_HEALTH_20261113_153439": "AdverseHealth",
+}
+
+_LAST_SEND_TS: float = 0.0
+THROTTLE_INTERVAL_SEC: float = 2.0
+
+
+def strategy_display_name(rule_id: str) -> str:
+    rid = str(rule_id or "")
+    if rid in STRATEGY_ALIASES:
+        return STRATEGY_ALIASES[rid]
+    for k, v in STRATEGY_ALIASES.items():
+        if k in rid:
+            return v
+    return rid
+
+
+def _throttle() -> None:
+    global _LAST_SEND_TS
+    now = time.time()
+    elapsed = now - _LAST_SEND_TS
+    if elapsed < THROTTLE_INTERVAL_SEC:
+        time.sleep(THROTTLE_INTERVAL_SEC - elapsed)
+    _LAST_SEND_TS = time.time()
+
+
+def resolve_webhook_url() -> str:
+    """Resolve target Discord webhook URL with fallback hierarchy."""
+    env_url = os.environ.get("AGY_RESEARCH_DISCORD_WEBHOOK")
+    if env_url:
+        return env_url
+    cfg_p = ROOT / "data" / "config" / "discord_webhooks.json"
+    if cfg_p.exists():
+        try:
+            with cfg_p.open("r", encoding="utf-8") as f:
+                data = json.load(f)
+                url = (
+                    data.get("cursor_research_webhook")
+                    or data.get("default_research_webhook")
+                )
+                if url:
+                    return str(url)
+        except Exception:
+            pass
+    return SPECIFIED_WEBHOOK
+
+
+def collect_live_waiting_summary(
+    apex_rules_path: Path = DEFAULT_APEX_RULES_PATH,
+    active_rules_path: Path = DEFAULT_ACTIVE_RULES_PATH,
+    apex_shadow_path: Path = DEFAULT_APEX_SHADOW_PATH,
+    unified_ledger_path: Path = DEFAULT_UNIFIED_LEDGER_PATH,
+) -> Dict[str, Any]:
+    """Split 1h rolling CF Saved-bp from offline OOS cumulative evidence."""
+    from scripts.research.shadow_counterfactual_1h import (
+        format_cf_line,
+        run_shadow_counterfactual_1h,
+    )
+
+    rolling_1h_lines: List[str] = []
+    oos_lines: List[str] = []
+    apex_live = "OFF"
+    apex_entry = False
+    apex_src = "-"
+    apex_reason = "-"
+    cf_bundle: Dict[str, Any] = {}
+
+    peg_1h: Dict[str, Any] = {}
+    if apex_shadow_path.exists():
+        try:
+            last = ""
+            with apex_shadow_path.open("r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if line.strip():
+                        last = line.strip()
+            if last:
+                peg_1h = json.loads(last)
+        except Exception:
+            peg_1h = {}
+
+    if apex_rules_path.exists():
+        try:
+            with apex_rules_path.open("r", encoding="utf-8") as f:
+                ar = json.load(f)
+            apex_live = str(ar.get("LIVE", "OFF"))
+            apex_entry = bool(ar.get("entry_enabled", False))
+            apex_src = str(ar.get("source") or ar.get("strategy") or "-")
+            apex_reason = str(ar.get("entry_enabled_reason") or "-")
+            alias = strategy_display_name(apex_src)
+            status = str(peg_1h.get("status") or peg_1h.get("verdict") or "-")
+            n = peg_1h.get("n")
+            if n is None:
+                n = 0
+            n = int(n)
+            pf = peg_1h.get("pf")
+            net = peg_1h.get("net_bp")
+            sc = peg_1h.get("scorecard") if isinstance(peg_1h.get("scorecard"), dict) else {}
+            if (not apex_entry) or status == "BRAKED":
+                line = (
+                    f"**{alias}** (`P8_PASS`) 1h N=0 | PF=N/A | Net=0.00bp | "
+                    f"Status=BRAKED (0 trades in window) entry={apex_entry} LIVE=OFF"
+                )
+            elif n <= 0 or pf is None:
+                st = status if status in ("ZERO_SIGNAL", "NO_TRADES") else "ZERO_SIGNAL"
+                line = (
+                    f"**{alias}** (`P8_PASS`) 1h N=0 | PF=N/A | Net=0.00bp | "
+                    f"Status={st} signals={sc.get('signals', '?')} "
+                    f"pulls_3s={sc.get('pulls_3s', '?')} no_fill={sc.get('no_fill', '?')} "
+                    f"entry={apex_entry} LIVE=OFF"
+                )
+            else:
+                line = (
+                    f"**{alias}** (`P8_PASS`) 1h N={n} PF={float(pf):.4f} "
+                    f"Net={float(net or 0.0):+.2f}bp Verdict=`{status}` "
+                    f"entry={apex_entry} LIVE=OFF"
+                )
+            rolling_1h_lines.append(line)
+        except Exception:
+            pass
+
+    shadow_n = 0
+    seen_alias: set = set()
+    hour_start, hour_end = hour_aligned_bounds()
+    try:
+        cf_bundle = run_shadow_counterfactual_1h(
+            hour_start=hour_start,
+            hour_end=hour_end,
+            ledger_path=unified_ledger_path,
+            rules_path=active_rules_path,
+            enrich_book=True,
+        )
+    except Exception as e:
+        cf_bundle = {"results": [], "error": str(e), "unified_trades_n": 0}
+
+    cf_by_id = {str(r.get("rule_id")): r for r in (cf_bundle.get("results") or [])}
+
+    if active_rules_path.exists():
+        try:
+            with active_rules_path.open("r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            rules = cfg.get("active_rules") or []
+            shadow_n = len(rules)
+            for r in rules[:12]:
+                rid = str(r.get("rule_id", "?"))
+                alias = strategy_display_name(rid)
+                if alias in seen_alias and alias == "AdverseHealth":
+                    continue
+                seen_alias.add(alias)
+                ev = r.get("evidence") or {}
+                oos_lines.append(
+                    f"**{alias}** (`{rid}`) OOS N={ev.get('oos_n','?')} "
+                    f"Net={ev.get('net_delta_bp','?')}bp "
+                    f"p={ev.get('p_value','?')} LIVE=OFF SHADOW"
+                )
+                metrics = cf_by_id.get(rid) or {
+                    "triggered_count": 0,
+                    "saved_bp": 0.0,
+                    "bad_skip_count": 0,
+                }
+                rolling_1h_lines.append(format_cf_line(alias, rid, metrics))
+        except Exception:
+            pass
+
+    return {
+        "rolling_1h_lines": rolling_1h_lines[:12],
+        "oos_cumulative_lines": oos_lines[:12],
+        "waiting_lines": rolling_1h_lines[:12],
+        "score_lines": rolling_1h_lines[:12],
+        "waiting_count": len(rolling_1h_lines),
+        "shadow_active_n": shadow_n,
+        "apex_live": apex_live,
+        "apex_entry_enabled": apex_entry,
+        "apex_source": apex_src,
+        "apex_reason": apex_reason[:200],
+        "shadow_cf_1h": cf_bundle,
+        "pegtrail_1h": {
+            "n": peg_1h.get("n"),
+            "pf": peg_1h.get("pf"),
+            "net_bp": peg_1h.get("net_bp"),
+            "verdict": peg_1h.get("verdict"),
+            "status": peg_1h.get("status"),
+            "entry_enabled": peg_1h.get("entry_enabled"),
+            "scorecard": peg_1h.get("scorecard") or {},
+            "ts_jst": peg_1h.get("ts_jst"),
+            "window_start_jst": peg_1h.get("window_start_jst"),
+            "window_end_jst": peg_1h.get("window_end_jst"),
+            "sample_count": peg_1h.get("sample_count"),
+        },
+    }
+
+
+def collect_ledger_summary(ledger_path: Path) -> Dict[str, Any]:
+    """Aggregate experiment ledger records for 1h, 24h, and latest PASS."""
+    total_records = 0
+    now_jst = datetime.now(JST)
+    t_1h = now_jst - timedelta(hours=1)
+    t_24h = now_jst - timedelta(hours=24)
+
+    h1_counts = {"PASS": 0, "FAIL": 0, "NEED_MORE_DATA": 0}
+    h24_counts = {"PASS": 0, "FAIL": 0, "NEED_MORE_DATA": 0}
+    latest_pass: Optional[Dict[str, Any]] = None
+
+    if ledger_path.exists():
+        with ledger_path.open("r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                total_records += 1
+                try:
+                    r = json.loads(line)
+                except Exception:
+                    continue
+
+                v = r.get("verdict", "UNKNOWN")
+                if v == "PASS":
+                    latest_pass = r
+
+                ts_str = r.get("ts_jst") or r.get("timestamp")
+                if ts_str:
+                    try:
+                        ts = datetime.fromisoformat(ts_str)
+                        if ts >= t_1h:
+                            h1_counts[v] = h1_counts.get(v, 0) + 1
+                        if ts >= t_24h:
+                            h24_counts[v] = h24_counts.get(v, 0) + 1
+                    except Exception:
+                        pass
+
+    return {
+        "total_records": total_records,
+        "h1_counts": h1_counts,
+        "h24_counts": h24_counts,
+        "latest_pass": latest_pass,
+    }
+
+
+def collect_backlog_remaining_count(backlog_path: Path) -> int:
+    """Parse remaining unverified tasks under ## Next in research backlog."""
+    if not backlog_path.exists():
+        return 0
+    remaining = 0
+    in_next_section = False
+    try:
+        with backlog_path.open("r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("## Next"):
+                    in_next_section = True
+                    continue
+                if in_next_section:
+                    if line.startswith("## "):
+                        break
+                    if line and (line[0].isdigit() and "." in line[:3]):
+                        remaining += 1
+                    elif line.startswith("- [ ]") or line.startswith("- "):
+                        remaining += 1
+    except Exception:
+        remaining = 0
+    return remaining
+
+
+def collect_systemd_services_health() -> Dict[str, str]:
+    """Check active/inactive status of essential AGY systemd units."""
+    units = [
+        "agy-shadow-sync.service",
+        "apex-evolution.service",
+        "agy-ml-trainer.timer",
+        "agy-critic-sentinel.timer",
+        "agy-hourly-rd-digest.timer",
+    ]
+    status_map = {}
+    for u in units:
+        try:
+            res = subprocess.run(
+                ["systemctl", "is-active", u],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            status_map[u] = res.stdout.strip() or "inactive"
+        except Exception:
+            status_map[u] = "unknown"
+    return status_map
+
+
+def collect_active_shadow_rules(active_rules_path: Path) -> Dict[str, Any]:
+    """Inspect active shadow rules config and governance lock status."""
+    if not active_rules_path.exists():
+        return {
+            "active_count": 0,
+            "rule_ids": [],
+            "governance_lock": "MISSING",
+        }
+    try:
+        with active_rules_path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+        rules = data.get("active_rules", [])
+        rule_ids = [r.get("rule_id", "UNKNOWN") for r in rules]
+        glock = data.get("governance_lock", {})
+        lock_str = (
+            f"WIRE={glock.get('WIRE','?')} / ENFORCE={glock.get('ENFORCE','?')} / "
+            f"LIVE={glock.get('LIVE','?')} / AUTO_APPLY_LIVE={glock.get('AUTO_APPLY_LIVE','?')}"
+        )
+        return {
+            "active_count": len(rules),
+            "rule_ids": rule_ids,
+            "governance_lock": lock_str,
+            "target_env": data.get("target_env", "UNKNOWN"),
+        }
+    except Exception as e:
+        return {
+            "active_count": 0,
+            "rule_ids": [],
+            "governance_lock": f"ERROR: {e}",
+            "target_env": "ERROR",
+        }
+
+
+def collect_shadow_eval_summary(
+    apex_shadow_path: Path,
+    unified_ledger_path: Path,
+) -> Dict[str, Any]:
+    """Collect PegTrail 1h + UNIFIED 1h using hour-aligned [H-1, H) boundary."""
+    apex_summary: Dict[str, Any] = {
+        "n": 0,
+        "pf": None,
+        "net_bp": 0.0,
+        "status": "NO_DATA",
+        "verdict": "-",
+    }
+    if apex_shadow_path.exists():
+        try:
+            last_line = ""
+            with apex_shadow_path.open("r", encoding="utf-8") as f:
+                for line in f:
+                    if line.strip():
+                        last_line = line.strip()
+            if last_line:
+                d = json.loads(last_line)
+                apex_summary = {
+                    "ts_jst": d.get("ts_jst", ""),
+                    "n": int(d.get("n") or 0),
+                    "pf": d.get("pf"),
+                    "net_bp": float(d.get("net_bp") or 0.0),
+                    "verdict": d.get("verdict", ""),
+                    "status": d.get("status") or d.get("verdict") or "OK",
+                    "entry_enabled": d.get("entry_enabled"),
+                    "scorecard": d.get("scorecard") or {},
+                    "window_start_jst": d.get("window_start_jst"),
+                    "window_end_jst": d.get("window_end_jst"),
+                    "sample_count": d.get("sample_count", d.get("n")),
+                }
+        except Exception:
+            pass
+
+    hour_start, hour_end = hour_aligned_bounds()
+    unified_1h = compute_unified_1h_from_ledger(unified_ledger_path, hour_start, hour_end)
+    append_unified_hour_snapshot(
+        {
+            "ts_jst": datetime.now(JST).isoformat(),
+            "source": "hourly_rd_digest",
+            **unified_1h,
+        }
+    )
+
+    return {
+        "apex_micro_latest": apex_summary,
+        "unified_dryrun_1h": unified_1h,
+    }
+
+
+def collect_sentinel_status(sentinel_log_path: Path) -> Dict[str, Any]:
+    """Retrieve latest critic sentinel status and SHA256 from log."""
+    if not sentinel_log_path.exists():
+        return {
+            "status": "NO_SENTINEL_LOG",
+            "alert_count": 0,
+            "stdout_sha256": "NONE",
+            "timestamp": "",
+        }
+    try:
+        last_line = ""
+        with sentinel_log_path.open("r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    last_line = line.strip()
+        if last_line:
+            d = json.loads(last_line)
+            sha = hashlib.sha256(last_line.encode("utf-8")).hexdigest()[:8]
+            return {
+                "status": d.get("status", "UNKNOWN"),
+                "alert_count": d.get("alert_count", len(d.get("alerts", []))),
+                "stdout_sha256": sha,
+                "timestamp": d.get("ts_jst", ""),
+            }
+    except Exception:
+        pass
+    return {
+        "status": "PARSE_ERROR",
+        "alert_count": 0,
+        "stdout_sha256": "NONE",
+        "timestamp": "",
+    }
+
+
+def build_hourly_digest_payload(
+    ledger: Dict[str, Any],
+    backlog_count: int,
+    services: Dict[str, str],
+    active_rules: Dict[str, Any],
+    shadow_eval: Dict[str, Any],
+    sentinel: Dict[str, Any],
+    live_waiting: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Construct formatted Discord Embed payload strictly adhering to fact-only rules."""
+    now_jst = datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST")
+    live_waiting = live_waiting or {}
+
+    # Format 1h & 24h ledger counts
+    h1 = ledger["h1_counts"]
+    h24 = ledger["h24_counts"]
+    tot = ledger["total_records"]
+    lp = ledger.get("latest_pass")
+    if lp:
+        lp_id = lp.get("hypothesis_id", "NONE")
+        lp_n = lp.get("n_oos") or lp.get("oos_n") or 0
+        lp_net = lp.get("net_delta_bp", 0.0)
+        lp_p = lp.get("p_value", 1.0)
+        lp_features = ", ".join(lp.get("features", []))
+        lp_txt = f"`{lp_id}` (Net={lp_net:+.2f}bp, N={lp_n}, p={lp_p:.4e})\nFeatures: `{lp_features}`"
+    else:
+        lp_txt = "NONE"
+
+    ledger_val = (
+        f"• 累計実験数: **{tot}件** | 未検証バックログ: **{backlog_count}件**\n"
+        f"• 直近1時間: PASS=**{h1.get('PASS',0)}** / FAIL=**{h1.get('FAIL',0)}** / NEED_DATA=**{h1.get('NEED_MORE_DATA',0)}**\n"
+        f"• 直近24時間: PASS=**{h24.get('PASS',0)}** / FAIL=**{h24.get('FAIL',0)}** / NEED_DATA=**{h24.get('NEED_MORE_DATA',0)}**\n"
+        f"• 最新PASS仮説:\n{lp_txt}"
+    )
+
+    # Format services status
+    srv_lines = []
+    for k, v in services.items():
+        symbol = "🟢" if v == "active" else "🔴"
+        srv_lines.append(f"{symbol} `{k}`: {v}")
+    services_val = "\n".join(srv_lines)
+
+    # Format active shadow rules (通称併記)
+    r_ids = active_rules.get("rule_ids", [])
+    named = [f"**{strategy_display_name(r)}** (`{r}`)" for r in r_ids]
+    r_ids_str = ", ".join(named) if named else "(none)"
+    active_rules_val = (
+        f"• 昇格中ルール数: **{active_rules.get('active_count',0)}件**\n"
+        f"• 通称/ID: {r_ids_str}\n"
+        f"• ガバナンス: `{active_rules.get('governance_lock')}`\n"
+        f"• 対象環境: `{active_rules.get('target_env')}`"
+    )
+
+    # Format shadow evaluation (1h rolling only)
+    apex = shadow_eval.get("apex_micro_latest", {})
+    uni = shadow_eval.get("unified_dryrun_1h", {})
+    apex_n = int(apex.get("n") or 0)
+    apex_status = str(apex.get("status") or apex.get("verdict") or "-")
+    if apex_status == "BRAKED" or (
+        apex_n <= 0 and str(apex.get("entry_enabled")).lower() == "false"
+    ):
+        peg_line = (
+            "• **PegTrail** (APEX 1h Rolling): N=0 | PF=N/A | Net=0.00bp | "
+            "Status=BRAKED (0 trades in window)"
+        )
+    elif apex_n <= 0 or apex.get("pf") is None:
+        peg_line = (
+            "• **PegTrail** (APEX 1h Rolling): N=0 | PF=N/A | Net=0.00bp | "
+            f"Status={apex_status if apex_status not in ('-', 'OK', 'NO_DATA') else 'ZERO_SIGNAL'}"
+        )
+    else:
+        peg_line = (
+            f"• **PegTrail** (APEX 1h Rolling): N={apex_n}, PF={float(apex.get('pf')):.4f}, "
+            f"Net={float(apex.get('net_bp') or 0.0):+.2f}bp, Verdict=`{apex_status}`"
+        )
+    uni_win = (
+        f"{uni.get('window_start_jst', '?')} .. {uni.get('window_end_jst', '?')}"
+    )
+    ab_line = "UNIFIED A/B (LaneB_ML vs LaneA_Base): 1h Δ=+0.00bp | Cum Δ=+0.00bp (N=0, BadSkip=0.0%, LIVE=OFF)"
+    try:
+        from scripts.research.unified_ab_metrics import hour_aligned_ab
+
+        ab = hour_aligned_ab(DEFAULT_UNIFIED_LEDGER_PATH)
+        ab_line = str(ab.get("line") or ab_line)
+        shadow_eval["unified_ab"] = ab
+    except Exception as _ab_exc:
+        ab_line = f"{ab_line} | AB_ERR={type(_ab_exc).__name__}"
+
+    shadow_val = (
+        f"{peg_line}\n"
+        f"• **UNIFIED Dryrun (直近1h / hour-aligned)**: Trades=**{uni.get('trades_count',0)}件**, "
+        f"MeanRet=**{float(uni.get('mean_ret_bp',0.0)):+.2f}bp**, "
+        f"PnL=**{float(uni.get('pnl_jpy',0.0)):+.2f} JPY**\n"
+        f"• window=`{uni_win}`\n"
+        f"• {ab_line}"
+    )
+
+    # Format sentinel
+    sen_stat = sentinel.get("status", "UNKNOWN")
+    sen_symbol = "🟢" if "SENTINEL_ALL_CLEAR" in str(sen_stat) else "⚠️"
+    sentinel_val = (
+        f"{sen_symbol} ステータス: `{sen_stat}` (検知アラート: {sentinel.get('alert_count',0)}件)\n"
+        f"• 最新ログSHA256: `{sentinel.get('stdout_sha256','NONE')}`\n"
+        f"• 検査時刻: {sentinel.get('timestamp','-')}"
+    )
+
+    rolling_lines = (
+        live_waiting.get("rolling_1h_lines")
+        or live_waiting.get("score_lines")
+        or live_waiting.get("waiting_lines")
+        or []
+    )
+    oos_lines = live_waiting.get("oos_cumulative_lines") or []
+    live_wait_val = (
+        f"• LIVE待ち件数: **{live_waiting.get('waiting_count', 0)}** "
+        f"(SHADOW active={live_waiting.get('shadow_active_n', 0)})\n"
+        f"• PegTrail entry_enabled=`{live_waiting.get('apex_entry_enabled', False)}` "
+        f"LIVE=`{live_waiting.get('apex_live','OFF')}`\n"
+        f"• reason: {live_waiting.get('apex_reason','-')}\n"
+        f"• **[1h Rolling Live/Shadow]**\n"
+        + ("\n".join(f"  - {x}" for x in rolling_lines) if rolling_lines else "  - (none)")
+        + "\n• LIVE 昇格はユーザー明示 GO 後のみ (AUTO_APPLY_LIVE=False)"
+    )
+    oos_val = (
+        "**[Offline OOS Cumulative (Reference)]**\n"
+        + ("\n".join(f"  - {x}" for x in oos_lines) if oos_lines else "  - (none)")
+    )
+
+    embed_color = 0x2ECC71 if ("SENTINEL_ALL_CLEAR" in str(sen_stat) and all(v == "active" for v in services.values())) else 0xE67E22
+
+    embed = {
+        "title": "📊 CURSOR LIVE待ち戦略 1時間成績 (PegTrail / VacuumGate / FreshCombo / ToxicDepth / AdverseVeto)",
+        "color": embed_color,
+        "fields": [
+            {"name": "集計時刻 (JST)", "value": now_jst, "inline": True},
+            {
+                "name": "安全制約 (Governance Lock)",
+                "value": f"WIRE={WIRE} / ENFORCE={ENFORCE} / LIVE={LIVE} / AUTO_APPLY_LIVE={AUTO_APPLY_LIVE}",
+                "inline": False,
+            },
+            {
+                "name": "① 直近1時間実測（1h Rolling Live/Shadow）",
+                "value": live_wait_val[:1024],
+                "inline": False,
+            },
+            {
+                "name": "①b Offline OOS Cumulative (Reference)",
+                "value": oos_val[:1024],
+                "inline": False,
+            },
+            {"name": "② PegTrail / UNIFIED 観測", "value": shadow_val[:1024], "inline": False},
+            {"name": "③ CURSOR 研究・実験台帳サマリー", "value": ledger_val[:1024], "inline": False},
+            {"name": "④ 昇格中 SHADOW ルール構成", "value": active_rules_val[:1024], "inline": False},
+            {"name": "⑤ AGY システム死活", "value": services_val[:1024], "inline": False},
+            {"name": "⑥ Sentinel", "value": sentinel_val[:1024], "inline": False},
+        ],
+        "footer": {
+            "text": f"hourly_rd_digest · webhook={CURSOR_WEBHOOK_ID} · LIVE=OFF until explicit GO"
+        },
+    }
+
+    return {"embeds": [embed]}
+
+
+def send_hourly_digest(
+    payload: Dict[str, Any],
+    webhook_url: Optional[str] = None,
+) -> int:
+    """Send single aggregated embed via urllib.request with rate limiting."""
+    assert (
+        WIRE == "NO"
+        and ENFORCE == 0
+        and LIVE == "OFF"
+        and AUTO_APPLY_LIVE is False
+    ), "GOVERNANCE_VIOLATION"
+
+    target_url = webhook_url or resolve_webhook_url()
+    _throttle()
+
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        target_url,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "AgyHourlyDigest/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            status = int(resp.status)
+            return status
+    except urllib.error.HTTPError as e:
+        print(f"[hourly_rd_digest] HTTPError {e.code}: {e.read()[:500]!r}", file=sys.stderr)
+        return int(e.code)
+    except Exception as e:
+        print(f"[hourly_rd_digest] ERROR: {e}", file=sys.stderr)
+        return -1
+
+
+def run_digest_cycle(
+    webhook_url: Optional[str] = None,
+    dry_run: bool = False,
+    ledger_path: Path = DEFAULT_LEDGER_PATH,
+    backlog_path: Path = DEFAULT_BACKLOG_PATH,
+    active_rules_path: Path = DEFAULT_ACTIVE_RULES_PATH,
+    sentinel_log_path: Path = DEFAULT_SENTINEL_LOG_PATH,
+    apex_shadow_path: Path = DEFAULT_APEX_SHADOW_PATH,
+    unified_ledger_path: Path = DEFAULT_UNIFIED_LEDGER_PATH,
+) -> Tuple[int, Dict[str, Any], str]:
+    """Execute complete digest collection and dispatch."""
+    assert (
+        WIRE == "NO"
+        and ENFORCE == 0
+        and LIVE == "OFF"
+        and AUTO_APPLY_LIVE is False
+    ), "GOVERNANCE_VIOLATION"
+
+    ledger_summary = collect_ledger_summary(ledger_path)
+    backlog_count = collect_backlog_remaining_count(backlog_path)
+    services_health = collect_systemd_services_health()
+    active_rules = collect_active_shadow_rules(active_rules_path)
+    shadow_eval = collect_shadow_eval_summary(apex_shadow_path, unified_ledger_path)
+    sentinel_stat = collect_sentinel_status(sentinel_log_path)
+    live_waiting = collect_live_waiting_summary(
+        apex_rules_path=DEFAULT_APEX_RULES_PATH,
+        active_rules_path=active_rules_path,
+        apex_shadow_path=apex_shadow_path,
+        unified_ledger_path=unified_ledger_path,
+    )
+
+    payload = build_hourly_digest_payload(
+        ledger=ledger_summary,
+        backlog_count=backlog_count,
+        services=services_health,
+        active_rules=active_rules,
+        shadow_eval=shadow_eval,
+        sentinel=sentinel_stat,
+        live_waiting=live_waiting,
+    )
+
+    if dry_run:
+        http_status = 204
+    else:
+        http_status = send_hourly_digest(payload, webhook_url=webhook_url)
+
+    apex = shadow_eval.get("apex_micro_latest") or {}
+    uni = shadow_eval.get("unified_dryrun_1h") or {}
+    append_digest_history(
+        {
+            "ts_jst": datetime.now(JST).isoformat(),
+            "http_status": http_status,
+            "dry_run": bool(dry_run),
+            "pegtrail": {
+                "n": apex.get("n"),
+                "pf": apex.get("pf"),
+                "net_bp": apex.get("net_bp"),
+                "status": apex.get("status") or apex.get("verdict"),
+                "window_start_jst": apex.get("window_start_jst"),
+                "window_end_jst": apex.get("window_end_jst"),
+            },
+            "unified_1h": uni,
+        }
+    )
+
+    digest_signature = (
+        f"{http_status}_{ledger_summary['total_records']}_"
+        f"{active_rules.get('active_count')}_{sentinel_stat.get('status')}"
+    )
+    stdout_sha256 = hashlib.sha256(digest_signature.encode("utf-8")).hexdigest()[:8]
+
+    return http_status, payload, stdout_sha256
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="CURSOR x AGY Hourly R&D and Operations Digest")
+    parser.add_argument("--dry-run", action="store_true", help="Collect and print without HTTP POST")
+    parser.add_argument("--webhook-url", type=str, default=None, help="Override target webhook URL")
+    args = parser.parse_args()
+
+    assert (
+        WIRE == "NO"
+        and ENFORCE == 0
+        and LIVE == "OFF"
+        and AUTO_APPLY_LIVE is False
+    ), "GOVERNANCE_VIOLATION"
+
+    print(f"[GOVERNANCE] WIRE={WIRE} ENFORCE={ENFORCE} LIVE={LIVE} AUTO_APPLY_LIVE={AUTO_APPLY_LIVE}")
+
+    status, payload, sha256_hash = run_digest_cycle(
+        webhook_url=args.webhook_url,
+        dry_run=args.dry_run,
+    )
+
+    embed = payload["embeds"][0]
+    fields = {f["name"]: f["value"] for f in embed["fields"]}
+
+    def _f(name: str) -> str:
+        return str(fields.get(name) or "").replace("\n", " | ")
+
+    print(f"[DIGEST_STATUS] HTTP_Status={status} SHA256={sha256_hash}")
+    webhook_target = resolve_webhook_url()
+    wh_id = webhook_target.split("webhooks/")[1].split("/")[0] if "webhooks/" in webhook_target else "UNKNOWN"
+    print(f"[DIGEST_WEBHOOK] id={wh_id}")
+    print(f"[DIGEST_LIVE_WAIT_1H] {_f('① 直近1時間実測（1h Rolling Live/Shadow）')}")
+    print(f"[DIGEST_OOS_REF] {_f('①b Offline OOS Cumulative (Reference)')}")
+    print(f"[DIGEST_SHADOW_EVAL] {_f('② PegTrail / UNIFIED 観測')}")
+    print(f"[DIGEST_LEDGER] {_f('③ CURSOR 研究・実験台帳サマリー')}")
+    print(f"[DIGEST_ACTIVE_RULES] {_f('④ 昇格中 SHADOW ルール構成')}")
+    print(f"[DIGEST_SERVICES] {_f('⑤ AGY システム死活')}")
+    print(f"[DIGEST_SENTINEL] {_f('⑥ Sentinel')}")
+
+
+if __name__ == "__main__":
+    main()

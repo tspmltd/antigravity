@@ -1,0 +1,25 @@
+[Unit]
+Description=Agy Unified Multi-Strategy DRYRUN Platform (LIVE=OFF WIRE=NO)
+After=network.target agy-market-feeder.service
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=ENABLE_REAL_TRADING=false
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Environment=TZ=Asia/Tokyo
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=40%
+MemoryMax=768M
+ExecStart=/usr/bin/nice -n 19 /usr/bin/ionice -c 3 /home/azureuser/antigravity/venv/bin/python3 -u -m antigravity.quant_pipeline.run_unified_dryrun_platform --interval 1.0 --report-interval 1800
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

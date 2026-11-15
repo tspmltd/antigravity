@@ -1,0 +1,14 @@
+[Unit]
+Description=Agy Feature Lake Hourly Primary Feature Builder (LIVE=OFF)
+After=network.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/bin/nice -n 19 /usr/bin/ionice -c 3 /home/azureuser/antigravity/venv/bin/python3 /home/azureuser/antigravity/scripts/ml_pipeline/build_feature_lake_hourly.py --hours 2

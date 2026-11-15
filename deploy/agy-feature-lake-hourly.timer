@@ -1,0 +1,10 @@
+[Unit]
+Description=Agy Feature Lake Hourly Timer
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=agy-feature-lake-hourly.service
+
+[Install]
+WantedBy=timers.target

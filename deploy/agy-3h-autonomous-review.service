@@ -1,0 +1,22 @@
+[Unit]
+Description=Agy 3h Autonomous Review & SHADOW Self-Repair (LIVE=OFF)
+After=network.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Environment=TZ=Asia/Tokyo
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=25%
+MemoryMax=512M
+ExecStart=/usr/bin/nice -n 19 /usr/bin/ionice -c 3 /home/azureuser/antigravity/venv/bin/python3 /home/azureuser/antigravity/scripts/research/autonomous_3h_reviewer.py
+
+[Install]
+WantedBy=multi-user.target

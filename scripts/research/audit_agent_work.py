@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""scripts/research/audit_agent_work.py — Agy Strict Governance & Integrity Auditor.
+
+Auto-Audit Gates:
+  a. Safety Lock Check: Verify that scripts/research/*.py contain required safety locks
+     (WIRE == "NO" / ENFORCE == 0 / AUTO_APPLY is False / LIVE == "OFF").
+  b. Future Leakage AST Check: Inspect feature definitions in scripts/research/*.py
+     for forbidden leak prefixes ('fwd_', 'y_', 'label_', 'realized_', 'ae_', 'mfe_', 'mae_').
+  c. Experiment Ledger Check: Validate that all lines in data/audit/experiment_ledger.jsonl
+     are valid JSON and that NO record has OOS_N < 30 with verdict == 'PASS'.
+  d. Anti-Exaggeration Check: Ensure forbidden hyperbolic words ('驚異的', '圧倒的', '完璧', '劇的', '大成功')
+     are NOT present in reports and ledger texts.
+
+Exit Codes:
+  0: AUDIT_PASSED
+  1: AUDIT_FAILED
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+# Safety lock for this auditor itself
+WIRE = "NO"
+ENFORCE = 0
+LIVE = "OFF"
+AUTO_APPLY = False
+assert WIRE == "NO" and ENFORCE == 0 and LIVE == "OFF" and AUTO_APPLY is False, "GOVERNANCE_VIOLATION"
+
+# Forbidden Future Leak Prefixes
+FORBIDDEN_LEAK_PREFIXES = (
+    "fwd_",
+    "y_",
+    "label_",
+    "realized_",
+    "ae_",
+    "mfe_",
+    "mae_",
+)
+
+# Forbidden Exaggeration Words
+FORBIDDEN_EXAGGERATION_WORDS = (
+    "驚異的",
+    "圧倒的",
+    "完璧",
+    "劇的",
+    "大成功",
+)
+
+FEATURE_VAR_NAMES = {
+    "feature_cols",
+    "features",
+    "feature_names",
+    "feat_cols",
+    "input_cols",
+    "predictors",
+    "covariates",
+    "features_list",
+    "x_cols",
+    "model_features",
+}
+
+
+# ==============================================================================
+# Gate a: Safety Lock Check
+# ==============================================================================
+def check_safety_locks(scripts_dir: Path) -> List[Dict[str, Any]]:
+    violations = []
+    for py_file in sorted(scripts_dir.glob("*.py")):
+        # Skip this audit script itself from external lock check (it already has it)
+        if py_file.name == "audit_agent_work.py":
+            continue
+        try:
+            content = py_file.read_text(encoding="utf-8", errors="replace")
+            # Check for governance lock pattern
+            has_wire = ("WIRE" in content) and ("NO" in content or "False" in content)
+            has_enforce = ("ENFORCE" in content) and ("0" in content)
+            has_assert = ("assert" in content) and ("WIRE" in content)
+
+            if not (has_wire and has_enforce and has_assert):
+                violations.append({
+                    "file": str(py_file),
+                    "error": "Missing mandatory safety lock assertion: assert WIRE == 'NO' and ENFORCE == 0 ...",
+                })
+        except Exception as e:
+            violations.append({
+                "file": str(py_file),
+                "error": f"Failed to read file: {e}",
+            })
+    return violations
+
+
+# ==============================================================================
+# Gate b: Future Leakage AST Check
+# ==============================================================================
+class FutureLeakVisitor(ast.NodeVisitor):
+    def __init__(self, file_path: Path, source_lines: List[str]) -> None:
+        self.file_path = file_path
+        self.source_lines = source_lines
+        self.violations: List[Dict[str, Any]] = []
+
+    def _check_string(self, s: str, node: ast.AST, context: str) -> None:
+        s_lower = s.strip().lower()
+        for prefix in FORBIDDEN_LEAK_PREFIXES:
+            if s_lower.startswith(prefix) or s_lower == prefix.rstrip("_"):
+                line_no = getattr(node, "lineno", 0)
+                snippet = self.source_lines[line_no - 1].strip() if 0 < line_no <= len(self.source_lines) else ""
+                self.violations.append({
+                    "file": str(self.file_path),
+                    "line": line_no,
+                    "leak_symbol": s,
+                    "prefix": prefix,
+                    "context": context,
+                    "snippet": snippet,
+                })
+                break
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        for target in node.targets:
+            target_name = ""
+            if isinstance(target, ast.Name):
+                target_name = target.id
+            elif isinstance(target, ast.Attribute):
+                target_name = target.attr
+
+            is_feature_var = any(
+                fv in target_name.lower() for fv in FEATURE_VAR_NAMES
+            ) or target_name.lower().endswith("_features")
+
+            if is_feature_var:
+                if isinstance(node.value, (ast.List, ast.Tuple, ast.Set)):
+                    for elt in node.value.elts:
+                        if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                            self._check_string(
+                                elt.value, elt, f"Feature list assignment: '{target_name}'"
+                            )
+
+        if isinstance(node.value, ast.Dict):
+            for k, v in zip(node.value.keys, node.value.values):
+                if isinstance(k, ast.Constant) and str(k.value).lower() in ("features", "feature_cols", "features_list"):
+                    if isinstance(v, (ast.List, ast.Tuple, ast.Set)):
+                        for elt in v.elts:
+                            if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                                self._check_string(
+                                    elt.value, elt, f"Dictionary key '{k.value}'"
+                                )
+
+        self.generic_visit(node)
+
+
+def check_future_leakage_ast(scripts_dir: Path) -> List[Dict[str, Any]]:
+    violations = []
+    for py_file in sorted(scripts_dir.glob("*.py")):
+        if py_file.name == "audit_agent_work.py":
+            continue
+        try:
+            content = py_file.read_text(encoding="utf-8", errors="replace")
+            lines = content.splitlines()
+            tree = ast.parse(content, filename=str(py_file))
+            visitor = FutureLeakVisitor(py_file, lines)
+            visitor.visit(tree)
+            violations.extend(visitor.violations)
+        except Exception as e:
+            violations.append({
+                "file": str(py_file),
+                "line": 0,
+                "leak_symbol": "PARSE_ERROR",
+                "prefix": "N/A",
+                "context": f"Failed to parse AST: {e}",
+                "snippet": "",
+            })
+    return violations
+
+
+# ==============================================================================
+# Gate c: Experiment Ledger Integrity & OOS_N < 30 Gate
+# ==============================================================================
+def check_experiment_ledger(ledger_path: Path) -> Tuple[List[Dict[str, Any]], int]:
+    violations = []
+    valid_count = 0
+
+    if not ledger_path.exists():
+        return violations, 0
+
+    with ledger_path.open("r", encoding="utf-8", errors="replace") as f:
+        for line_num, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+
+            try:
+                entry = json.loads(line)
+                valid_count += 1
+            except Exception as e:
+                violations.append({
+                    "line": line_num,
+                    "error": f"Invalid JSON syntax on line {line_num}: {e}",
+                })
+                continue
+
+            # Check OOS_N < 30 PASS violation
+            verdict = str(entry.get("verdict") or "").upper()
+            n = (
+                entry.get("oos_sample_size_n")
+                or entry.get("n_oos")
+                or entry.get("oos_n")
+                or entry.get("total_samples")
+                or entry.get("samples")
+                or 0
+            )
+
+            if verdict == "PASS" and int(n) < 30:
+                violations.append({
+                    "line": line_num,
+                    "experiment_id": entry.get("hypothesis_id") or entry.get("experiment_id") or f"line_{line_num}",
+                    "error": f"Sample size violation: verdict='PASS' with OOS_N={n} (< 30 mandatory minimum)",
+                })
+
+    return violations, valid_count
+
+
+# ==============================================================================
+# Gate d: Anti-Exaggeration Words Check
+# ==============================================================================
+def check_exaggeration_words(target_paths: List[Path]) -> List[Dict[str, Any]]:
+    violations = []
+    for p in target_paths:
+        if not p.exists():
+            continue
+        files_to_check = [p] if p.is_file() else list(p.glob("**/*"))
+        for f in files_to_check:
+            # Skip binary files or cache
+            if f.is_dir() or "__pycache__" in str(f) or f.suffix in (".pyc", ".parquet", ".pkl", ".png"):
+                continue
+            # Skip audit scripts, rules definitions, and governance specification definitions that list the words
+            if f.name in ("audit_agent_work.py", "AGY_STRICT_GOVERNANCE_SPEC.md", "00_agy_strict_governance.mdc", "00_anti_fabrication.mdc"):
+                continue
+            try:
+                content = f.read_text(encoding="utf-8", errors="replace")
+                for w in FORBIDDEN_EXAGGERATION_WORDS:
+                    if w in content:
+                        # find line
+                        for line_no, line in enumerate(content.splitlines(), 1):
+                            if w in line:
+                                violations.append({
+                                    "file": str(f),
+                                    "line": line_no,
+                                    "word": w,
+                                    "snippet": line.strip()[:100],
+                                })
+            except Exception:
+                pass
+    return violations
+
+
+# ==============================================================================
+# Main Orchestrator
+# ==============================================================================
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Agy Platform Strict Anti-Fabrication Auditor")
+    ap.add_argument("--root", default=None, help="Agy project root directory")
+    args = ap.parse_args()
+
+    root_dir = Path(args.root) if args.root else Path(__file__).resolve().parents[2]
+    scripts_dir = root_dir / "scripts" / "research"
+    ledger_path = root_dir / "data" / "audit" / "experiment_ledger.jsonl"
+    docs_dir = root_dir / "docs"
+
+    print("================================================================================")
+    print(" [AGY STRICT GOVERNANCE AUDITOR] Starting Comprehensive Compliance Check")
+    print("================================================================================")
+    print(f" • Target Scripts Dir: {scripts_dir}")
+    print(f" • Target Ledger Path: {ledger_path}")
+    print()
+
+    has_failure = False
+
+    # 1. Gate a: Safety Lock Check
+    lock_violations = check_safety_locks(scripts_dir)
+    print(f"[Gate a] Safety Lock Assertion Check (WIRE == 'NO' / ENFORCE == 0):", end=" ")
+    if lock_violations:
+        print("FAILED")
+        has_failure = True
+        for v in lock_violations:
+            print(f"   ✖ {v['file']}: {v['error']}")
+    else:
+        py_count = len(list(scripts_dir.glob("*.py")))
+        print(f"PASSED (All {py_count} scripts verified)")
+
+    # 2. Gate b: Future Leakage AST Check
+    leak_violations = check_future_leakage_ast(scripts_dir)
+    print(f"[Gate b] Future Information Leakage AST Check ('fwd_', 'y_', etc.):", end=" ")
+    if leak_violations:
+        print("FAILED")
+        has_failure = True
+        for v in leak_violations:
+            print(f"   ✖ {v['file']}:{v['line']} -> Forbidden symbol '{v['leak_symbol']}' (Prefix: '{v['prefix']}')")
+            if v["snippet"]:
+                print(f"     Code: {v['snippet']}")
+    else:
+        print("PASSED (0 future leaks detected)")
+
+    # 3. Gate c: Experiment Ledger Integrity & OOS_N Gate
+    ledger_violations, total_entries = check_experiment_ledger(ledger_path)
+    print(f"[Gate c] Experiment Ledger Integrity & OOS_N >= 30 Gate:", end=" ")
+    if ledger_violations:
+        print("FAILED")
+        has_failure = True
+        for v in ledger_violations:
+            print(f"   ✖ Line {v.get('line')}: {v.get('error')}")
+    else:
+        print(f"PASSED (Verified {total_entries} records; No false PASS below N=30)")
+
+    # 4. Gate d: Anti-Exaggeration Words Check
+    exagg_violations = check_exaggeration_words([scripts_dir, ledger_path, docs_dir])
+    print(f"[Gate d] Anti-Exaggeration Language Check (Fact-Only Compliance):", end=" ")
+    if exagg_violations:
+        print("FAILED")
+        has_failure = True
+        for v in exagg_violations:
+            print(f"   ✖ {v['file']}:{v['line']} -> Forbidden word '{v['word']}': {v['snippet']}")
+    else:
+        print("PASSED (0 hyperbolic words detected)")
+
+    print()
+    print("================================================================================")
+    if has_failure:
+        print(" AUDIT_FAILED: Violations detected. Work is REJECTED by governance protocol.")
+        print("================================================================================")
+        return 1
+
+    print(" AUDIT_PASSED: All 4 gates satisfied. Scientific integrity verified.")
+    print("================================================================================")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

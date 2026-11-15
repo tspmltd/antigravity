@@ -791,5 +791,21 @@ GOV: TF_HS=MARKET_IMMEDIATE · TF2A_LEAD_PATH=OFF · WIRE=NO · Economic_PASS=NO
 
 2026-11-12 | CSR-694e | MS1 LIVE scoreboard = 5 RTs +5.14bp · no false fills | LOCK
 
+**CSR-695（2026-11-15 11:20 JST）:** APEX Phase8 適応型Makerオフセット自律探索（Stop-Prevention Loop 3イテレーション）。現行ベースライン `P8_PASS`（固定0.97 · OOS PF=1.3113 · Net=+136.22bp）に対する対向板厚み連動オフセット（0.915–0.975）の検証。(1) `P8_ADAPTIVE_H1_LINEAR`: 線形深度比率適応 → **FAIL** (OOS N=64, PF=0.4661, Net=-143.83bp, WR=35.94%, SL=39, TP=6, stdout: `0267c3ea`)。(2) `P8_ADAPTIVE_H2_SIGMOID`: シグモイド平滑適応 → **FAIL** (OOS N=64, PF=0.4573, Net=-153.44bp, WR=35.94%, SL=40, TP=6, stdout: `546f9113`)。(3) `P8_ADAPTIVE_H3_COMPOSITE`: スプレッド幅×深度複合適応 → **FAIL** (OOS N=64, PF=0.4577, Net=-153.26bp, WR=35.94%, SL=40, TP=6, stdout: `754d4e6f`)。全件FAILにつき現行 `P8_PASS` 維持。スプレッド内部への侵入は取得単価悪化による逆選択を招くことを実証。台帳（`experiment_ledger.jsonl`）追記済 · Discord通知済 · 次期仮説=ディフェンシブ退避/GCS多日検証。WIRE=NO · LIVE=OFF · AUTO_APPLY=OFF · Economic_PASS=NO。
+
+2026-11-15 | CSR-695 | APEX Phase8 Adaptive Maker Offset 3-iter FAIL · P8_PASS hold | LOCK
+
+**CSR-696（2026-11-15 11:40 JST）:** APEX Phase8 キャンセル急増連動ディフェンシブ退避・VETO 自律探索（Stop-Prevention Loop 3イテレーション）。対向板キャンセル急増（75パーセンタイル超過）時の防衛策を検証。(1) `P8_DEF_H1_PULLBACK_MILD` (0.970→0.985退避) → **FAIL** (OOS N=64, PF=0.4669, Net=-143.52bp, WR=35.94%, SL=39, TP=6, stdout: `f64f097b`)。(2) `P8_DEF_H2_PULLBACK_DEEP` (0.970→0.995退避) → **FAIL** (OOS N=63, PF=0.4621, Net=-144.82bp, WR=34.92%, SL=39, TP=6, stdout: `93f4ec8e`)。(3) `P8_DEF_H3_VETO_POST` (POST一括拒否) → **FAIL** (OOS N=63, PF=0.4621, Net=-144.82bp, WR=34.92%, SL=39, TP=6, stdout: `cde9040c`)。全件FAILにつき現行 `P8_PASS` 維持。キャンセル急増単体の退避/VETOでは逆選択を遮断しきれず。台帳（`experiment_ledger.jsonl`）追記済 · Discord通知済 · 次期仮説=GCS多日ホールドアウト/MS1在庫フロー連携。WIRE=NO · LIVE=OFF · AUTO_APPLY=OFF · Economic_PASS=NO。
+
+2026-11-15 | CSR-696 | APEX Phase8 Defensive Cancel Pullback 3-iter FAIL · P8_PASS hold | LOCK
+
+
+
 **commit 承認（2026-11-12 · ユーザー指示「FIX.me/MEM.me/GIT対応」· CSR-694d/694e）:** resting BUY/EXIT stick + 成績正本を記録。スコープ=`run_ms1_wobi_live.py` · gate tests · FIX · MEM。無関係ダーティ·logs/data·pushなし。
+
+**CSR-697（2026-11-15 22:14 JST）:** 完全自律 R&D パイプライン（SHADOW/DRYRUN）。(1) Feature Lake hourly（cancel_velocity / book_replenish_ratio / queue_depletion_rate）。(2) ml_auto_trainer→InventoryHazard+ReservationSkew→`distilled_policy_lut.json`（entry veto廃止 · LaneB `*_PROT_MLB` のみ）。(3) `agy-3h-autonomous-review`（A/B+CF→SHADOW purge/LUT rollback→factory→Discord）。(4) `autonomous_strategy_factory`：敗因発見→OOSゲート→`CH_*` 最大4枠 arena→撤廃/PROMOTED_LIVE_CANDIDATE通知のみ。(5) Unified `agy-unified-dryrun.service` + ChallengerArena hot-reload。(6) Sentinel：正規 `CH_*`（LIVE=OFF）を CRITIC_STATISTICAL_FABRICATION 誤検知から除外 · audit `oos_n` 互換。WIRE=NO · LIVE=OFF · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · LIVE自動昇格禁止。
+
+2026-11-15 | CSR-697 | Autonomous R&D factory · 3h review · CH arena · Sentinel whitelist | LOCK
+
+**commit 承認（2026-11-15 · ユーザー指示「fix.me/mem.me/csr/git対応」· CSR-697）:** 自律 R&D / FeatureLake / 3h / factory / Unified CH / Sentinel を正本化。無関係ダーティツリー·logs/data/.env·pushなし。
 

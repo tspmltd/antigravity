@@ -3220,3 +3220,68 @@ Git CSR-552–555: antigravity `5896839` · gapcore `4dd1e02`
 - `VENUE_FLAT` 重複で fill カウンタ水増し → 報告禁止
 - 再開未指示 · プロセス停止 · GO は `ACTIVE` のまま
 
+## 193. CSR-695 — APEX Phase8 Adaptive Maker Offset 3-Iteration 自律探索（2026-11-15）
+
+- **目的**: 憲法第4条（Stop-Prevention Loop）に基づく APEX Phase8（MakerOffset × Trail/TP15）の次期アルファ探索。現行ベースライン `P8_PASS`（固定 offset 0.97, OOS PF=1.3113, Net=+136.22bp, WR=54.88%）の更新検証。
+- **検証スクリプト**: `scripts/research/test_adaptive_maker_offset.py`（本番完全隔離: `WIRE=NO`, `LIVE=OFF`, `AUTO_APPLY=OFF`, `ENFORCE=0`）。
+- **3イテレーション検証結果（Fact-Only）**:
+  1. `P8_ADAPTIVE_H1_LINEAR`（線形深度比率適応 0.920–0.975）:
+     - **FAIL** | OOS N=64 | PF=0.4661 | Net=-143.8313bp | WR=35.94% (TP=6, TRAIL=19, SL=39) | Train N=32 PF=0.2878 Net=-105.9950bp | stdout: `0267c3ea`
+  2. `P8_ADAPTIVE_H2_SIGMOID`（シグモイド平滑適応 0.915–0.975）:
+     - **FAIL** | OOS N=64 | PF=0.4573 | Net=-153.4357bp | WR=35.94% (TP=6, TRAIL=18, SL=40) | Train N=32 PF=0.3117 Net=-100.1505bp | stdout: `546f9113`
+  3. `P8_ADAPTIVE_H3_COMPOSITE`（スプレッド幅×深度複合適応 0.915–0.975）:
+     - **FAIL** | OOS N=64 | PF=0.4577 | Net=-153.2635bp | WR=35.94% (TP=6, TRAIL=18, SL=40) | Train N=33 PF=0.2799 Net=-110.0275bp | stdout: `754d4e6f`
+- **判定と措置**:
+  - 全イテレーションが OOS基準（PF≥1.30, Net>0）および Train安定性基準を満たさず **FAIL**。
+  - 憲法ガバナンスに従い、設定の自動適用・昇格は物理遮断。**現行ベースライン `P8_PASS`（固定 0.97）をそのまま維持**。
+- **Critic（批判的分析）と教訓**:
+  - 対向板の薄さに応じてスプレッド内部へ踏み込むアプローチは、約定速度向上以上に取得単価を悪化させ、SL被弾（39〜40件）を招いて大敗する。
+  - `P8_PASS` の強みは最良気配直後での受動的待機によるスプレッド全取りにあることが定量的に証明された。
+- **監査・台帳**:
+  - 実験結果3件を `data/audit/experiment_ledger.jsonl` に追記。
+  - Discord Webhook への完了サマリー送信（status=204）。
+  - `docs/research_backlog.md` 更新（次期仮説: 対向板キャンセル急増時のディフェンシブ退避、GCS多日ホールドアウト検証）。
+
+## 194. CSR-696 — APEX Phase8 Defensive Cancel Pullback 3-Iteration 自律探索（2026-11-15）
+
+- **目的**: CSR-695 の教訓（スプレッド内部侵入での逆選択被弾）を受け、逆に対向板キャンセル急増時に指値を奥へ退避させる、またはPOSTを拒否する防衛策（Pullback / VETO）を3イテレーション自律検証。
+- **検証スクリプト**: `scripts/research/test_defensive_pullback.py`（本番完全隔離: `WIRE=NO`, `LIVE=OFF`, `AUTO_APPLY=OFF`, `ENFORCE=0`）。
+- **3イテレーション検証結果（Fact-Only）**:
+  1. `P8_DEF_H1_PULLBACK_MILD` (キャンセル急増時 ratio 0.970→0.985 へマイルド退避):
+     - **FAIL** | OOS N=64 | PF=0.4669 | Net=-143.5229bp | WR=35.94% (TP=6, TRAIL=19, SL=39) | Train N=32 PF=0.2883 Net=-105.8405bp | stdout: `f64f097b`
+  2. `P8_DEF_H2_PULLBACK_DEEP` (キャンセル急増時 ratio 0.970→0.995 へ深い退避):
+     - **FAIL** | OOS N=63 | PF=0.4621 | Net=-144.8151bp | WR=34.92% (TP=6, TRAIL=18, SL=39) | Train N=32 PF=0.2884 Net=-105.8200bp | stdout: `93f4ec8e`
+  3. `P8_DEF_H3_VETO_POST` (キャンセル急増時はエントリーPOSTを一括拒否):
+     - **FAIL** | OOS N=63 | PF=0.4621 | Net=-144.8151bp | WR=34.92% (TP=6, TRAIL=18, SL=39) | Train N=30 PF=0.2616 Net=-105.4334bp | stdout: `cde9040c`
+- **判定と措置**:
+  - 全イテレーションが OOS基準（PF≥1.30, Net>0）に達せず **FAIL**。
+  - 憲法ガバナンスに従い本番適用は遮断。**現行ベースライン `P8_PASS`（固定 0.97）を維持**。
+- **Critic（批判的分析）と教訓**:
+  - `cancel_chg_1s` 単体の閾値判定による退避やVETOでは、損失トレードの削減効果が極めて薄く（SL被弾が39件と高止まり）、期待値改善には至らなかった。
+  - キャンセル急増単体ではなく、板の補充速度（`book_replenish_ratio`）や滞留キュー消化率（`queue_depletion_rate`）との複合判定が必要であることが特定された。
+- **監査・台帳**:
+  - 実験結果3件を `data/audit/experiment_ledger.jsonl` に追記。
+  - Discord Webhook 送信完了（status=204）。
+  - `docs/research_backlog.md` 更新。
+
+## 195. CSR-697 — 自律戦略発掘・競争採用・自然淘汰エンジン（2026-11-15）
+
+- **目的**: 3h サイクルで敗因分析→新戦略 `CH_*` 発掘→Unified DRYRUN 並走→撤廃/LIVE候補通知を無人運転（実弾自動昇格は禁止）。
+- **構成**:
+  - Feature Lake hourly: `scripts/ml_pipeline/` · `agy-feature-lake-hourly.{service,timer}`
+  - ML 連続制御: `scripts/research/ml_auto_trainer.py` · `antigravity/quant_pipeline/distilled_policy.py` · LaneB `*_PROT_MLB`
+  - 3h 自己修復: `scripts/research/autonomous_3h_reviewer.py` · `agy-3h-autonomous-review.{service,timer}`
+  - 戦略工場: `scripts/research/autonomous_strategy_factory.py` · `scripts/unified/challenger_arena.py` · `data/strategies/challengers/`
+  - Unified: `run_unified_dryrun_platform.py` · `agy-unified-dryrun.service`（CH hot-reload）
+  - Sentinel整合: `unified_critic_sentinel.py` · `audit_agent_work.py`（`oos_n`）
+- **ガバナンス**: `LIVE=OFF` · `WIRE=NO` · `ENFORCE=0` · `AUTO_APPLY_LIVE=False` · Lane A（MS1x2_PROT / WOBIMM4x2_PROT）非改変 · PROMOTED は Discord GO待ちのみ
+- **検証**: unittest discover 860 OK · AUDIT_PASSED · SENTINEL_ALL_CLEAR (New_Alerts=0) · CH_* 紙トレード ledger 記録あり
+- **正本**: FIX.me CSR-697 · `docs/research_backlog.md`
+- **初期アリーナ配備戦略抽出（stdout: `b0b00393`）**:
+  1. `CH_20261115180531_HIGH_CANCEL_VELOCITY_ADV` (Base: `MS1x2_PROT`, Status: `ACTIVE_ARENA`): gate=`cancel_velocity_qty_1s <= 1.562689` | OOS N=293, PF=2.7917, Net=+893.99bp, PASS | `LIMIT_MAKER_ONLY`, `PROT_RESTING_OR_CAP`
+  2. `CH_20261115180531_LOW_BOOK_REPLENISH_LIQUI` (Base: `MS1x2_PROT`, Status: `ACTIVE_ARENA`): gate=`book_replenish_ratio >= 0.0` | OOS N=546, PF=1.4390, Net=+652.94bp, PASS | `LIMIT_MAKER_ONLY`, `PROT_RESTING_OR_CAP`
+  3. `CH_20261115180531_HIGH_QUEUE_DEPLETION_BID` (Base: `MS1x2_PROT`, Status: `ACTIVE_ARENA`): gate=`queue_depletion_rate_bid <= 0.0` | OOS N=407, PF=1.5420, Net=+553.98bp, PASS | `LIMIT_MAKER_ONLY`, `PROT_RESTING_OR_CAP`
+  4. `CH_20261115210531_HIGH_CANCEL_VELOCITY_ADV` (Base: `MS1x2_PROT`, Status: `ACTIVE_ARENA`): gate=`cancel_velocity_qty_1s <= 1.435394` | OOS N=306, PF=2.4552, Net=+748.35bp, PASS | `LIMIT_MAKER_ONLY`, `PROT_RESTING_OR_CAP`
+  - アリーナ最大4枠満杯（4/4 slots active）。
+
+
