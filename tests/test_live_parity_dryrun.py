@@ -60,7 +60,7 @@ class TestAbs1Vr1ParityFlags(unittest.TestCase):
 
     def test_vr1_no_force_fill(self):
         self.assertFalse(VR1WobiHonestDryRun.HS_FORCE_FILL)
-        self.assertTrue(VR1WobiHonestDryRun.LIVE_PARITY)
+        self.assertFalse(VR1WobiHonestDryRun.LIVE_PARITY)
 
 
 class TestFleetLiveParityFlags(unittest.TestCase):
@@ -78,15 +78,24 @@ class TestFleetLiveParityFlags(unittest.TestCase):
             TF1AWobiHonestDryRun,
             TF2AWobiHonestDryRun,
             ABS1WobiHonestDryRun,
-            VR1WobiHonestDryRun,
         ):
             self.assertFalse(cls.HS_FORCE_FILL, cls.__name__)
             self.assertTrue(cls.LIVE_PARITY, cls.__name__)
-        self.assertEqual(WOBIMM4HonestDryRun.FILL_MODEL, "HONEST")
-        self.assertTrue(WOBIMM4HonestDryRun.HONEST_STRICT_OWN_SIZE)
-        self.assertTrue(WOBIMM4HonestDryRun.LIVE_PARITY)
-        self.assertEqual(WOBIMM5HonestDryRun.FILL_MODEL, "HONEST")
-        self.assertTrue(WOBIMM5HonestDryRun.HONEST_STRICT_OWN_SIZE)
+        # CSR-689: VR1 board-imitation (size-through park starved vacuum fills)
+        self.assertFalse(VR1WobiHonestDryRun.HS_FORCE_FILL)
+        self.assertFalse(VR1WobiHonestDryRun.LIVE_PARITY)
+        self.assertEqual(VR1WobiHonestDryRun.FILL_MODEL, "BOARD_IMITATION")
+        # CSR-687/688: MM4+MM5 board-imitation fills; MM5 differs on Position-EV exit only.
+        self.assertEqual(WOBIMM4HonestDryRun.FILL_MODEL, "BOARD_IMITATION")
+        self.assertFalse(bool(getattr(WOBIMM4HonestDryRun, "LIVE_PARITY", False)))
+        self.assertEqual(
+            getattr(WOBIMM5HonestDryRun, "FILL_MODEL", WOBIMM4HonestDryRun.FILL_MODEL),
+            "BOARD_IMITATION",
+        )
+        self.assertFalse(WOBIMM5HonestDryRun.INSTANT_HARVEST)
+        self.assertTrue(WOBIMM5HonestDryRun.REST_EXIT_ON_EV_HOLD)
+        self.assertTrue(WOBIMM5HonestDryRun.ADVERSE_HIT_TOUCH)
+        self.assertFalse(bool(getattr(WOBIMM5HonestDryRun, "HONEST_STRICT_OWN_SIZE", False)))
 
 
 if __name__ == "__main__":

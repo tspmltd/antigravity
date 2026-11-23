@@ -3284,4 +3284,23 @@ Git CSR-552–555: antigravity `5896839` · gapcore `4dd1e02`
   4. `CH_20261115210531_HIGH_CANCEL_VELOCITY_ADV` (Base: `MS1x2_PROT`, Status: `ACTIVE_ARENA`): gate=`cancel_velocity_qty_1s <= 1.435394` | OOS N=306, PF=2.4552, Net=+748.35bp, PASS | `LIMIT_MAKER_ONLY`, `PROT_RESTING_OR_CAP`
   - アリーナ最大4枠満杯（4/4 slots active）。
 
+## 196. CSR-698 — live282_v2_strict MaxHold-first · anti-stale CF/scorecard（2026-11-24）
+
+- **目的**: Unified DRYRUN の甘口（TP が MaxHold をすり抜け · CF cost 0.02 · 計器の stale +4708）を潰し、liveparity 強制クロス難易度に揃える。
+- **Offline 前提**: MS1x2_PROT_MLB age≥90 TP-bypass A/B/C ablation → ledger CF では edge、full-tape OOS は N≪30 → **移植不可 / GO待ち**（Go port しない）。
+- **Dryrun**:
+  - `SIM_MODEL=liveparity_v1` · `SIM_MODEL_VERSION=live282_v2_strict`
+  - age≥90: `MAX_HOLD_CROSS` を TP / PROT_LOCK **より前**（is_cross_exit · CH ガード）
+  - PROT / DEFAULT_CROSS slip = **-1.5bp** · exit にも ToxicFillBias
+  - ledger: `*_pre_strict90_*` / `*_pre_v2_strict_*.bak` ローテ
+- **計器揃え（第5条）**:
+  - ml_auto_trainer: fwd→drawdown leak 切断 · `FORCE_CROSS_SLIP_BP=-1.5` · `score_pnl_deltas`
+  - sentinel: Audit7(sim_model+version) · CF 0.02→-1.5 · `execute_and_log(now=)`
+  - HoA / digest / AB / shadow / 3h: `live282_v2_strict` filter · med/L3/PF/DD · Remaining Net
+  - 247 promote: N≥30∧p∧net>0∧L3>0∧PF>1.2（欠落 reject）
+  - evolution_controller: hardcoded **+4708 削除** · `kpi_status=UNVERIFIED_STALE`
+- **検証**: targeted 47 OK · AUDIT_PASSED · SENTINEL_ALL_CLEAR · FIM unauthorized=0 · dryrun/feeder active · tape growing
+- **ガバナンス**: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · Go非移植 · feeder/LIVE非触
+- **正本**: FIX.me CSR-698 · `docs/csr/CSR-698-live282-v2-strict-maxhold-anti-stale.md`
+
 

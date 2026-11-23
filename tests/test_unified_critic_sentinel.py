@@ -376,6 +376,82 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
         self.assertEqual(res3["known_rejected"], 2)
         self.assertEqual(mock_discord.call_count, 1)
 
+    def test_06_live_ev_and_null_p_pass_not_fabrication(self) -> None:
+        """LiveEV PASS_EV_CANDIDATE / null-p observational PASS must not CRITICAL."""
+        records = [
+            {
+                "hypothesis_id": "LIVE_EV_MOM_ALIGNED_COMBO_EC25_IH10_TR15",
+                "agent_name": "LiveEVResearchAgent",
+                "verdict": "PASS",
+                "gate_verdict": "PASS_EV_CANDIDATE",
+                "oos_n": 40,
+                "p_value": 0.9469,
+                "net_delta_bp": 148.2174,
+                "stdout_sha256": "6d864168",
+            },
+            {
+                "hypothesis_id": "HC1S_IH15_COMBO_GO_LIVE_176",
+                "verdict": "PASS",
+                "oos_n": 176,
+                "p_value": None,
+                "net_delta_bp": 107.4017,
+                "stdout_sha256": "a0f6f863",
+            },
+            {
+                "hypothesis_id": "RESIDUAL_146_CHASE_IH5_TRAIL",
+                "verdict": "PASS",
+                "oos_n": 73,
+                "p_value": None,
+                "net_delta_bp": 139.8,
+                "stdout_sha256": "96c018db",
+                "note": "veto_chase+ih5+trail",
+            },
+        ]
+        with self.ledger_path.open("w", encoding="utf-8") as f:
+            for r in records:
+                f.write(json.dumps(r) + "\n")
+        with self.active_rules_path.open("w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "target_env": "UNIFIED_DRYRUN_SHADOW",
+                    "governance_lock": {
+                        "WIRE": "NO",
+                        "ENFORCE": 0,
+                        "LIVE": "OFF",
+                        "AUTO_APPLY_LIVE": False,
+                    },
+                    "active_rules": [],
+                },
+                f,
+            )
+        # Stale false-positive blocklist entries should be purged
+        with self.rejected_path.open("w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "schema_version": "1.0",
+                    "rejected_rules": {
+                        "LIVE_EV_MOM_ALIGNED_COMBO_EC25_IH10_TR15": {
+                            "rule_id": "LIVE_EV_MOM_ALIGNED_COMBO_EC25_IH10_TR15",
+                            "reason": "CRITIC_STATISTICAL_FABRICATION",
+                            "notified": False,
+                        }
+                    },
+                },
+                f,
+            )
+
+        sentinel = self._make_sentinel()
+        with patch("subprocess.run", side_effect=self._create_mock_services()):
+            res = sentinel.execute_and_log(notify_discord=False)
+
+        self.assertTrue(str(res["status"]).startswith("SENTINEL_ALL_CLEAR"))
+        self.assertEqual(res.get("new_alert_count"), 0)
+        cats = [a.get("category") for a in res.get("alerts") or []]
+        self.assertNotIn("CRITIC_STATISTICAL_FABRICATION", cats)
+        with self.rejected_path.open("r", encoding="utf-8") as f:
+            rej = json.load(f)["rejected_rules"]
+        self.assertNotIn("LIVE_EV_MOM_ALIGNED_COMBO_EC25_IH10_TR15", rej)
+
 
 if __name__ == "__main__":
     unittest.main()

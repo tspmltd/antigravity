@@ -4,14 +4,14 @@
 
 Schedule: 00:05 / 03:05 / 06:05 / 09:05 / 12:05 / 15:05 / 18:05 / 21:05 JST
 Steps: analyze UNIFIED A/B + CF → SHADOW purge / Lane-B LUT rollback →
-       autonomous_strategy_factory → audit → Discord
+       autonomous_strategy_factory → strategy_postmortem_pruner → Discord
 
 Governance Lock (immutable):
   WIRE = "NO"
   ENFORCE = 0
   LIVE = "OFF"
   AUTO_APPLY_LIVE = False
-Lane A baselines (MS1x2_PROT / WOBIMM4x2_PROT) are never mutated.
+Lane A baseline (MS1x2_PROT) is never mutated.
 """
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ PURGE_BAD_SKIP_PCT = 20.0
 AB_N_MIN = 25
 AB_CUM_DELTA_CUT = -30.0
 
-LANE_A_FROZEN = ("MS1x2_PROT", "WOBIMM4x2_PROT")
+LANE_A_FROZEN = ("MS1x2_PROT",)
 
 
 def _now() -> datetime:
@@ -234,6 +234,7 @@ def analyze_cf_3h(
     for r in out.get("results") or []:
         trig = int(r.get("triggered_count") or r.get("blocked_count") or 0)
         saved = float(r.get("saved_bp") or 0.0)
+        remaining = float(r.get("remaining_net_bp") or 0.0)
         bad = int(r.get("bad_skip_count") or 0)
         bad_pct = (100.0 * bad / trig) if trig > 0 else 0.0
         rows.append(
@@ -242,6 +243,9 @@ def analyze_cf_3h(
                 "family": r.get("family"),
                 "trig": trig,
                 "saved_bp": round(saved, 4),
+                "remaining_net_bp": round(remaining, 4),
+                "force_cross_slip_bp": r.get("force_cross_slip_bp"),
+                "effective_exit_bp": r.get("effective_exit_bp"),
                 "bad_skip": bad,
                 "bad_skip_pct": round(bad_pct, 2),
             }
@@ -494,6 +498,7 @@ def send_discord_report(
         cf_lines.append(
             f"• `{r.get('rule_id')}` Trig={r.get('trig')} "
             f"Saved={float(r.get('saved_bp') or 0):+.2f}bp "
+            f"Remaining Net={float(r.get('remaining_net_bp') or 0):+.2f}bp "
             f"BadSkip={r.get('bad_skip')} ({float(r.get('bad_skip_pct') or 0):.1f}%)"
         )
     wr_lines = []
@@ -551,6 +556,19 @@ def send_discord_report(
                 )[:1024],
                 "inline": False,
             },
+            {
+                "name": "⑥ Auto-Prune / Post-Mortem",
+                "value": (
+                    "\n".join(
+                        f"AUTO_PRUNED_3H strategy={a.get('strategy_id')} "
+                        f"reason={a.get('reason')} doc={a.get('doc')}"
+                        for a in (factory_summary.get("prune_actions") or [])
+                        if a.get("action") == "AUTO_PRUNED_3H"
+                    )
+                    or "(no prune)"
+                )[:1024],
+                "inline": False,
+            },
         ],
         "footer": {
             "text": "autonomous_3h_reviewer · LaneA frozen · LIVE=OFF · AUTO_APPLY_LIVE=False"
@@ -590,7 +608,7 @@ def run_review_cycle(
     restart_sync: bool = True,
     send_discord: bool = True,
     dry_run: bool = False,
-    run_factory: bool = True,
+    run_factory: bool = False,  # GO 2026-11-21: CH clone factory off by default
     ab_override: Optional[Dict[str, Any]] = None,
     cf_override: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
@@ -614,7 +632,9 @@ def run_review_cycle(
     for r in cf.get("rules") or []:
         print(
             f"[CF] {r.get('rule_id')} Trig={r.get('trig')} "
-            f"Saved={r.get('saved_bp'):+.2f}bp BadSkip={r.get('bad_skip')}",
+            f"Saved={float(r.get('saved_bp') or 0):+.2f}bp "
+            f"Remaining Net={float(r.get('remaining_net_bp') or 0):+.2f}bp "
+            f"BadSkip={r.get('bad_skip')}",
             flush=True,
         )
 
@@ -688,6 +708,27 @@ def run_review_cycle(
             factory_summary = {"error": f"{type(e).__name__}: {e}"}
             print(f"[FACTORY] ERROR {factory_summary['error']}", flush=True)
 
+    # Post-mortem auto-prune (status=PRUNED; process stays up)
+    prune_summary: Dict[str, Any] = {}
+    try:
+        from scripts.research.strategy_postmortem_pruner import (  # noqa: WPS433
+            run_postmortem_prune,
+        )
+
+        prune_summary = run_postmortem_prune(dry_run=dry_run, join_features=True)
+        prune_actions = list(prune_summary.get("actions") or [])
+        actions.extend(prune_actions)
+        factory_summary = dict(factory_summary or {})
+        factory_summary["prune_actions"] = prune_actions
+        factory_summary["pruned"] = prune_summary.get("pruned") or []
+        print(
+            f"[PRUNE] n={len(prune_actions)} pruned={factory_summary.get('pruned')}",
+            flush=True,
+        )
+    except Exception as e:
+        prune_summary = {"error": f"{type(e).__name__}: {e}"}
+        print(f"[PRUNE] ERROR {prune_summary['error']}", flush=True)
+
     action_label = "NO_CHANGE" if not actions else "REPAIRED"
     sig = json.dumps(
         {
@@ -698,6 +739,7 @@ def run_review_cycle(
                 "adopted": factory_summary.get("adopted"),
                 "retired": factory_summary.get("retired"),
                 "promoted": factory_summary.get("promoted"),
+                "pruned": factory_summary.get("pruned"),
             },
         },
         ensure_ascii=False,
@@ -716,6 +758,7 @@ def run_review_cycle(
         "retrain": retrain_info,
         "shadow_sync": sync_info,
         "factory": factory_summary,
+        "prune": prune_summary,
         "lane_a_frozen": list(LANE_A_FROZEN),
         "stdout_sha256": sha8,
         "governance_lock": {
@@ -755,6 +798,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--no-retrain", action="store_true")
     ap.add_argument("--no-restart-sync", action="store_true")
     ap.add_argument("--enrich-book", action="store_true")
+    ap.add_argument(
+        "--run-factory",
+        action="store_true",
+        help="Opt-in CH_* factory (default OFF; DISABLE_STRATEGY_FACTORY=1)",
+    )
     args = ap.parse_args(argv)
     _assert_gov()
     run_review_cycle(
@@ -763,6 +811,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         restart_sync=not args.no_restart_sync,
         send_discord=not args.no_discord,
         dry_run=bool(args.dry_run),
+        run_factory=bool(args.run_factory),
     )
     return 0
 

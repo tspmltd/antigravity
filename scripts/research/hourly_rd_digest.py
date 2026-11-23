@@ -121,6 +121,10 @@ def compute_unified_1h_from_ledger(
                     t = json.loads(line)
                 except Exception:
                     continue
+                if t.get("sim_model") != "liveparity_v1":
+                    continue
+                if t.get("sim_model_version") != "live282_v2_strict":
+                    continue
                 dt = _parse_trade_ts(t)
                 if dt is None:
                     continue
@@ -135,11 +139,32 @@ def compute_unified_1h_from_ledger(
         pass
     mean_ret = (sum(ret_bps) / len(ret_bps)) if ret_bps else 0.0
     pnl_bp = float(sum(ret_bps))
+    median_bp = 0.0
+    leave_top3 = 0.0
+    pf = 0.0
+    max_dd = 0.0
+    if ret_bps:
+        import numpy as np
+        from scripts.research.prot_normal_paired import leave_top_k_net_bp
+
+        arr = np.asarray(ret_bps, dtype=float)
+        median_bp = float(np.median(arr))
+        leave_top3 = float(leave_top_k_net_bp(ret_bps, 3))
+        wins = float(arr[arr > 0].sum())
+        losses = float((-arr[arr < 0]).sum())
+        pf = wins / losses if losses > 0 else (999.0 if wins > 0 else 0.0)
+        eq = np.cumsum(arr)
+        peak = np.maximum.accumulate(eq)
+        max_dd = float((eq - peak).min())
     return {
         "trades_count": trades,
         "pnl_jpy": round(pnl_jpy, 2),
         "mean_ret_bp": round(mean_ret, 4),
         "pnl_bp": round(pnl_bp, 4),
+        "median_bp": round(median_bp, 4),
+        "leave_top3_net_bp": round(leave_top3, 4),
+        "PF": round(pf, 4),
+        "maxDD": round(max_dd, 4),
         "window_start_jst": hour_start.isoformat(),
         "window_end_jst": hour_end.isoformat(),
     }
@@ -158,7 +183,8 @@ def append_unified_hour_snapshot(
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-# CURSOR LIVE-waiting strategy display names (technical id → 通称)
+# CURSOR strategy display names (technical id → 通称)
+# NOTE: aliases are SHADOW/research labels — not LIVE-promotion status.
 STRATEGY_ALIASES: Dict[str, str] = {
     "P8_PASS": "PegTrail",
     "Phase8 P8_PASS": "PegTrail",
@@ -174,6 +200,46 @@ STRATEGY_ALIASES: Dict[str, str] = {
     "CSR539_ADVERSE_HEALTH_20261113_152500": "AdverseHealth",
     "CSR539_ADVERSE_HEALTH_20261113_153439": "AdverseHealth",
 }
+
+# Pre-liveparity frozen KPIs must never appear in digest notifications.
+_STALE_KPI_MARKERS = (
+    "4708",
+    "UNIFIED_MAIN_PROT",
+    "P8_PASS PASS black-ink",
+    "Net=+4708",
+    "2026-11-13",
+    "2026-11-15",
+    "1285",
+    "1262",
+    "872",
+)
+
+
+def redact_stale_kpi_text(text: str, *, fallback: str = "redacted(pre-liveparity KPI)") -> str:
+    """Hide frozen pre-liveparity numbers/reasons from Discord-facing text."""
+    s = str(text or "").strip()
+    if not s:
+        return s
+    if any(m in s for m in _STALE_KPI_MARKERS):
+        return fallback
+    return s
+
+
+# Backward-compatible aliases (tests / callers); no longer used for display tagging.
+STALE_NON_LIVEPARITY_TAG = "[旧基準/非liveparity・LIVE対象外]"
+STALE_OOS_ASOF = ""  # removed from notifications (was hardcoded 2026-11-13..15)
+
+
+def annotate_stale_non_liveparity(text: str) -> str:
+    """Deprecated: digest no longer shows offline OOS; redact instead of tagging."""
+    return redact_stale_kpi_text(text)
+
+
+def demote_apex_baseline_reason(reason: str) -> str:
+    """Redact PegTrail/APEX reasons that cite pre-liveparity +4708 / UNIFIED_MAIN."""
+    return redact_stale_kpi_text(
+        reason, fallback="entry reason redacted (pre-liveparity KPI; LIVE=OFF)"
+    )
 
 _LAST_SEND_TS: float = 0.0
 THROTTLE_INTERVAL_SEC: float = 2.0
@@ -232,7 +298,6 @@ def collect_live_waiting_summary(
     )
 
     rolling_1h_lines: List[str] = []
-    oos_lines: List[str] = []
     apex_live = "OFF"
     apex_entry = False
     apex_src = "-"
@@ -259,7 +324,10 @@ def collect_live_waiting_summary(
             apex_live = str(ar.get("LIVE", "OFF"))
             apex_entry = bool(ar.get("entry_enabled", False))
             apex_src = str(ar.get("source") or ar.get("strategy") or "-")
-            apex_reason = str(ar.get("entry_enabled_reason") or "-")
+            apex_reason = demote_apex_baseline_reason(
+                str(ar.get("entry_enabled_reason") or "-")
+            )
+            # Do not surface frozen UNIFIED_MAIN / +4708 / P8_ref OOS in digest.
             alias = strategy_display_name(apex_src)
             status = str(peg_1h.get("status") or peg_1h.get("verdict") or "-")
             n = peg_1h.get("n")
@@ -320,15 +388,12 @@ def collect_live_waiting_summary(
                 if alias in seen_alias and alias == "AdverseHealth":
                     continue
                 seen_alias.add(alias)
-                ev = r.get("evidence") or {}
-                oos_lines.append(
-                    f"**{alias}** (`{rid}`) OOS N={ev.get('oos_n','?')} "
-                    f"Net={ev.get('net_delta_bp','?')}bp "
-                    f"p={ev.get('p_value','?')} LIVE=OFF SHADOW"
-                )
+                # Offline OOS cumulative (asof / 1285 / 1262 / 872 / +4708) is intentionally
+                # omitted from digest notifications — only 1h liveparity CF is shown.
                 metrics = cf_by_id.get(rid) or {
                     "triggered_count": 0,
                     "saved_bp": 0.0,
+                    "remaining_net_bp": 0.0,
                     "bad_skip_count": 0,
                 }
                 rolling_1h_lines.append(format_cf_line(alias, rid, metrics))
@@ -337,7 +402,7 @@ def collect_live_waiting_summary(
 
     return {
         "rolling_1h_lines": rolling_1h_lines[:12],
-        "oos_cumulative_lines": oos_lines[:12],
+        "oos_cumulative_lines": [],  # suppressed: no frozen offline OOS in digest
         "waiting_lines": rolling_1h_lines[:12],
         "score_lines": rolling_1h_lines[:12],
         "waiting_count": len(rolling_1h_lines),
@@ -640,17 +705,19 @@ def build_hourly_digest_payload(
         apex_n <= 0 and str(apex.get("entry_enabled")).lower() == "false"
     ):
         peg_line = (
-            "• **PegTrail** (APEX 1h Rolling): N=0 | PF=N/A | Net=0.00bp | "
-            "Status=BRAKED (0 trades in window)"
+            "• **PegTrail** (APEX 1h Rolling / LIVE=OFF): "
+            "N=0 | PF=N/A | Net=0.00bp | Status=BRAKED (0 trades in window)"
         )
     elif apex_n <= 0 or apex.get("pf") is None:
         peg_line = (
-            "• **PegTrail** (APEX 1h Rolling): N=0 | PF=N/A | Net=0.00bp | "
+            "• **PegTrail** (APEX 1h Rolling / LIVE=OFF): "
+            "N=0 | PF=N/A | Net=0.00bp | "
             f"Status={apex_status if apex_status not in ('-', 'OK', 'NO_DATA') else 'ZERO_SIGNAL'}"
         )
     else:
         peg_line = (
-            f"• **PegTrail** (APEX 1h Rolling): N={apex_n}, PF={float(apex.get('pf')):.4f}, "
+            "• **PegTrail** (APEX 1h Rolling / LIVE=OFF): "
+            f"N={apex_n}, PF={float(apex.get('pf')):.4f}, "
             f"Net={float(apex.get('net_bp') or 0.0):+.2f}bp, Verdict=`{apex_status}`"
         )
     uni_win = (
@@ -668,8 +735,14 @@ def build_hourly_digest_payload(
 
     shadow_val = (
         f"{peg_line}\n"
-        f"• **UNIFIED Dryrun (直近1h / hour-aligned)**: Trades=**{uni.get('trades_count',0)}件**, "
-        f"MeanRet=**{float(uni.get('mean_ret_bp',0.0)):+.2f}bp**, "
+        f"• **UNIFIED Dryrun liveparity_v1 (直近1h / hour-aligned)**: "
+        f"N=**{uni.get('trades_count',0)}**, "
+        f"med=**{float(uni.get('median_bp',0.0)):+.2f}**, "
+        f"L3=**{float(uni.get('leave_top3_net_bp',0.0)):+.2f}**, "
+        f"PF=**{float(uni.get('PF',0.0)):.2f}**, "
+        f"maxDD=**{float(uni.get('maxDD',0.0)):+.2f}**, "
+        f"mean=**{float(uni.get('mean_ret_bp',0.0)):+.2f}bp**, "
+        f"sum=**{float(uni.get('pnl_bp',0.0)):+.2f}bp**, "
         f"PnL=**{float(uni.get('pnl_jpy',0.0)):+.2f} JPY**\n"
         f"• window=`{uni_win}`\n"
         f"• {ab_line}"
@@ -690,26 +763,26 @@ def build_hourly_digest_payload(
         or live_waiting.get("waiting_lines")
         or []
     )
-    oos_lines = live_waiting.get("oos_cumulative_lines") or []
+    apex_reason_disp = demote_apex_baseline_reason(
+        str(live_waiting.get("apex_reason") or "-")
+    )
     live_wait_val = (
-        f"• LIVE待ち件数: **{live_waiting.get('waiting_count', 0)}** "
-        f"(SHADOW active={live_waiting.get('shadow_active_n', 0)})\n"
+        f"• SHADOW観測行数: **{live_waiting.get('waiting_count', 0)}** "
+        f"(active_rules={live_waiting.get('shadow_active_n', 0)}; "
+        f"**not** LIVE-waiting count)\n"
         f"• PegTrail entry_enabled=`{live_waiting.get('apex_entry_enabled', False)}` "
-        f"LIVE=`{live_waiting.get('apex_live','OFF')}`\n"
-        f"• reason: {live_waiting.get('apex_reason','-')}\n"
-        f"• **[1h Rolling Live/Shadow]**\n"
+        f"LIVE=`{live_waiting.get('apex_live', 'OFF')}`\n"
+        f"• reason: {apex_reason_disp}\n"
+        f"• **[1h Rolling UNIFIED_CF / APEX SHADOW · liveparity_v1]**\n"
         + ("\n".join(f"  - {x}" for x in rolling_lines) if rolling_lines else "  - (none)")
         + "\n• LIVE 昇格はユーザー明示 GO 後のみ (AUTO_APPLY_LIVE=False)"
-    )
-    oos_val = (
-        "**[Offline OOS Cumulative (Reference)]**\n"
-        + ("\n".join(f"  - {x}" for x in oos_lines) if oos_lines else "  - (none)")
+        + "\n• 旧オフライン累積KPIは通知非掲載"
     )
 
     embed_color = 0x2ECC71 if ("SENTINEL_ALL_CLEAR" in str(sen_stat) and all(v == "active" for v in services.values())) else 0xE67E22
 
     embed = {
-        "title": "📊 CURSOR LIVE待ち戦略 1時間成績 (PegTrail / VacuumGate / FreshCombo / ToxicDepth / AdverseVeto)",
+        "title": "CURSOR 1h 実測観測 (liveparity_v1 / LIVE=OFF)",
         "color": embed_color,
         "fields": [
             {"name": "集計時刻 (JST)", "value": now_jst, "inline": True},
@@ -719,23 +792,25 @@ def build_hourly_digest_payload(
                 "inline": False,
             },
             {
-                "name": "① 直近1時間実測（1h Rolling Live/Shadow）",
+                "name": "① 直近1時間実測（1h Rolling SHADOW / UNIFIED_CF）",
                 "value": live_wait_val[:1024],
                 "inline": False,
             },
             {
-                "name": "①b Offline OOS Cumulative (Reference)",
-                "value": oos_val[:1024],
+                "name": "② PegTrail / UNIFIED liveparity_v1 観測",
+                "value": shadow_val[:1024],
                 "inline": False,
             },
-            {"name": "② PegTrail / UNIFIED 観測", "value": shadow_val[:1024], "inline": False},
             {"name": "③ CURSOR 研究・実験台帳サマリー", "value": ledger_val[:1024], "inline": False},
             {"name": "④ 昇格中 SHADOW ルール構成", "value": active_rules_val[:1024], "inline": False},
             {"name": "⑤ AGY システム死活", "value": services_val[:1024], "inline": False},
             {"name": "⑥ Sentinel", "value": sentinel_val[:1024], "inline": False},
         ],
         "footer": {
-            "text": f"hourly_rd_digest · webhook={CURSOR_WEBHOOK_ID} · LIVE=OFF until explicit GO"
+            "text": (
+                f"hourly_rd_digest · webhook={CURSOR_WEBHOOK_ID} · "
+                "LIVE=OFF · liveparity_v1 measured only"
+            )
         },
     }
 
@@ -868,9 +943,10 @@ def main() -> None:
 
     print(f"[GOVERNANCE] WIRE={WIRE} ENFORCE={ENFORCE} LIVE={LIVE} AUTO_APPLY_LIVE={AUTO_APPLY_LIVE}")
 
+    dry = bool(args.dry_run) or (os.environ.get("DISABLE_DISCORD_NOTIFY") == "1")
     status, payload, sha256_hash = run_digest_cycle(
         webhook_url=args.webhook_url,
-        dry_run=args.dry_run,
+        dry_run=dry,
     )
 
     embed = payload["embeds"][0]
@@ -879,13 +955,21 @@ def main() -> None:
     def _f(name: str) -> str:
         return str(fields.get(name) or "").replace("\n", " | ")
 
-    print(f"[DIGEST_STATUS] HTTP_Status={status} SHA256={sha256_hash}")
+    def _f_prefix(prefix: str) -> str:
+        for k, v in fields.items():
+            if str(k).startswith(prefix):
+                return str(v).replace("\n", " | ")
+        return ""
+
+    print(f"[DIGEST_STATUS] HTTP_Status={status} SHA256={sha256_hash} dry_run={dry}")
     webhook_target = resolve_webhook_url()
     wh_id = webhook_target.split("webhooks/")[1].split("/")[0] if "webhooks/" in webhook_target else "UNKNOWN"
     print(f"[DIGEST_WEBHOOK] id={wh_id}")
-    print(f"[DIGEST_LIVE_WAIT_1H] {_f('① 直近1時間実測（1h Rolling Live/Shadow）')}")
-    print(f"[DIGEST_OOS_REF] {_f('①b Offline OOS Cumulative (Reference)')}")
-    print(f"[DIGEST_SHADOW_EVAL] {_f('② PegTrail / UNIFIED 観測')}")
+    print(f"[DIGEST_TITLE] {embed.get('title')}")
+    print(f"[DIGEST_PAYLOAD]\n{json.dumps(payload, ensure_ascii=False, indent=2)}")
+    print(f"[DIGEST_SHADOW_1H] {_f_prefix('① 直近1時間')}")
+    print(f"[DIGEST_OOS_REF] suppressed(offline_oos_hidden)")
+    print(f"[DIGEST_SHADOW_EVAL] {_f_prefix('② PegTrail / UNIFIED')}")
     print(f"[DIGEST_LEDGER] {_f('③ CURSOR 研究・実験台帳サマリー')}")
     print(f"[DIGEST_ACTIVE_RULES] {_f('④ 昇格中 SHADOW ルール構成')}")
     print(f"[DIGEST_SERVICES] {_f('⑤ AGY システム死活')}")

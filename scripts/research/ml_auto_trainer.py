@@ -55,6 +55,12 @@ VALID_OPS = {">", ">=", "<", "<=", "==", "!="}
 LUT_PATH = ROOT / "data" / "config" / "distilled_policy_lut.json"
 FEATURE_LAKE = ROOT / "data" / "feature_lake"
 ENTRY_VETO_ENABLED = False  # A-2: abolished
+# Liveparity-aligned forced-cross cost (replaces legacy 0.02bp sweet cost)
+FORCE_CROSS_SLIP_BP = -1.5
+PASS_MIN_OOS_N = 30
+PASS_MIN_L3 = 0.0
+PASS_MIN_PF = 1.2
+PASS_MAX_P = 0.05
 
 
 def assert_no_feature_leakage(column_names: List[str]) -> None:
@@ -220,6 +226,65 @@ def extract_composite_tree_paths(
     return sorted_paths
 
 
+def _leave_top3(rets: List[float]) -> float:
+    from scripts.research.prot_normal_paired import leave_top_k_net_bp
+
+    return float(leave_top_k_net_bp(rets, 3))
+
+
+def _profit_factor(rets: np.ndarray) -> float:
+    arr = np.asarray(rets, dtype=float)
+    wins = float(arr[arr > 0].sum())
+    losses = float((-arr[arr < 0]).sum())
+    if losses > 0:
+        return wins / losses
+    return 999.0 if wins > 0 else 0.0
+
+
+def score_pnl_deltas(deltas: np.ndarray) -> Dict[str, Any]:
+    """Strict PASS: OOS N>=30 ∧ L3>0 ∧ PF>1.2 ∧ p(deltas>0)<0.05.
+
+    Cost of forced cross must already be baked into each delta.
+    """
+    arr = np.asarray(deltas, dtype=float)
+    oos_n = int(arr.size)
+    if oos_n < PASS_MIN_OOS_N:
+        return {
+            "oos_n": oos_n,
+            "net_delta_bp": 0.0,
+            "p_value": 1.0,
+            "leave_top3_net_bp": 0.0,
+            "PF": 0.0,
+            "verdict": "NEED_MORE_DATA",
+        }
+    net = float(arr.sum())
+    l3 = _leave_top3(arr.tolist())
+    pf = _profit_factor(arr)
+    if oos_n >= 2:
+        res = stats.ttest_1samp(arr, 0.0, alternative="greater")
+        p_val = float(res.pvalue) if not np.isnan(res.pvalue) else 1.0
+    else:
+        p_val = 1.0
+    verd = (
+        "PASS"
+        if (
+            oos_n >= PASS_MIN_OOS_N
+            and l3 > PASS_MIN_L3
+            and pf > PASS_MIN_PF
+            and p_val < PASS_MAX_P
+        )
+        else "FAIL"
+    )
+    return {
+        "oos_n": oos_n,
+        "net_delta_bp": net,
+        "p_value": p_val,
+        "leave_top3_net_bp": l3,
+        "PF": pf,
+        "verdict": verd,
+    }
+
+
 def evaluate_composite_counterfactual(
     conditions: List[Dict[str, Any]],
     test_df: pd.DataFrame,
@@ -248,21 +313,19 @@ def evaluate_composite_counterfactual(
         else:
             return 0, 0.0, 1.0, "FAIL"
     oos_n = int(trigger_mask.sum())
-    if oos_n < 30:
+    if oos_n < PASS_MIN_OOS_N:
         return oos_n, 0.0, 1.0, "NEED_MORE_DATA"
     markouts = test_df[markout_col].astype(float).values
     skipped = markouts[trigger_mask]
-    non_skipped = markouts[~trigger_mask]
-    good_skip_bp = float(np.sum(-skipped[skipped < 0]))
-    bad_skip_bp = float(np.sum(skipped[skipped > 0]))
-    net_delta_bp = good_skip_bp - bad_skip_bp - float(0.02 * oos_n)
-    if len(non_skipped) > 1 and len(skipped) > 1:
-        res = stats.ttest_ind(skipped, non_skipped, equal_var=False)
-        p_val = float(res.pvalue) if not np.isnan(res.pvalue) else 1.0
-    else:
-        p_val = 1.0
-    verdict = "PASS" if (oos_n >= 30 and p_val < 0.05 and net_delta_bp > 0) else "FAIL"
-    return oos_n, net_delta_bp, p_val, verdict
+    # Per-trade CF: skipping captures -markout vs hold; pay forced-cross slip
+    deltas = (-skipped.astype(float)) + FORCE_CROSS_SLIP_BP
+    scored = score_pnl_deltas(deltas)
+    return (
+        int(scored["oos_n"]),
+        float(scored["net_delta_bp"]),
+        float(scored["p_value"]),
+        str(scored["verdict"]),
+    )
 
 
 def evaluate_counterfactual(
@@ -328,20 +391,24 @@ def evaluate_inventory_hazard_family(
             "verdict": "NEED_MORE_DATA",
             "note": "Inventory hazard early unwind evaluation (sample < 30)",
         }
-    actual_ret = matched["ret_bp"].values
-    unwind_deltas = virtual_exit_bp - actual_ret
-    net_delta_bp = float(np.sum(unwind_deltas))
-    res = stats.ttest_1samp(unwind_deltas, 0.0, alternative="greater")
-    p_val = float(res.pvalue) if not np.isnan(res.pvalue) else 1.0
-    verdict = "PASS" if (oos_n >= 30 and p_val < 0.05 and net_delta_bp > 0) else "FAIL"
+    actual_ret = matched["ret_bp"].values.astype(float)
+    # Virtual early exit at touch + forced-cross slip (never assume free exit)
+    exit_px_bp = float(virtual_exit_bp) + FORCE_CROSS_SLIP_BP
+    unwind_deltas = exit_px_bp - actual_ret
+    scored = score_pnl_deltas(unwind_deltas)
     return {
         "family": "ML_FAMILY_INVENTORY_HAZARD",
         "conditions": conditions,
-        "oos_n": oos_n,
-        "net_delta_bp": net_delta_bp,
-        "p_value": p_val,
-        "verdict": verdict,
-        "note": f"CSR-521 Stagnant Inventory Hazard Unwind (Virtual={virtual_exit_bp}bp)",
+        "oos_n": int(scored["oos_n"]),
+        "net_delta_bp": float(scored["net_delta_bp"]),
+        "p_value": float(scored["p_value"]),
+        "leave_top3_net_bp": float(scored["leave_top3_net_bp"]),
+        "PF": float(scored["PF"]),
+        "verdict": str(scored["verdict"]),
+        "note": (
+            f"CSR-521 Stagnant Inventory Hazard Unwind "
+            f"(Virtual={virtual_exit_bp}bp + cross={FORCE_CROSS_SLIP_BP}bp)"
+        ),
     }
 
 
@@ -521,27 +588,15 @@ def run_training_pipeline_v2(
     test_df = df.iloc[split_idx:].copy()
     assert train_df["timestamp"].max() < test_df["timestamp"].min(), "TEMPORAL_LEAKAGE"
 
-    # Synthesize dwell path features when absent (from trade log or proxies)
+    # Causal defaults only — NEVER copy fwd_* into predictors (Gate b / anti-leak)
     for col, default in (
         ("hold_sec", 15.0),
         ("drawdown_bp", 1.0),
         ("mfe_recovery_bp", 0.5),
     ):
         if col not in train_df.columns:
-            if col == "hold_sec":
-                train_df[col] = 15.0
-                test_df[col] = 15.0
-            elif col == "drawdown_bp":
-                src = "fwd_max_drop_bp_2s" if "fwd_max_drop_bp_2s" in df.columns else None
-                if src:
-                    train_df[col] = train_df[src].astype(float).clip(lower=0)
-                    test_df[col] = test_df[src].astype(float).clip(lower=0)
-                else:
-                    train_df[col] = default
-                    test_df[col] = default
-            else:
-                train_df[col] = default
-                test_df[col] = default
+            train_df[col] = float(default)
+            test_df[col] = float(default)
 
     excluded = [c for c in [toxic_target, markout_target, "label_mu_1s_bp", "label_m_adv_bp",
                             "label_hardstop_proxy", "label_offset_adjust_bp",
@@ -586,40 +641,49 @@ def run_training_pipeline_v2(
         )
         hazard_clf.fit(train_df[hazard_feats], y_tr)
         proba = hazard_clf.predict_proba(test_df[hazard_feats])[:, 1]
-        # CF: early exit when p>=0.65 on hold ladder proxy rows
-        mask = (test_df.get("hold_sec", pd.Series(15.0, index=test_df.index)) >= 10.0) & (proba >= 0.65)
+        # CF: early exit when p>=0.65 — PnL deltas include FORCE_CROSS_SLIP_BP
+        mask = (
+            test_df.get("hold_sec", pd.Series(15.0, index=test_df.index)) >= 10.0
+        ) & (proba >= 0.65)
         oos_n = int(mask.sum())
-        if oos_n < 30:
-            verd = "NEED_MORE_DATA"
-            net = 0.0
-            p_val = 1.0
+        if oos_n < PASS_MIN_OOS_N:
+            scored = {
+                "oos_n": oos_n,
+                "net_delta_bp": 0.0,
+                "p_value": 1.0,
+                "leave_top3_net_bp": 0.0,
+                "PF": 0.0,
+                "verdict": "NEED_MORE_DATA",
+            }
         else:
-            # Proxy markout: avoided adverse drop
             if "fwd_max_drop_bp_2s" in test_df.columns:
-                saved = test_df.loc[mask, "fwd_max_drop_bp_2s"].astype(float)
-                net = float(saved.sum() - 0.02 * oos_n)
+                # Avoided adverse drop (positive) minus forced-cross cost
+                base = test_df.loc[mask, "fwd_max_drop_bp_2s"].astype(float).values
+                deltas = base + FORCE_CROSS_SLIP_BP
             elif markout_target and markout_target in test_df.columns:
-                mk = test_df.loc[mask, markout_target].astype(float)
-                net = float((-mk.clip(upper=0)).sum() - mk.clip(lower=0).sum() - 0.02 * oos_n)
+                mk = test_df.loc[mask, markout_target].astype(float).values
+                deltas = (-mk) + FORCE_CROSS_SLIP_BP
             else:
-                net = float((y_te[mask] * 2.0).sum())
-            if mask.sum() > 1:
-                res = stats.ttest_1samp(proba[mask] - 0.5, 0.0, alternative="greater")
-                p_val = float(res.pvalue) if not np.isnan(res.pvalue) else 1.0
-            else:
-                p_val = 1.0
-            verd = "PASS" if (oos_n >= 30 and p_val < 0.05 and net > 0) else "FAIL"
+                # Conservative: hardstop hit saves ~2bp touch, still pay cross
+                deltas = (y_te[mask].astype(float).values * 2.0) + FORCE_CROSS_SLIP_BP
+            scored = score_pnl_deltas(deltas)
         hyp = {
             "family": "ML_FAMILY_INVENTORY_HAZARD",
             "conditions": [
                 {"feature": "hold_sec", "op": ">=", "threshold": 10.0},
                 {"feature": "p_hardstop", "op": ">=", "threshold": 0.65},
             ],
-            "oos_n": oos_n,
-            "net_delta_bp": net,
-            "p_value": p_val,
-            "verdict": verd,
-            "note": "InventoryHazard continuous P(hardstop) HoldLadder L2/L3",
+            "oos_n": int(scored["oos_n"]),
+            "net_delta_bp": float(scored["net_delta_bp"]),
+            "p_value": float(scored["p_value"]),
+            "leave_top3_net_bp": float(scored.get("leave_top3_net_bp") or 0.0),
+            "PF": float(scored.get("PF") or 0.0),
+            "verdict": str(scored["verdict"]),
+            "note": (
+                "InventoryHazard P(hardstop) HoldLadder; "
+                f"CF cost cross={FORCE_CROSS_SLIP_BP}bp; "
+                "PASS=N>=30∧L3>0∧PF>1.2∧p_pnl<0.05"
+            ),
             "features": hazard_feats,
         }
         results.append(hyp)
@@ -647,18 +711,20 @@ def run_training_pipeline_v2(
             net = 0.0
             p_val = 1.0
         else:
-            # Net proxy: reduce adverse when predicted offset pulls quote away
             if "label_m_adv_bp" in test_df.columns:
                 madv = test_df["label_m_adv_bp"].astype(float).values
-                # deeper quote (neg offset) when m_adv high should save
-                saved = np.maximum(0.0, madv) * np.maximum(0.0, -pred)
-                missed = np.maximum(0.0, -madv) * 0.0
-                net = float(saved.sum() - missed.sum() - 0.01 * oos_n)
+                # Per-row saved from deeper quote; no free lunch — small exec drag
+                per = np.maximum(0.0, madv) * np.maximum(0.0, -pred)
+                # Reservation skew is quote adjust (not forced cross); still charge cross floor
+                # when modeling adverse avoidance via aggressive pull (= cross-equivalent)
+                deltas = per + FORCE_CROSS_SLIP_BP
             else:
-                net = float(-np.mean(np.abs(err)) * oos_n)
-            res = stats.ttest_1samp(err, 0.0)
-            p_val = float(res.pvalue) if not np.isnan(res.pvalue) else 1.0
-            verd = "PASS" if (oos_n >= 30 and p_val < 0.05 and net > 0) else "FAIL"
+                deltas = (-np.abs(err)) + FORCE_CROSS_SLIP_BP
+            scored_sk = score_pnl_deltas(deltas)
+            net = float(scored_sk["net_delta_bp"])
+            p_val = float(scored_sk["p_value"])
+            verd = str(scored_sk["verdict"])
+            oos_n = int(scored_sk["oos_n"])
         results.append({
             "family": "ML_FAMILY_RESERVATION_SKEW",
             "conditions": [
@@ -668,7 +734,11 @@ def run_training_pipeline_v2(
             "net_delta_bp": net,
             "p_value": p_val,
             "verdict": verd,
-            "note": "ReservationSkew continuous offset_adjust_bp (mu, m_adv)",
+            "note": (
+                "ReservationSkew offset_adjust_bp; "
+                f"CF cost cross={FORCE_CROSS_SLIP_BP}bp; "
+                "PASS=N>=30∧L3>0∧PF>1.2∧p_pnl<0.05"
+            ),
             "features": skew_feats,
         })
 
@@ -702,8 +772,11 @@ def run_training_pipeline_v2(
             "features": res.get("features") or list(dict.fromkeys(c["feature"] for c in conds)),
             "features_used_n": len(res.get("features") or conds),
             "n_oos": res["oos_n"],
+            "oos_n": res["oos_n"],
             "p_value": res["p_value"],
             "net_delta_bp": round(float(res["net_delta_bp"]), 4),
+            "leave_top3_net_bp": round(float(res.get("leave_top3_net_bp") or 0.0), 4),
+            "PF": round(float(res.get("PF") or 0.0), 4),
             "verdict": res["verdict"],
             "condition": conds[0] if conds else {},
             "conditions": conds,

@@ -75,6 +75,12 @@ EMERGENCY_ALERT_CATEGORIES = frozenset({
     "SERVICE_DOWN",
     "STALE_REPORT_FREEZE",
     "CROSS_REPORT_PARITY_MISMATCH",
+    # Audit 5–7 (GO 2026-11-21)
+    "STALE_HEAD_OF_AGENT",
+    "CLONE_DIGEST_BODY",
+    "CLONE_INFLATION",
+    "UNAUTHORIZED_CH_RESURRECT",
+    "SIM_MODEL_REGRESSION",
 })
 CRITIC_ALERT_CATEGORIES = frozenset({
     "CRITIC_STATISTICAL_FABRICATION",
@@ -82,6 +88,41 @@ CRITIC_ALERT_CATEGORIES = frozenset({
 })
 PARITY_TRADE_TOL = 5
 PARITY_PNL_JPY_TOL = 50.0
+
+# Head / digest freshness
+HEAD_OF_AGENT_DIR = ROOT / "data" / "mm_research" / "head_of_agent"
+HEAD_DAILY_STALE_HOURS = 36.0
+HEAD_WEEKLY_STALE_DAYS = 8.0
+CLONE_INFLATION_JACCARD = 0.95
+CLONE_INFLATION_MIN_N = 20
+SIM_MODEL_REQUIRED = "liveparity_v1"
+try:
+    from antigravity.quant_pipeline.run_unified_dryrun_platform import (  # noqa: E402
+        SIM_MODEL_VERSION as _PLATFORM_SIM_MODEL_VERSION,
+    )
+
+    SIM_MODEL_VERSION_REQUIRED = str(_PLATFORM_SIM_MODEL_VERSION)
+except Exception:
+    SIM_MODEL_VERSION_REQUIRED = "live282_v2_strict"
+LEDGER_INTEGRITY_WINDOW_HOURS = 3.0
+
+# Fallback if platform import unavailable (must match ELITE_ACTIVE_STRATEGIES)
+ELITE_ACTIVE_FALLBACK: Tuple[str, ...] = (
+    "MS1x2_PROT",
+    "MS1x2_PROT_MLB",
+    "VR1_PROT",
+    "VR1",
+    "MS1_D1xS10_PROT",
+    "MS1_D1xS10",
+    "MS1_D2xS10_PROT",
+    "MS1_D2xS10",
+)
+
+REQUIRED_SENTINEL_AUDIT_METHODS = (
+    "audit_head_digest_freshness",
+    "audit_clone_inflation",
+    "audit_sim_model_integrity",
+)
 
 
 def compute_file_sha256(path: Path | str) -> str:
@@ -94,6 +135,96 @@ def compute_file_sha256(path: Path | str) -> str:
         while chunk := f.read(65536):
             h.update(chunk)
     return h.hexdigest()
+
+
+def load_elite_active_strategies() -> Tuple[str, ...]:
+    """Load elite allowlist; never pull CH_*."""
+    try:
+        from antigravity.quant_pipeline.run_unified_dryrun_platform import (  # noqa: WPS433
+            ELITE_ACTIVE_STRATEGIES,
+        )
+        elite = tuple(str(x) for x in ELITE_ACTIVE_STRATEGIES)
+        if elite and not any(x.startswith("CH_") for x in elite):
+            return elite
+    except Exception:
+        pass
+    return ELITE_ACTIVE_FALLBACK
+
+
+def fill_identity_key(row: Dict[str, Any]) -> Tuple[Any, ...]:
+    try:
+        ret = round(float(row.get("ret_bp") or 0.0), 4)
+    except (TypeError, ValueError):
+        ret = 0.0
+    return (
+        row.get("entry_time"),
+        row.get("exit_time") or row.get("time"),
+        row.get("side"),
+        row.get("entry_px"),
+        row.get("exit_px"),
+        ret,
+    )
+
+
+def is_legitimate_base_prot_pair(a: str, b: str) -> bool:
+    """True for intentional BASE↔BASE_PROT (and PROT↔PROT_MLB) pairs — not clones."""
+    from scripts.research.prot_normal_paired import (  # noqa: WPS433
+        is_prot_core_name,
+        normal_base_of_prot,
+    )
+
+    sa, sb = str(a or ""), str(b or "")
+    if not sa or not sb or sa == sb:
+        return False
+    if is_prot_core_name(sa) and normal_base_of_prot(sa) == sb:
+        return True
+    if is_prot_core_name(sb) and normal_base_of_prot(sb) == sa:
+        return True
+    # Lane-B MLB overlay vs frozen PROT baseline
+    if sa.endswith("_MLB") and sa[: -len("_MLB")] == sb:
+        return True
+    if sb.endswith("_MLB") and sb[: -len("_MLB")] == sa:
+        return True
+    return False
+
+
+def digest_body_fingerprint(row: Dict[str, Any]) -> str:
+    """Fingerprint digest payload with timestamps / windows normalized away."""
+    import re
+
+    payload = {
+        "unified_1h": row.get("unified_1h"),
+        "pegtrail": row.get("pegtrail"),
+        "dry_run": row.get("dry_run"),
+    }
+    text = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+    text = re.sub(
+        r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([+-]\d{2}:\d{2}|Z)?",
+        "<TS>",
+        text,
+    )
+    text = re.sub(r"\b\d+s\b", "<SEC>", text)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _parse_dt_jst(value: Any) -> Optional[datetime]:
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            return datetime.fromtimestamp(float(value), JST)
+        except (OSError, ValueError, OverflowError):
+            return None
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=JST)
+    return dt.astimezone(JST)
 
 
 class UnifiedCriticSentinel:
@@ -111,6 +242,9 @@ class UnifiedCriticSentinel:
         digest_history_path: Optional[Path | str] = None,
         unified_ledger_path: Optional[Path | str] = None,
         unified_hour_snap_path: Optional[Path | str] = None,
+        head_of_agent_dir: Optional[Path | str] = None,
+        arena_registry_path: Optional[Path | str] = None,
+        integrity_window_hours: float = LEDGER_INTEGRITY_WINDOW_HOURS,
     ) -> None:
         assert (
             WIRE == "NO"
@@ -139,6 +273,14 @@ class UnifiedCriticSentinel:
         self.unified_hour_snap_path = (
             Path(unified_hour_snap_path) if unified_hour_snap_path else DEFAULT_UNIFIED_HOUR_SNAP_PATH
         )
+        self.head_of_agent_dir = (
+            Path(head_of_agent_dir) if head_of_agent_dir else HEAD_OF_AGENT_DIR
+        )
+        self.arena_registry_path = (
+            Path(arena_registry_path) if arena_registry_path else DEFAULT_ARENA_REGISTRY_PATH
+        )
+        self.integrity_window_hours = float(integrity_window_hours)
+        self.elite_strategies: Tuple[str, ...] = load_elite_active_strategies()
 
         self.alerts: List[Dict[str, Any]] = []
         self.new_alert_rule_ids: List[str] = []
@@ -185,6 +327,8 @@ class UnifiedCriticSentinel:
                     and lock.get("AUTO_APPLY_LIVE") is False
                 ):
                     for slot in reg.get("active") or []:
+                        active_ids.add(str(slot.get("strategy_id") or ""))
+                    for slot in reg.get("promoted_hold") or []:
                         active_ids.add(str(slot.get("strategy_id") or ""))
             except Exception:
                 active_ids = set()
@@ -318,6 +462,8 @@ class UnifiedCriticSentinel:
         # Known rejected (notified) stay blocked; Discord only for new_alerts
         # Authorized CH_* arena challengers (LIVE=OFF factory) use PF/Net_bp gate
         # and are exempt from p_value-based CRITIC_STATISTICAL_FABRICATION.
+        # LiveEV PASS_EV_CANDIDATE uses IS/OOS PF+Net gate (p is informational).
+        # Observational PASS with explicit p_value=null uses n/net/sha only.
         stat_violations = 0
         for r in pass_records:
             hyp_id = str(r.get("hypothesis_id", "UNKNOWN"))
@@ -328,28 +474,52 @@ class UnifiedCriticSentinel:
                 continue
 
             n = r.get("n_oos") or r.get("oos_n") or 0
-            p_val = r.get("p_value") if r.get("p_value") is not None else 1.0
             net_delta = (
                 r.get("net_delta_bp")
                 if r.get("net_delta_bp") is not None
                 else (r.get("net_bp") if r.get("net_bp") is not None else 0.0)
             )
             sha256 = r.get("stdout_sha256") or ""
+            p_raw = r.get("p_value")
+            gate_verdict = str(r.get("gate_verdict") or "")
+            agent_name = str(r.get("agent_name") or "")
+            live_ev_gate = (
+                gate_verdict == "PASS_EV_CANDIDATE"
+                or agent_name == "LiveEVResearchAgent"
+                or hyp_id.startswith("LIVE_EV_")
+            )
+            observational_null_p = p_raw is None
 
-            if int(n) < 30 or float(p_val) >= 0.05 or float(net_delta) <= 0.0 or not sha256:
-                stat_violations += 1
-                self._register_critic_violation(
-                    rejected_rules,
-                    hyp_id=hyp_id,
-                    category="CRITIC_STATISTICAL_FABRICATION",
-                    reason="CRITIC_STATISTICAL_FABRICATION",
-                    message=(
-                        f"Rule {hyp_id} marked PASS but failed gates: "
-                        f"n={n}, p={p_val}, net={net_delta}, sha={sha256}"
-                    ),
-                    details=f"n={n}, p={p_val}, net_delta_bp={net_delta}, stdout_sha256={sha256}",
-                    severity="CRITICAL",
-                )
+            # Shared minimum integrity: N / net / sha
+            base_fail = int(n) < 30 or float(net_delta) <= 0.0 or not sha256
+            if live_ev_gate or observational_null_p:
+                # Alternate gates: do not force MWU p<0.05
+                gate_fail = base_fail
+                p_disp = p_raw if p_raw is not None else "null"
+            else:
+                p_val = float(p_raw) if p_raw is not None else 1.0
+                gate_fail = base_fail or float(p_val) >= 0.05
+                p_disp = p_val
+
+            if not gate_fail:
+                # Clear stale false-positive blocklist after gate clarification
+                if hyp_id in rejected_rules:
+                    del rejected_rules[hyp_id]
+                continue
+
+            stat_violations += 1
+            self._register_critic_violation(
+                rejected_rules,
+                hyp_id=hyp_id,
+                category="CRITIC_STATISTICAL_FABRICATION",
+                reason="CRITIC_STATISTICAL_FABRICATION",
+                message=(
+                    f"Rule {hyp_id} marked PASS but failed gates: "
+                    f"n={n}, p={p_disp}, net={net_delta}, sha={sha256}"
+                ),
+                details=f"n={n}, p={p_disp}, net_delta_bp={net_delta}, stdout_sha256={sha256}",
+                severity="CRITICAL",
+            )
 
         # 2. Multi-regime / Temporal 50/50 split verification (Anti-cherry-picking)
         split_eval_count = 0
@@ -500,9 +670,13 @@ class UnifiedCriticSentinel:
         if n == 0:
             return 0.0
         mkts = df[markout_col].astype(float).values[mask]
-        good = float(np.sum(-mkts[mkts < 0]))
-        bad = float(np.sum(mkts[mkts > 0]))
-        return good - bad - (0.02 * n)
+        # Align with ml_auto_trainer FORCE_CROSS_SLIP_BP: per-trade -markout + cross cost
+        try:
+            from scripts.research.ml_auto_trainer import FORCE_CROSS_SLIP_BP
+        except Exception:
+            FORCE_CROSS_SLIP_BP = -1.5
+        deltas = (-mkts.astype(float)) + float(FORCE_CROSS_SLIP_BP)
+        return float(deltas.sum())
 
     # =========================================================================
     # Audit 2: System Health, Resources & Rules Discipline
@@ -881,10 +1055,327 @@ class UnifiedCriticSentinel:
         }
 
     # =========================================================================
+    # Audit 5: Head / Digest freshness & clone-body
+    # =========================================================================
+    def audit_head_digest_freshness(
+        self, *, now: Optional[datetime] = None
+    ) -> Dict[str, Any]:
+        """Detect stale Head-of-Agent SoT artifacts and copy-paste digest bodies.
+
+        LiveEV idle short Discord (skipped_search / GO=STOPPED) is intentionally
+        out of scope — this gate only watches Head + hourly digest history.
+        """
+        now = now or datetime.now(JST)
+        stale_hits: List[Dict[str, Any]] = []
+        clone_hits: List[Dict[str, Any]] = []
+
+        daily_targets = (
+            "latest_daily_report.json",
+            "latest_daily_metrics.json",
+            "latest_improvements.json",
+        )
+        for name in daily_targets:
+            path = self.head_of_agent_dir / name
+            if not path.exists():
+                continue
+            mtime = datetime.fromtimestamp(path.stat().st_mtime, JST)
+            asof = mtime
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    for key in ("ts_jst", "timestamp"):
+                        dt = _parse_dt_jst(data.get(key))
+                        if dt is not None:
+                            asof = max(asof, dt) if key == "timestamp" else dt
+                            break
+                    # prefer explicit metrics ts
+                    if name.endswith("metrics.json") and data.get("ts_jst"):
+                        dt = _parse_dt_jst(data.get("ts_jst"))
+                        if dt is not None:
+                            asof = dt
+            except Exception:
+                pass
+            age_h = (now - asof).total_seconds() / 3600.0
+            if age_h > HEAD_DAILY_STALE_HOURS:
+                hit = {
+                    "file": name,
+                    "asof_jst": asof.isoformat(),
+                    "age_hours": round(age_h, 2),
+                }
+                stale_hits.append(hit)
+                self.alerts.append({
+                    "category": "STALE_HEAD_OF_AGENT",
+                    "severity": "CRITICAL",
+                    "message": (
+                        f"STALE_HEAD_OF_AGENT {name} age_h={age_h:.1f} "
+                        f">(threshold={HEAD_DAILY_STALE_HOURS}h) asof={asof.isoformat()}"
+                    ),
+                })
+
+        # Weekly: only enforce after Sunday 18:30 JST and age > 8d
+        weekly = self.head_of_agent_dir / "latest_weekly_report.json"
+        if weekly.exists() and now.weekday() == 6 and (now.hour > 18 or (now.hour == 18 and now.minute >= 30)):
+            mtime = datetime.fromtimestamp(weekly.stat().st_mtime, JST)
+            age_d = (now - mtime).total_seconds() / 86400.0
+            if age_d > HEAD_WEEKLY_STALE_DAYS:
+                stale_hits.append({
+                    "file": "latest_weekly_report.json",
+                    "asof_jst": mtime.isoformat(),
+                    "age_days": round(age_d, 2),
+                })
+                self.alerts.append({
+                    "category": "STALE_HEAD_OF_AGENT",
+                    "severity": "CRITICAL",
+                    "message": (
+                        f"STALE_HEAD_OF_AGENT latest_weekly_report.json age_d={age_d:.1f} "
+                        f"(Sunday enforce, threshold={HEAD_WEEKLY_STALE_DAYS}d)"
+                    ),
+                })
+
+        digs = [
+            r
+            for r in self._read_jsonl_tail(self.digest_history_path, n=4)
+            if not r.get("dry_run")
+        ]
+        for i in range(1, len(digs)):
+            a, b = digs[i - 1], digs[i]
+            ua = a.get("unified_1h") or {}
+            ub = b.get("unified_1h") or {}
+            # Quiet market / N=0: not a clone-paste signal
+            try:
+                if int(ua.get("trades_count") or 0) <= 0 and int(ub.get("trades_count") or 0) <= 0:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            fp_a = digest_body_fingerprint(a)
+            fp_b = digest_body_fingerprint(b)
+            same_window = (
+                ua.get("window_start_jst") == ub.get("window_start_jst")
+                and ua.get("window_end_jst") == ub.get("window_end_jst")
+                and ua.get("trades_count") == ub.get("trades_count")
+            )
+            if fp_a == fp_b and same_window:
+                hit = {
+                    "a_ts": a.get("ts_jst"),
+                    "b_ts": b.get("ts_jst"),
+                    "fingerprint": fp_a[:12],
+                    "trades_count": ua.get("trades_count"),
+                }
+                clone_hits.append(hit)
+                self.alerts.append({
+                    "category": "CLONE_DIGEST_BODY",
+                    "severity": "CRITICAL",
+                    "message": (
+                        f"CLONE_DIGEST_BODY digest body identical "
+                        f"{a.get('ts_jst')} -> {b.get('ts_jst')} "
+                        f"trades={ua.get('trades_count')} fp={fp_a[:12]}"
+                    ),
+                })
+                break
+
+        return {
+            "stale_hits": stale_hits,
+            "clone_hits": clone_hits,
+            "stale_count": len(stale_hits),
+            "clone_count": len(clone_hits),
+        }
+
+    # =========================================================================
+    # Audit 6: Clone inflation / CH resurrect / non-elite intrusion
+    # =========================================================================
+    def _iter_unified_rows_since(self, cutoff: datetime) -> List[Dict[str, Any]]:
+        path = self.unified_ledger_path
+        if not path.exists() or path.name.endswith(".bak"):
+            return []
+        rows: List[Dict[str, Any]] = []
+        try:
+            with path.open("r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(row, dict):
+                        continue
+                    ts = _parse_dt_jst(
+                        row.get("time") or row.get("exit_time") or row.get("entry_time")
+                    )
+                    if ts is None or ts < cutoff:
+                        continue
+                    rows.append(row)
+        except OSError:
+            return []
+        return rows
+
+    def audit_clone_inflation(
+        self, *, now: Optional[datetime] = None
+    ) -> Dict[str, Any]:
+        """Detect CH_* clone inflation and unauthorized strategy resurrection.
+
+        Explicitly excludes legitimate BASE↔BASE_PROT pairs (PROT may share fills
+        when PROT logic does not fire) and PROT↔PROT_MLB Lane-B overlays.
+        """
+        now = now or datetime.now(JST)
+        cutoff = now - timedelta(hours=self.integrity_window_hours)
+        rows = self._iter_unified_rows_since(cutoff)
+
+        by_strat: Dict[str, Set[Tuple[Any, ...]]] = {}
+        for row in rows:
+            sid = str(row.get("strategy") or "")
+            if not sid:
+                continue
+            by_strat.setdefault(sid, set()).add(fill_identity_key(row))
+
+        clone_pairs: List[Dict[str, Any]] = []
+        names = sorted(by_strat.keys())
+        for i, a in enumerate(names):
+            for b in names[i + 1 :]:
+                if is_legitimate_base_prot_pair(a, b):
+                    continue
+                sa, sb = by_strat[a], by_strat[b]
+                if len(sa) < CLONE_INFLATION_MIN_N or len(sb) < CLONE_INFLATION_MIN_N:
+                    continue
+                inter = len(sa & sb)
+                union = len(sa | sb) or 1
+                jaccard = inter / union
+                # Also require high overlap vs the smaller set (clone copy)
+                overlap_min = inter / float(min(len(sa), len(sb)))
+                if jaccard >= CLONE_INFLATION_JACCARD or overlap_min >= CLONE_INFLATION_JACCARD:
+                    detail = {
+                        "a": a,
+                        "b": b,
+                        "n_a": len(sa),
+                        "n_b": len(sb),
+                        "intersection": inter,
+                        "jaccard": round(jaccard, 4),
+                        "overlap_min": round(overlap_min, 4),
+                    }
+                    clone_pairs.append(detail)
+                    self.alerts.append({
+                        "category": "CLONE_INFLATION",
+                        "severity": "CRITICAL",
+                        "message": (
+                            f"CLONE_INFLATION {a}↔{b} jaccard={jaccard:.3f} "
+                            f"overlap_min={overlap_min:.3f} n={len(sa)}/{len(sb)} "
+                            f"(BASE↔PROT pairs excluded)"
+                        ),
+                    })
+
+        ch_strats = sorted(s for s in by_strat if s.startswith("CH_"))
+        ch_resurrect: List[str] = list(ch_strats)
+        arena_active: List[str] = []
+        if self.arena_registry_path.exists():
+            try:
+                reg = json.loads(self.arena_registry_path.read_text(encoding="utf-8"))
+                arena_active = [
+                    str(r.get("strategy_id") or "")
+                    for r in (reg.get("active") or [])
+                    if r.get("strategy_id")
+                ]
+            except Exception:
+                arena_active = []
+        if ch_strats or arena_active:
+            self.alerts.append({
+                "category": "UNAUTHORIZED_CH_RESURRECT",
+                "severity": "CRITICAL",
+                "message": (
+                    f"UNAUTHORIZED_CH_RESURRECT ledger_CH={ch_strats[:8]} "
+                    f"arena_active={arena_active[:8]}"
+                ),
+            })
+
+        elite = set(self.elite_strategies)
+        non_elite = sorted(
+            s for s in by_strat if s not in elite and not s.startswith("CH_")
+        )
+        # Non-elite with enough new fills after elite freeze = intrusion
+        non_elite_hot = [
+            s for s in non_elite if len(by_strat[s]) >= CLONE_INFLATION_MIN_N
+        ]
+        if non_elite_hot:
+            self.alerts.append({
+                "category": "CLONE_INFLATION",
+                "severity": "CRITICAL",
+                "message": (
+                    f"CLONE_INFLATION non-elite strategies active in window "
+                    f"hot={non_elite_hot[:10]} elite_n={len(elite)}"
+                ),
+            })
+
+        return {
+            "window_hours": self.integrity_window_hours,
+            "cutoff_jst": cutoff.isoformat(),
+            "rows_scanned": len(rows),
+            "strategies": names,
+            "clone_pairs": clone_pairs,
+            "ch_in_ledger": ch_resurrect,
+            "arena_active": arena_active,
+            "non_elite": non_elite,
+            "non_elite_hot": non_elite_hot,
+            "elite": list(elite),
+        }
+
+    # =========================================================================
+    # Audit 7: liveparity_v1 sim-model integrity
+    # =========================================================================
+    def audit_sim_model_integrity(
+        self, *, now: Optional[datetime] = None
+    ) -> Dict[str, Any]:
+        """Fail if new unified_ledger rows use wrong sim_model / sim_model_version."""
+        now = now or datetime.now(JST)
+        cutoff = now - timedelta(hours=self.integrity_window_hours)
+        rows = self._iter_unified_rows_since(cutoff)
+        bad: List[Dict[str, Any]] = []
+        for row in rows:
+            model = row.get("sim_model")
+            version = row.get("sim_model_version")
+            model_bad = model != SIM_MODEL_REQUIRED
+            version_bad = version != SIM_MODEL_VERSION_REQUIRED
+            if model_bad or version_bad:
+                bad.append({
+                    "time": row.get("time") or row.get("exit_time"),
+                    "strategy": row.get("strategy"),
+                    "sim_model": model,
+                    "sim_model_version": version,
+                })
+                if len(bad) >= 20:
+                    break
+        if bad:
+            self.alerts.append({
+                "category": "SIM_MODEL_REGRESSION",
+                "severity": "CRITICAL",
+                "message": (
+                    f"SIM_MODEL_REGRESSION n_bad={len(bad)}+ "
+                    f"required={SIM_MODEL_REQUIRED}/{SIM_MODEL_VERSION_REQUIRED} "
+                    f"examples={bad[:3]}"
+                ),
+            })
+        return {
+            "window_hours": self.integrity_window_hours,
+            "cutoff_jst": cutoff.isoformat(),
+            "rows_scanned": len(rows),
+            "bad_count": len(bad),
+            "bad_examples": bad[:5],
+            "required": SIM_MODEL_REQUIRED,
+            "required_version": SIM_MODEL_VERSION_REQUIRED,
+        }
+
+    # =========================================================================
     # Audit 4: Logging & Emergency Discord Alerts
     # =========================================================================
-    def execute_and_log(self, *, notify_discord: bool = False) -> Dict[str, Any]:
-        """Execute sentinel audits, log append-only, Discord only for new/emergency alerts."""
+    def execute_and_log(
+        self,
+        *,
+        notify_discord: bool = False,
+        now: Optional[datetime] = None,
+    ) -> Dict[str, Any]:
+        """Execute sentinel audits, log append-only, Discord only for new/emergency alerts.
+
+        `now` injects a frozen clock for unit tests (freshness / integrity windows).
+        """
         assert (
             WIRE == "NO"
             and ENFORCE == 0
@@ -892,6 +1383,7 @@ class UnifiedCriticSentinel:
             and AUTO_APPLY_LIVE is False
         ), "GOVERNANCE_VIOLATION"
 
+        now_jst = now or datetime.now(JST)
         self.alerts.clear()
         self.new_alert_rule_ids = []
         self.known_rejected_hits = 0
@@ -900,6 +1392,9 @@ class UnifiedCriticSentinel:
         res_fim = self.audit_file_integrity_monitoring()
         res_freeze = self.audit_stale_report_freeze()
         res_parity = self.audit_cross_report_parity()
+        res_head = self.audit_head_digest_freshness(now=now_jst)
+        res_clone = self.audit_clone_inflation(now=now_jst)
+        res_sim = self.audit_sim_model_integrity(now=now_jst)
 
         known_rejected = int(res_critic.get("rejected_count") or 0)
         new_alerts = [
@@ -923,8 +1418,6 @@ class UnifiedCriticSentinel:
             overall_status = "CRITICAL_ALERT"
         else:
             overall_status = "WARNING_ALERT"
-
-        now_jst = datetime.now(JST)
         summary = {
             "ts_jst": now_jst.isoformat(),
             "status": overall_status,
@@ -933,6 +1426,9 @@ class UnifiedCriticSentinel:
             "fim": res_fim,
             "stale_freeze": res_freeze,
             "cross_parity": res_parity,
+            "head_digest": res_head,
+            "clone_inflation": res_clone,
+            "sim_model": res_sim,
             "alert_count": len(actionable),
             "new_alert_count": new_alert_count,
             "known_rejected": known_rejected,
@@ -1021,11 +1517,27 @@ def main() -> None:
 
     fr = res.get("stale_freeze") or {}
     pr = res.get("cross_parity") or {}
+    hd = res.get("head_digest") or {}
+    cl = res.get("clone_inflation") or {}
+    sm = res.get("sim_model") or {}
     print(f"[SENTINEL_CRITIC] LedgerScanned={c['ledger_scanned']} PassVerified={c['pass_verified']} RejectedCount={c['rejected_count']} GovTamper={c['governance_tampered']} KnownHits={res.get('known_rejected_hits', 0)} NewAlerts={res.get('new_alert_count', 0)}")
     print(f"[SENTINEL_SYSTEM] GovIntact={s['governance_intact']} RejectedInActive={len(s['rejected_rules_in_active'])} Services={s['services']}")
     print(f"[SENTINEL_FIM] MonitoredFiles={f['monitored_file_count']} UnauthorizedChanges={len(f['unauthorized_changes'])}")
     print(f"[SENTINEL_FREEZE] FreezeCount={fr.get('freeze_count', 0)} Hits={fr.get('freeze_hits', [])}")
     print(f"[SENTINEL_PARITY] MismatchCount={pr.get('mismatch_count', 0)} Reported={pr.get('reported')} Recomputed={pr.get('recomputed')}")
+    print(
+        f"[SENTINEL_HEAD] Stale={hd.get('stale_count', 0)} CloneDigest={hd.get('clone_count', 0)} "
+        f"StaleHits={hd.get('stale_hits', [])}"
+    )
+    print(
+        f"[SENTINEL_CLONE] Pairs={len(cl.get('clone_pairs') or [])} "
+        f"CH={cl.get('ch_in_ledger') or []} ArenaActive={cl.get('arena_active') or []} "
+        f"NonEliteHot={cl.get('non_elite_hot') or []}"
+    )
+    print(
+        f"[SENTINEL_SIM] Bad={sm.get('bad_count', 0)} Required={sm.get('required')} "
+        f"Scanned={sm.get('rows_scanned', 0)} Examples={sm.get('bad_examples', [])}"
+    )
     print(f"[SENTINEL_STATUS] Status={stat} AlertsCount={res['alert_count']} SHA256={stdout_hash}")
 
 

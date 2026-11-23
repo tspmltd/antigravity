@@ -33,6 +33,7 @@ import numpy as np
 import pandas as pd
 from lightgbm import LGBMClassifier
 from scripts.research.ml_auto_trainer import (
+    FORCE_CROSS_SLIP_BP,
     assert_no_feature_leakage,
     evaluate_composite_counterfactual,
     evaluate_counterfactual,
@@ -40,6 +41,7 @@ from scripts.research.ml_auto_trainer import (
     extract_composite_tree_paths,
     prepare_features,
     run_training_pipeline_v2,
+    score_pnl_deltas,
 )
 from scripts.unified.rule_hot_reloader import RuleHotReloader
 
@@ -76,6 +78,19 @@ class TestMLAutoTrainer(unittest.TestCase):
             with self.assertRaises(AssertionError) as ctx:
                 assert_no_feature_leakage(["wobi_l1", leak_col])
             self.assertIn("LEAKAGE_DETECTED", str(ctx.exception))
+
+    def test_01b_score_pnl_deltas_requires_cross_cost_and_gates(self) -> None:
+        self.assertEqual(FORCE_CROSS_SLIP_BP, -1.5)
+        # 40 winning +1bp trades after -1.5 cost → each -0.5 → FAIL (net negative)
+        sweet = np.full(40, 1.0) + FORCE_CROSS_SLIP_BP
+        scored_bad = score_pnl_deltas(sweet)
+        self.assertEqual(scored_bad["verdict"], "FAIL")
+        # Strong positive deltas pass gates
+        strong = np.full(40, 3.0)
+        scored_ok = score_pnl_deltas(strong)
+        self.assertEqual(scored_ok["verdict"], "PASS")
+        self.assertGreater(scored_ok["leave_top3_net_bp"], 0.0)
+        self.assertGreater(scored_ok["PF"], 1.2)
 
     def test_02_oos_n_under_30_verdict_need_more_data(self) -> None:
         """2. OOS_N < 30 の場合に PASS にならず NEED_MORE_DATA となること。"""

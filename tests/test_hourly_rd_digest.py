@@ -29,12 +29,14 @@ assert (
 
 from scripts.research.hourly_rd_digest import (
     _throttle,
+    annotate_stale_non_liveparity,
     build_hourly_digest_payload,
     collect_active_shadow_rules,
     collect_backlog_remaining_count,
     collect_ledger_summary,
     collect_sentinel_status,
     collect_shadow_eval_summary,
+    demote_apex_baseline_reason,
     run_digest_cycle,
     send_hourly_digest,
 )
@@ -119,6 +121,29 @@ class TestHourlyRDDigest(unittest.TestCase):
             "timestamp": "2026-11-13T15:30:00+09:00",
         }
 
+        live_waiting = {
+            "waiting_count": 2,
+            "shadow_active_n": 2,
+            "apex_entry_enabled": True,
+            "apex_live": "OFF",
+            "apex_reason": (
+                "P8_PASS PASS black-ink + train green "
+                "(OOS N=5108 PF=1.54 Net=+4708.2667bp)"
+            ),
+            "rolling_1h_lines": [
+                "**ToxicDepth** (`ML_AUTO_TOXIC_X`) 1h UNIFIED_CF: "
+                "Trig=1件 | Saved=+2.00bp | Remaining Net=-1.00bp | "
+                "BadSkip=0件 (SHADOW observe-only) LIVE=OFF"
+            ],
+            "oos_cumulative_lines": [
+                # Must not appear even if caller still supplies frozen OOS lines
+                annotate_stale_non_liveparity(
+                    "**VacuumGate** (`ML_VACUUM_VETO_X`) OOS N=3448 "
+                    "Net=1285.5918bp p=0.0005 asof≈2026-11-13..2026-11-15 "
+                    "SHADOW-only (not LIVE-waiting)"
+                )
+            ],
+        }
         payload = build_hourly_digest_payload(
             ledger=ledger,
             backlog_count=3,
@@ -126,6 +151,7 @@ class TestHourlyRDDigest(unittest.TestCase):
             active_rules=active_rules,
             shadow_eval=shadow_eval,
             sentinel=sentinel,
+            live_waiting=live_waiting,
         )
 
         self.assertIn("embeds", payload)
@@ -135,6 +161,38 @@ class TestHourlyRDDigest(unittest.TestCase):
         forbidden = ["驚異的", "圧倒的", "完璧", "劇的", "大成功", "有望", "画期的", "要塞のような"]
         for word in forbidden:
             self.assertNotIn(word, json_str, f"Forbidden word '{word}' found in embed!")
+
+        self.assertIn("Remaining Net=", json_str)
+        self.assertIn("SHADOW観測行数", json_str)
+        self.assertIn("liveparity_v1", json_str)
+        self.assertNotIn("LIVE待ち件数", json_str)
+        self.assertNotIn("LIVE待ち戦略", embed.get("title", ""))
+        # Frozen offline OOS / asof / +4708 must not be shown
+        for banned in (
+            "①b",
+            "Offline OOS Cumulative",
+            "1285.5918",
+            "2026-11-13..2026-11-15",
+            "+4708.2667",
+            "4708.2667",
+        ):
+            self.assertNotIn(banned, json_str, banned)
+        # apex reason with +4708 is redacted in field body
+        self.assertIn("redacted", json_str)
+        field_names = [f.get("name", "") for f in embed.get("fields", [])]
+        self.assertFalse(any("①b" in n or "Offline OOS" in n for n in field_names), field_names)
+        self.assertTrue(any("⑥ Sentinel" in n for n in field_names), field_names)
+        self.assertTrue(any("⑤ AGY システム死活" in n for n in field_names), field_names)
+
+    def test_02b_demote_stale_apex_and_oos_labels(self) -> None:
+        """PegTrail +4708 / offline OOS must be redacted (not displayed)."""
+        tagged = demote_apex_baseline_reason(
+            "P8_PASS PASS black-ink + train green (Net=+4708.2667bp)"
+        )
+        self.assertIn("redacted", tagged.lower())
+        self.assertNotIn("4708", tagged)
+        plain = demote_apex_baseline_reason("entry enabled for shadow observe")
+        self.assertEqual(plain, "entry enabled for shadow observe")
 
     def test_03_governance_invariants(self) -> None:
         """3. ガバナンス定数が常にハードロックされていること。"""

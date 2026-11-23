@@ -44,6 +44,14 @@ sys.path.insert(0, str(AG))
 from antigravity.quant_pipeline.honest_paper_fill import (  # noqa: E402
     HonestPaperBook,
 )
+from antigravity.quant_pipeline.liveparity import (  # noqa: E402
+    CrossExitSlip,
+    LatencyBuffer,
+    ToxicFillBias,
+)
+from antigravity.quant_pipeline.liveparity.tape_writer import (  # noqa: E402
+    LiveparityTapeWriter,
+)
 from antigravity.quant_pipeline.run_dryrun_tf2b_wobi3 import (  # noqa: E402
     WOBIDirectionalEngine3,
     calculate_optimal_order_price,
@@ -61,6 +69,7 @@ from antigravity.quant_pipeline.distilled_policy import (  # noqa: E402
 )
 
 ARENA_REGISTRY_PATH = AG / "data" / "strategies" / "challengers" / "arena_registry.json"
+PRUNED_REGISTRY_PATH = AG / "data" / "strategies" / "pruned_registry.json"
 
 SIZE_BTC = 0.001
 WIRE = "NO"
@@ -76,12 +85,24 @@ assert (
     and AUTO_APPLY_LIVE is False
 ), "GOVERNANCE_VIOLATION"
 
-# Lane B (Treatment): distilled LUT overlay on frozen PROT baselines (A untouched)
-ML_AB_LANES = ("WOBIMM4x2_PROT_MLB", "MS1x2_PROT_MLB")
+# Lane B (Treatment): distilled LUT overlay on frozen PROT baseline (A untouched)
+# GO 2026-11-22: drop WOBIMM4x2_* — near-identical to MS1x2_* under liveparity (CLONE_INFLATION)
+ML_AB_LANES = ("MS1x2_PROT_MLB",)
 ML_AB_BASE_MAP = {
-    "WOBIMM4x2_PROT_MLB": "WOBIMM4x2_PROT",
     "MS1x2_PROT_MLB": "MS1x2_PROT",
 }
+
+# GO 2026-11-22: elite 8 (MS1x2 LaneA/B kept for UNIFIED A/B; WOBIMM near-dup removed)
+ELITE_ACTIVE_STRATEGIES: Tuple[str, ...] = (
+    "MS1x2_PROT",
+    "MS1x2_PROT_MLB",
+    "VR1_PROT",
+    "VR1",
+    "MS1_D1xS10_PROT",
+    "MS1_D1xS10",
+    "MS1_D2xS10_PROT",
+    "MS1_D2xS10",
+)
 
 JST = timezone(timedelta(hours=9))
 
@@ -100,6 +121,17 @@ LEADERBOARD_MD = OUT_DIR / "leaderboard.md"
 STATE_FILE = AG / "data" / "unified_dryrun_platform_state.json"
 PID_FILE = AG / "data" / "unified_dryrun_platform.pid"
 FEEDER_EXECS = AG / "data" / "market_feeder" / "executions.jsonl"
+
+# Liveparity sim model (GO A′) — stamped on every ledger row
+SIM_MODEL = "liveparity_v1"
+SIM_MODEL_CALIBRATION_N = 282
+# v2_strict: MaxHold-first + PROT/-1.5 + exit ToxicFillBias (ledger rotated)
+SIM_MODEL_VERSION = "live282_v2_strict"
+POST_ACK_SEC = 0.08  # LatencyBuffer post-ack gate before fillable
+TAPE_INTERVAL_SEC = 0.20  # Phase2 HF tape sidecar (100–250ms band)
+MAX_HOLD_S = 90.0
+TP_BP = 1.5
+SL_BP = -4.0
 
 
 # =========================================================================
@@ -147,6 +179,7 @@ class StrategyStats:
     current_pos: float = 0.0
     working_side: str = ""
     working_price: float = 0.0
+    trade_rets: List[float] = field(default_factory=list)
 
     @property
     def win_rate(self) -> float:
@@ -159,6 +192,19 @@ class StrategyStats:
     @property
     def avg_hold_s(self) -> float:
         return (self.sum_hold_sec / self.trades) if self.trades > 0 else 0.0
+
+    def note_trade(self, ret_bp: float) -> None:
+        self.trade_rets.append(float(ret_bp))
+
+    def honest_scorecard(self) -> Dict[str, Any]:
+        from scripts.research.prot_normal_paired import scorecard_from_rets
+
+        card = scorecard_from_rets(self.name, self.trade_rets, category=self.category)
+        # Prefer live equity-curve DD already tracked; fall back to rets-derived.
+        if self.max_drawdown_bp > 0:
+            card["max_dd_bp"] = round(float(self.max_drawdown_bp), 4)
+            card["max_drawdown_bp"] = card["max_dd_bp"]
+        return card
 
 
 # =========================================================================
@@ -236,16 +282,18 @@ def decide_strategy(
 
     # -------------------------------------------------------------
     # 1. EXIT DECISION (if position exists)
+    # Order: MAX_HOLD cross > PROT CAP/TIMEOUT > TP maker > SL > soft > resting
+    # (strict90: never let TP / PROT_RESTING_LOCK bypass age>=MAX_HOLD_S)
     # -------------------------------------------------------------
     if pos is not None:
         age = now - pos.entry_time
         ret_bp = ((mid - pos.entry_price) / pos.entry_price * 1e4) if pos.side == "BUY" else ((pos.entry_price - mid) / pos.entry_price * 1e4)
 
-        # A) Take Profit: >= +1.5 bp (Common for all)
-        if ret_bp >= 1.5:
+        # A) Forced max-hold cross — before TP maker / PROT lock
+        if age >= MAX_HOLD_S:
             exit_side = "SELL" if pos.side == "BUY" else "BUY"
-            exit_px = ba if exit_side == "SELL" else bb
-            return exit_side, exit_px, f"TP (ret={ret_bp:+.2f}bp age={age:.1f}s)"
+            exit_px = bb if exit_side == "SELL" else ba  # unfavorable touch → taker cross
+            return exit_side, exit_px, f"MAX_HOLD_CROSS (ret={ret_bp:+.2f}bp age={age:.1f}s)"
 
         # B) 急落回避プロテクション（_PROT 付き専用ロジック）
         if is_prot:
@@ -282,9 +330,14 @@ def decide_strategy(
                 exit_px = ba if exit_side == "SELL" else bb
                 return exit_side, exit_px, "PROT_RESTING_LOCK"
 
-        # C) ノーマルEXIT判定（急落回避なし、または非警告時）
-        # Stop Loss: <= -4.0 bp or age >= 90s
-        if ret_bp <= -4.0 or age >= 90.0:
+        # C) Take Profit maker (only reachable when age < MAX_HOLD_S)
+        if ret_bp >= TP_BP and age < MAX_HOLD_S:
+            exit_side = "SELL" if pos.side == "BUY" else "BUY"
+            exit_px = ba if exit_side == "SELL" else bb
+            return exit_side, exit_px, f"TP (ret={ret_bp:+.2f}bp age={age:.1f}s)"
+
+        # D) Stop Loss (age handled above)
+        if ret_bp <= SL_BP:
             exit_side = "SELL" if pos.side == "BUY" else "BUY"
             exit_px = bb if exit_side == "SELL" else ba  # Taker / cross to cut loss
             return exit_side, exit_px, f"SL (ret={ret_bp:+.2f}bp age={age:.1f}s)"
@@ -468,14 +521,9 @@ class UnifiedDryrunPlatform:
         self.recent_execs: Deque[Tuple[float, str, float]] = deque()
         self._init_exec_stream()
 
-        # Build 36 Strategies: 18 Normal + 18 PROT (急落回避付き) + 2 Lane-B MLB overlays
-        # Lane A baselines (WOBIMM4x2_PROT / MS1x2_PROT) remain parameter-frozen.
-        self.strat_names: List[str] = []
-        for base in BASE_STRATEGIES:
-            self.strat_names.append(base)            # 1. ついてないもの（Normal）
-            self.strat_names.append(f"{base}_PROT")  # 2. 急落回避付き（PROT）
-        for mlb in ML_AB_LANES:
-            self.strat_names.append(mlb)
+        # Elite-only active set (GO 2026-11-21). decide_strategy still knows full BASE set.
+        # Lane A baseline (MS1x2_PROT) remains parameter-frozen.
+        self.strat_names: List[str] = list(ELITE_ACTIVE_STRATEGIES)
 
         self.positions: Dict[str, Optional[Position]] = {name: None for name in self.strat_names}
         self.working_orders: Dict[str, Optional[WorkingOrder]] = {name: None for name in self.strat_names}
@@ -504,11 +552,32 @@ class UnifiedDryrunPlatform:
         # Shadow Rule Reloader (Observation-Only)
         self.shadow_reloader = RuleHotReloader(AG / "data" / "config" / "active_shadow_rules.json", check_interval_sec=60.0)
 
-        # Challenger Arena (max 4) — hot-reload; Lane A untouched
+        # Challenger Arena — hot-reload; Lane A untouched
         self.challenger_reloader = ChallengerArenaReloader(
             ARENA_REGISTRY_PATH, check_interval_sec=60.0
         )
+        self.pruned_ids: set = set()
+        self._pruned_mtime: float = 0.0
+        self._reload_pruned_registry(force=True)
         self._sync_challenger_slots()
+
+        # Liveparity layers (ToxicFillBias / CrossExitSlip / LatencyBuffer)
+        self.toxic_bias = ToxicFillBias()
+        self.cross_slip = CrossExitSlip(
+            version=SIM_MODEL_VERSION, calibration_n=SIM_MODEL_CALIBRATION_N
+        )
+        self.latency = LatencyBuffer(post_ack_sec=POST_ACK_SEC, cancel_rtt_sec=0.12)
+        self.mid_hist: Deque[Tuple[float, float]] = deque(maxlen=120)
+        self.liveparity_counters = {
+            "toxic_refuse": 0,
+            "toxic_shift": 0,
+            "cross_slip_applied": 0,
+            "latency_post_gate_skips": 0,
+            "entries_accepted": 0,
+        }
+        self.tape = LiveparityTapeWriter(
+            interval_sec=TAPE_INTERVAL_SEC, sim_model=SIM_MODEL
+        )
 
     def _sync_challenger_slots(self) -> None:
         """Add/remove CH_* strategies from parallel evaluation without touching Lane A."""
@@ -577,9 +646,11 @@ class UnifiedDryrunPlatform:
     def run(self) -> None:
         _log(
             f"START UnifiedDryrunPlatform strategies={len(self.strat_names)} "
-            f"(18 Normal + 18 PROT + {len(ML_AB_LANES)} MLB) interval={self.interval}s LIVE=OFF"
+            f"(elite={len(ELITE_ACTIVE_STRATEGIES)} CH_arena=off) interval={self.interval}s "
+            f"LIVE=OFF sim_model={SIM_MODEL} tape_interval={TAPE_INTERVAL_SEC}s"
         )
         PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
+        self._write_liveparity_state(time.time())
 
         signal.signal(signal.SIGINT, self._handle_exit)
         signal.signal(signal.SIGTERM, self._handle_exit)
@@ -599,6 +670,7 @@ class UnifiedDryrunPlatform:
                 continue
 
             tick_execs = self._poll_execs(now_sec)
+            self.mid_hist.append((now_sec, mid))
 
             # 1. Update WOBI Directional Engine (ONCE)
             tb = [{"price": p, "size": s} for p, s in sorted(self.bids.items(), reverse=True)[:8]]
@@ -648,8 +720,11 @@ class UnifiedDryrunPlatform:
                 "tr_2s": tr_2s, "cancel_spread": cancel_spread, "own_refill_ratio": own_rf,
             }
 
-            # 3. Evaluate & Settle all strategies in parallel
+            # 3. Evaluate & Settle all strategies in parallel (skip PRUNED)
+            self._reload_pruned_registry()
             for strat in list(self.strat_names):
+                if strat in self.pruned_ids:
+                    continue
                 self._step_strategy(
                     strat, m, flow, bb, ba, mid, now_sec,
                     tick_execs=tick_execs,
@@ -658,7 +733,7 @@ class UnifiedDryrunPlatform:
                     freeze_ms=freeze_ms,
                 )
 
-            # 3-A. Challenger arena hot-reload (max 4)
+            # 3-A. Challenger arena hot-reload
             if self.challenger_reloader:
                 try:
                     if self.challenger_reloader.maybe_reload(now_sec):
@@ -691,15 +766,66 @@ class UnifiedDryrunPlatform:
                 except Exception:
                     pass
 
+            # 3-C. Immediate tape sample at strategy tick
+            spread_bp = (ba - bb) / mid * 1e4 if mid > 0 else 0.0
+            self.tape.maybe_write(
+                now_sec,
+                bb=bb,
+                ba=ba,
+                mid=mid,
+                bb_sz=bb_sz,
+                ba_sz=ba_sz,
+                spread_bp=spread_bp,
+                micro_skew_bp=micro_skew_bp,
+                tick_execs=tick_execs,
+                bids_top=tb[:5],
+                asks_top=ta[:5],
+                liveparity_counters=self.liveparity_counters,
+                force=True,
+            )
+
             # 4. Periodical Leaderboard Report
             if now_sec - self.last_report_t >= self.report_interval:
                 self._generate_leaderboard(now_sec)
                 self.last_report_t = now_sec
 
-            # Sleep remaining interval
-            elapsed = time.time() - t_loop_start
-            sleep_t = max(0.01, self.interval - elapsed)
-            time.sleep(sleep_t)
+            # 5. HF tape sidecar during remaining interval (no extra process)
+            deadline = t_loop_start + self.interval
+            while self.running and time.time() < deadline:
+                t_now = time.time()
+                bb2, ba2, mid2 = self._fetch_board_snapshot(t_now)
+                tick2 = self._poll_execs(t_now)
+                if bb2 > 0 and ba2 > bb2 and mid2 > 0:
+                    bb_sz2 = self.bids.get(bb2, 0.0)
+                    ba_sz2 = self.asks.get(ba2, 0.0)
+                    micro2 = (bb2 * ba_sz2 + ba2 * bb_sz2) / (bb_sz2 + ba_sz2 + 1e-12)
+                    skew2 = (micro2 - mid2) / mid2 * 1e4
+                    tb2 = [
+                        {"price": p, "size": s}
+                        for p, s in sorted(self.bids.items(), reverse=True)[:5]
+                    ]
+                    ta2 = [
+                        {"price": p, "size": s}
+                        for p, s in sorted(self.asks.items())[:5]
+                    ]
+                    self.tape.maybe_write(
+                        t_now,
+                        bb=bb2,
+                        ba=ba2,
+                        mid=mid2,
+                        bb_sz=bb_sz2,
+                        ba_sz=ba_sz2,
+                        spread_bp=(ba2 - bb2) / mid2 * 1e4,
+                        micro_skew_bp=skew2,
+                        tick_execs=tick2,
+                        bids_top=tb2,
+                        asks_top=ta2,
+                        liveparity_counters=self.liveparity_counters,
+                    )
+                remaining = deadline - time.time()
+                if remaining <= 0:
+                    break
+                time.sleep(min(TAPE_INTERVAL_SEC, remaining))
 
         self._cleanup()
 
@@ -740,11 +866,43 @@ class UnifiedDryrunPlatform:
         )
 
         # Queue / head-cross fill (touch alone never fills; queue must be depleted)
-        if wo is not None:
+        # LatencyBuffer: order not fillable until post_ack elapses
+        if wo is not None and (now - float(wo.post_time)) < POST_ACK_SEC:
+            self.liveparity_counters["latency_post_gate_skips"] += 1
+        elif wo is not None:
             for order, src in paper.consume(tick_execs, bb, ba, now):
                 fill_px = float(order.price)
                 fill_side = order.side
                 if pos is None:
+                    # ToxicFillBias on entry after queue depleted
+                    mom_1s = self._mid_mom_1s_bp(now, mid)
+                    adverse_tape = (
+                        float(flow.get("ta_200ms") or 0.0)
+                        if fill_side == "BUY"
+                        else float(flow.get("tb_200ms") or 0.0)
+                    )
+                    dec = self.toxic_bias.decide(
+                        fill_side,
+                        mom_1s,
+                        adverse_tape=adverse_tape,
+                        queue_depleted=True,
+                    )
+                    if not dec.allow:
+                        self.liveparity_counters["toxic_refuse"] += 1
+                        # Reject toxic fill: pull quote, do not open
+                        paper.request_cancel(fill_side, now)
+                        self.working_orders[name] = None
+                        st.working_side = ""
+                        st.working_price = 0.0
+                        wo = None
+                        break
+                    if dec.fill_px_shift_bp != 0.0:
+                        fill_px, _ = self.toxic_bias.apply_px_shift(
+                            fill_side, fill_px, dec.fill_px_shift_bp
+                        )
+                        self.liveparity_counters["toxic_shift"] += 1
+                        src = f"{src}|TOXIC_SHIFT"
+                    self.liveparity_counters["entries_accepted"] += 1
                     self.positions[name] = Position(
                         side=fill_side,
                         size=SIZE_BTC,
@@ -755,6 +913,33 @@ class UnifiedDryrunPlatform:
                     )
                     st.current_pos = SIZE_BTC if fill_side == "BUY" else -SIZE_BTC
                 else:
+                    # Exit maker: same ToxicFillBias as entry (refuse keeps position)
+                    mom_1s = self._mid_mom_1s_bp(now, mid)
+                    adverse_tape = (
+                        float(flow.get("ta_200ms") or 0.0)
+                        if fill_side == "BUY"
+                        else float(flow.get("tb_200ms") or 0.0)
+                    )
+                    dec = self.toxic_bias.decide(
+                        fill_side,
+                        mom_1s,
+                        adverse_tape=adverse_tape,
+                        queue_depleted=True,
+                    )
+                    if not dec.allow:
+                        self.liveparity_counters["toxic_refuse"] += 1
+                        paper.request_cancel(fill_side, now)
+                        self.working_orders[name] = None
+                        st.working_side = ""
+                        st.working_price = 0.0
+                        wo = None
+                        break
+                    if dec.fill_px_shift_bp != 0.0:
+                        fill_px, _ = self.toxic_bias.apply_px_shift(
+                            fill_side, fill_px, dec.fill_px_shift_bp
+                        )
+                        self.liveparity_counters["toxic_shift"] += 1
+                        src = f"{src}|TOXIC_SHIFT"
                     ret_bp = (
                         (fill_px - pos.entry_price) / pos.entry_price * 1e4
                         if pos.side == "BUY"
@@ -771,6 +956,7 @@ class UnifiedDryrunPlatform:
                     st.total_pnl_bp += ret_bp
                     st.total_pnl_jpy += pnl_jpy
                     st.sum_hold_sec += hold_s
+                    st.note_trade(ret_bp)
 
                     if st.total_pnl_bp > st.peak_pnl_bp:
                         st.peak_pnl_bp = st.total_pnl_bp
@@ -819,15 +1005,50 @@ class UnifiedDryrunPlatform:
                 target_side, target_px, reason = None, None, "CH_GATE_PULL"
             else:
                 reason = f"CH|{reason}"
+        # VCP②: after MFE arm, lock at breakeven floor via passive maker (not market dump)
+        # Never override MAX_HOLD / SL / CAP / TIMEOUT forced crosses.
+        if chal and pos is not None:
+            ec = chal.get("exit_controls") or {}
+            if str(ec.get("exit_type") or "") == "PASSIVE_MAKER_LOCK":
+                arm = float(ec.get("breakeven_arm_mfe_bp") or 1.5)
+                floor = float(ec.get("breakeven_floor_bp") or 0.1)
+                hold_age = now - pos.entry_time
+                cur_ret = (
+                    ((mid - pos.entry_price) / pos.entry_price * 1e4)
+                    if pos.side == "BUY"
+                    else ((pos.entry_price - mid) / pos.entry_price * 1e4)
+                )
+                rs = str(reason or "")
+                forced = (
+                    hold_age >= MAX_HOLD_S
+                    or "MAX_HOLD" in rs
+                    or rs.startswith("SL")
+                    or "CAP_EXIT" in rs
+                    or "TIMEOUT_EXIT" in rs
+                    or "ML_INVENTORY_HAZARD_EXIT" in rs
+                )
+                if (
+                    not forced
+                    and float(pos.mfe_bp) >= arm
+                    and cur_ret <= floor
+                ):
+                    exit_side = "SELL" if pos.side == "BUY" else "BUY"
+                    exit_px = ba if exit_side == "SELL" else bb
+                    target_side, target_px, reason = (
+                        exit_side,
+                        exit_px,
+                        "CH_BREAKEVEN_LOCK",
+                    )
         if pos is None and name.endswith("_MLB"):
             target_side, target_px, reason = _apply_mlb_entry_skew(
                 True, target_side, target_px, reason, bb, ba, mid, micro_skew_bp
             )
 
-        # Immediate aggressive TAKER CROSS EXIT (SL, PROT_CAP_EXIT, PROT_TIMEOUT_EXIT, ML hazard)
+        # Immediate aggressive TAKER CROSS EXIT (MAX_HOLD, SL, PROT, ML hazard)
         if pos is not None and target_side is not None and target_px is not None:
             is_cross_exit = (
                 reason.startswith("SL")
+                or "MAX_HOLD" in reason
                 or "CAP_EXIT" in reason
                 or "TIMEOUT_EXIT" in reason
                 or "ML_INVENTORY_HAZARD_EXIT" in reason
@@ -838,6 +1059,16 @@ class UnifiedDryrunPlatform:
             if is_cross_exit and not reason.startswith("TP") and not reason.startswith("RESTING"):
                 fill_px = float(target_px)
                 fill_side = target_side
+                # CrossExitSlip: adverse overshoot on forced cross (liveparity)
+                slip_bp = float(self.cross_slip.slip_bp(reason))
+                if fill_side == "SELL":
+                    fill_px = fill_px * (1.0 + slip_bp / 10000.0)
+                else:
+                    fill_px = fill_px * (1.0 - slip_bp / 10000.0)
+                self.liveparity_counters["cross_slip_applied"] += 1
+                # LatencyBuffer: mark cross as ack-delayed (smoke of OMS RTT)
+                self.latency.enqueue_cancel(now, {"side": fill_side, "reason": reason})
+                self.latency.pop_ready(now + 1.0)
                 ret_bp = (
                     (fill_px - pos.entry_price) / pos.entry_price * 1e4
                     if pos.side == "BUY"
@@ -854,6 +1085,7 @@ class UnifiedDryrunPlatform:
                 st.total_pnl_bp += ret_bp
                 st.total_pnl_jpy += pnl_jpy
                 st.sum_hold_sec += hold_s
+                st.note_trade(ret_bp)
 
                 if st.total_pnl_bp > st.peak_pnl_bp:
                     st.peak_pnl_bp = st.total_pnl_bp
@@ -870,7 +1102,17 @@ class UnifiedDryrunPlatform:
                     post_mid=mid,
                     tag=reason,
                 )
-                self._record_trade(name, pos, exit_wo, ret_bp, pnl_jpy, hold_s, now, exit_fill_src="TAKER_CROSS_SNAPSHOT")
+                self._record_trade(
+                    name,
+                    pos,
+                    exit_wo,
+                    ret_bp,
+                    pnl_jpy,
+                    hold_s,
+                    now,
+                    exit_fill_src="TAKER_CROSS_LIVEPARITY",
+                    exit_slip_bp=slip_bp,
+                )
                 self.positions[name] = None
                 st.current_pos = 0.0
 
@@ -929,6 +1171,47 @@ class UnifiedDryrunPlatform:
             pass
         return 0.0, 0.0, 0.0
 
+    def _mid_mom_1s_bp(self, now: float, mid: float) -> float:
+        """Causal mid momentum over ~1s from local mid_hist (no fwd labels)."""
+        if mid <= 0 or not self.mid_hist:
+            return 0.0
+        target = now - 1.0
+        ref = None
+        for t, m in self.mid_hist:
+            if t <= target:
+                ref = m
+            else:
+                break
+        if ref is None or ref <= 0:
+            ref = self.mid_hist[0][1]
+        return (mid - ref) / ref * 1e4
+
+    def _write_liveparity_state(self, now: float) -> None:
+        payload = {
+            "ts_jst": _format_iso(now),
+            "sim_model": SIM_MODEL,
+            "sim_model_version": SIM_MODEL_VERSION,
+            "calibration_n": SIM_MODEL_CALIBRATION_N,
+            "liveparity_counters": dict(self.liveparity_counters),
+            "cross_slip": self.cross_slip.metadata(),
+            "tape": {
+                "rows_written": self.tape.rows_written,
+                "interval_sec": self.tape.interval_sec,
+                "current_file": str(self.tape._fp_path) if self.tape._fp_path else None,
+                "out_dir": str(self.tape.out_dir),
+            },
+            "pid": os.getpid(),
+            "AUTO_APPLY_LIVE": False,
+            "LIVE": "OFF",
+        }
+        try:
+            STATE_FILE.write_text(
+                json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        except Exception as exc:
+            _log(f"liveparity state write failed: {exc}")
+
     def _record_trade(
         self,
         name: str,
@@ -939,6 +1222,7 @@ class UnifiedDryrunPlatform:
         hold_s: float,
         now: float,
         exit_fill_src: str = "",
+        exit_slip_bp: float = 0.0,
     ) -> None:
         rec = {
             "time": _format_iso(now),
@@ -957,63 +1241,139 @@ class UnifiedDryrunPlatform:
             "exit_tag": exit_order.tag,
             "entry_fill_src": pos.entry_fill_src,
             "exit_fill_src": exit_fill_src,
-            "fill_rule": "QUEUE_STRICT_OWN",
+            "fill_rule": "QUEUE_STRICT_OWN+LIVEPARITY",
+            "sim_model": SIM_MODEL,
+            "sim_model_version": SIM_MODEL_VERSION,
+            "calibration_n": SIM_MODEL_CALIBRATION_N,
+            "exit_slip_bp": round(float(exit_slip_bp), 4),
+            "liveparity": {
+                "toxic_refuse": self.liveparity_counters["toxic_refuse"],
+                "toxic_shift": self.liveparity_counters["toxic_shift"],
+                "cross_slip_applied": self.liveparity_counters["cross_slip_applied"],
+            },
         }
         with LEDGER_FILE.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        if self.liveparity_counters["cross_slip_applied"] % 25 == 0:
+            self._write_liveparity_state(now)
+
+    def _reload_pruned_registry(self, force: bool = False) -> None:
+        """Hot-load pruned_registry.json; pause PRUNED strategies without process stop."""
+        try:
+            if not PRUNED_REGISTRY_PATH.exists():
+                self.pruned_ids = set()
+                self._pruned_mtime = 0.0
+                return
+            mtime = PRUNED_REGISTRY_PATH.stat().st_mtime
+            if (not force) and mtime == self._pruned_mtime:
+                return
+            data = json.loads(PRUNED_REGISTRY_PATH.read_text(encoding="utf-8"))
+            lock = data.get("governance_lock") or {}
+            if lock.get("LIVE") not in (None, "OFF"):
+                return
+            ids = set()
+            for row in data.get("pruned") or []:
+                if str(row.get("status") or "") == "PRUNED":
+                    sid = str(row.get("strategy_id") or "")
+                    if sid:
+                        ids.add(sid)
+            self.pruned_ids = ids
+            self._pruned_mtime = mtime
+        except Exception as exc:
+            _log(f"pruned_registry reload failed: {exc}")
 
     def _generate_leaderboard(self, now: float) -> None:
-        rows = list(self.stats.values())
-        rows.sort(key=lambda s: (s.total_pnl_bp, s.win_rate), reverse=True)
+        self._reload_pruned_registry()
+        # Representative only: drop CH_* clones from scoring/display
+        rows = [
+            s
+            for s in self.stats.values()
+            if (not s.name.startswith("CH_")) and (s.name not in self.pruned_ids)
+        ]
+        cards = {s.name: s.honest_scorecard() for s in rows}
+        rows.sort(
+            key=lambda s: (
+                cards[s.name]["median_bp"],
+                cards[s.name]["leave_top3_net_bp"],
+                s.total_pnl_bp,
+            ),
+            reverse=True,
+        )
 
-        prot_rows = [r for r in rows if r.name.endswith("_PROT")]
-        norm_rows = [r for r in rows if not r.name.endswith("_PROT")]
+        from scripts.research.prot_normal_paired import compute_paired_prot_normal
 
-        prot_trades = sum(r.trades for r in prot_rows)
-        prot_pnl = sum(r.total_pnl_bp for r in prot_rows)
-        prot_wins = sum(r.wins for r in prot_rows)
-        prot_wr = (100.0 * prot_wins / prot_trades) if prot_trades > 0 else 0.0
-
-        norm_trades = sum(r.trades for r in norm_rows)
-        norm_pnl = sum(r.total_pnl_bp for r in norm_rows)
-        norm_wins = sum(r.wins for r in norm_rows)
-        norm_wr = (100.0 * norm_wins / norm_trades) if norm_trades > 0 else 0.0
+        row_dicts = [
+            {
+                **cards[r.name],
+                "wins": r.wins,
+                "win_rate": r.win_rate,
+                "pnl_bp": r.total_pnl_bp,
+            }
+            for r in rows
+        ]
+        active_n = len(rows)
+        pruned_n = len(self.pruned_ids)
+        paired = compute_paired_prot_normal(
+            row_dicts, active_n=active_n, pruned_n=pruned_n
+        )
 
         lines = [
             f"# Unified DRYRUN Multi-Strategy Leaderboard",
             f"",
             f"**Generated:** {_format_iso(now)}  ",
             f"**Uptime:** {timedelta(seconds=int(now - self.start_t))}  ",
-            f"**Total Strategies:** {len(rows)} (18 Normal + 18 PROT 急落回避付き)  ",
-            f"**Fill rule:** QUEUE_STRICT_OWN (strict_own_size=True; prints must eat queue ahead + own size) | Exit: TAKER_CROSS_SNAPSHOT  ",
+            paired["total_strategies_line"],
+            f"**Scoring:** representative (CH excluded) · rank=median→leave_top3 · "
+            f"PROTΔ=complete pairs only  ",
+            f"**Elite active:** {len(ELITE_ACTIVE_STRATEGIES)}  ",
+            f"**Sim model:** `{SIM_MODEL}` (calib={SIM_MODEL_CALIBRATION_N}, ver={SIM_MODEL_VERSION})  ",
+            f"**Fill rule:** QUEUE_STRICT_OWN+LIVEPARITY | Exit: TAKER_CROSS_LIVEPARITY (+CrossExitSlip)  ",
+            f"**Liveparity:** toxic_refuse={self.liveparity_counters['toxic_refuse']} "
+            f"toxic_shift={self.liveparity_counters['toxic_shift']} "
+            f"cross_slip={self.liveparity_counters['cross_slip_applied']} "
+            f"entries_ok={self.liveparity_counters['entries_accepted']}  ",
+            f"**HF tape:** interval={TAPE_INTERVAL_SEC}s rows={self.tape.rows_written} "
+            f"dir=`liveparity_tape/`  ",
             f"**Queue Metrics:** queue_fills={sum(p.queue_fills for p in self.papers.values())} "
             f"head_cross={sum(p.head_cross_fills for p in self.papers.values())} "
             f"blocked_cross={sum(p.blocked_cross for p in self.papers.values())}  ",
             f"**Unified Ledger:** [`{LEDGER_FILE.name}`](file://{LEDGER_FILE})  ",
             f"",
-            f"### 🛡️ Group Summary: PROT (急落回避付き) vs Normal (通常)",
-            f"- **急落回避付き (PROT 18戦略):** Trades={prot_trades} | WR={prot_wr:.1f}% | Total PnL=**{prot_pnl:+.2f} bp**",
-            f"- **通常版 (Normal 18戦略):** Trades={norm_trades} | WR={norm_wr:.1f}% | Total PnL=**{norm_pnl:+.2f} bp**",
+            f"### 🛡️ Group Summary: PROT vs Normal — Paired Only (no clone sum / no unpaired Δ)",
+            *paired["summary_md_lines"],
             f"",
-            f"| Rank | Strategy | Category | Trades | WinRate | Total PnL (bp) | Total PnL (円) | Avg EV (bp) | Avg Hold | Max DD (bp) | Current Pos |",
+            f"| Rank | Strategy | Category | N | median_bp | leave_top3 | PF | MaxDD | Sum (bp) | WR | Pos |",
             f"|:---:|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|",
         ]
 
         for i, s in enumerate(rows, 1):
+            c = cards[s.name]
             pos_str = f"{s.current_pos:+.3f}" if s.current_pos != 0 else "FLAT"
             lines.append(
-                f"| #{i} | **{s.name}** | {s.category} | {s.trades} | {s.win_rate:.1f}% | "
-                f"**{s.total_pnl_bp:+.2f}** | {s.total_pnl_jpy:+.1f}円 | {s.avg_pnl_bp:+.2f} | "
-                f"{s.avg_hold_s:.1f}s | {s.max_drawdown_bp:.2f} | `{pos_str}` |"
+                f"| #{i} | **{s.name}** | {s.category} | {c['n']} | "
+                f"**{c['median_bp']:+.2f}** | **{c['leave_top3_net_bp']:+.2f}** | "
+                f"{c['pf']:.2f} | {c['max_dd_bp']:.2f} | {s.total_pnl_bp:+.2f} | "
+                f"{s.win_rate:.1f}% | `{pos_str}` |"
             )
 
         md_content = "\n".join(lines) + "\n"
         LEADERBOARD_MD.write_text(md_content, encoding="utf-8")
+        self._write_liveparity_state(now)
 
         # Also print top 5 to stdout
-        _log(f"=== LEADERBOARD SNAPSHOT (Total Trades={sum(s.trades for s in rows)}) ===")
+        _log(
+            f"=== LEADERBOARD SNAPSHOT sim_model={SIM_MODEL} "
+            f"(Rep Trades={sum(s.trades for s in rows)} strategies={len(rows)}) "
+            f"toxic_refuse={self.liveparity_counters['toxic_refuse']} "
+            f"cross_slip={self.liveparity_counters['cross_slip_applied']} ==="
+        )
         for s in rows[:5]:
-            _log(f"  #{s.name}: Trades={s.trades} WR={s.win_rate:.1f}% PnL={s.total_pnl_bp:+.2f}bp ({s.total_pnl_jpy:+.1f}円)")
+            c = cards[s.name]
+            _log(
+                f"  #{s.name}: N={c['n']} med={c['median_bp']:+.2f} "
+                f"L3={c['leave_top3_net_bp']:+.2f} PF={c['pf']:.2f} "
+                f"DD={c['max_dd_bp']:.1f} sum={s.total_pnl_bp:+.2f}bp"
+            )
 
         # Trigger Discord notification script asynchronously if enabled
         if self.notify_discord:
@@ -1031,6 +1391,10 @@ class UnifiedDryrunPlatform:
 
     def _cleanup(self) -> None:
         self._generate_leaderboard(time.time())
+        try:
+            self.tape.close()
+        except Exception:
+            pass
         if PID_FILE.exists():
             PID_FILE.unlink(missing_ok=True)
         if self.exec_fp:

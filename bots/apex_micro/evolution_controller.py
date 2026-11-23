@@ -47,28 +47,34 @@ STATE = AG / "data" / "mm_research" / "apex_micro" / "evolution_state.json"
 OPT_SCRIPT = AG / "scripts" / "research" / "optimize_apex_phase8.py"
 JST = timezone(timedelta(hours=9))
 
-# --- Unified main PROT baselines (frozen Lane A; PegTrail demoted from hunt target) ---
+# --- Unified main PROT baseline metadata (Article5 Rule1: no hardcoded KPI) ---
+# Frozen +4708 / train_net removed. Beat-baseline uses live scorecard gates only.
 BASELINE = {
     "id": "UNIFIED_MAIN_PROT",
     "families": ["WOBIMM4x2_PROT", "MS1x2_PROT"],
-    "oos_n": 5108,
-    "oos_pf": 1.5400,
-    "oos_net_bp": 4708.2667,
-    "train_n": 5108,
-    "train_pf": 1.5400,
-    "train_net_bp": 4708.2667,
-    "per_family": {
-        "WOBIMM4x2_PROT": {"n": 2701, "net_bp": 2527.074, "pf": 1.5598},
-        "MS1x2_PROT": {"n": 2407, "net_bp": 2181.1927, "pf": 1.5192},
-    },
+    "oos_n": None,
+    "oos_pf": None,
+    "oos_net_bp": None,
+    "train_n": None,
+    "train_pf": None,
+    "train_net_bp": None,
+    "kpi_status": "UNVERIFIED_STALE",
+    "kpi_note": (
+        "Hardcoded oos_net_bp=+4708 removed (AGY 第5条ルール1). "
+        "Do not cite frozen Net/PF as SoT; use liveparity ledger scorecards."
+    ),
+    "per_family": {},
     "pegtrail_observer_only": True,
     "pegtrail_ref": {
         "id": "P8_PASS",
-        "oos_n": 164,
-        "oos_pf": 1.3113,
-        "oos_net_bp": 136.2209,
+        "status": "OBSERVER_ONLY",
+        "kpi_status": "UNVERIFIED_STALE",
     },
 }
+# Live promote / hunt floor (not a frozen historical Net)
+HUNT_MIN_PF = 1.2
+HUNT_MIN_NET_BP = 0.0
+HUNT_MIN_L3 = 0.0
 PF_BRAKE = 1.10
 RECAL_MIN_HOURS = 6.0
 
@@ -135,8 +141,8 @@ def restore_p8_pass_promotion(rules: Optional[Dict[str, Any]] = None) -> Dict[st
     rules["mode_required"] = "SHADOW_HONEST"
     rules["entry_enabled"] = True
     rules["entry_enabled_reason"] = (
-        "P8_PASS PASS black-ink + train green "
-        f"(OOS N={BASELINE['oos_n']} PF={BASELINE['oos_pf']} Net=+{BASELINE['oos_net_bp']}bp)"
+        "P8_PASS observer restore (SHADOW); "
+        f"kpi_status={BASELINE.get('kpi_status')} — no hardcoded Net/PF SoT"
     )
     rules["exit"] = dict(DEFAULT_EXIT_TEMPLATE)
     ent = rules.setdefault("entry", {})
@@ -151,7 +157,8 @@ def restore_p8_pass_promotion(rules: Optional[Dict[str, Any]] = None) -> Dict[st
     rules["baseline"] = dict(BASELINE)
     rules.setdefault("degradation_brake", {})["pf_lt"] = PF_BRAKE
     rules["degradation_brake"]["baseline_id"] = BASELINE["id"]
-    rules["degradation_brake"]["baseline_pf"] = BASELINE["oos_pf"]
+    rules["degradation_brake"]["baseline_pf"] = None  # no hardcoded PF SoT
+    rules["degradation_brake"]["kpi_status"] = BASELINE.get("kpi_status")
     rules["degradation_brake"].setdefault("min_shadow_hours", 3)
     rules["degradation_brake"].setdefault("min_n_per_hour", 30)
     best = rules.get("phase8_best") or {}
@@ -160,14 +167,16 @@ def restore_p8_pass_promotion(rules: Optional[Dict[str, Any]] = None) -> Dict[st
             "id": "P8_PASS",
             "verdict": "PASS",
             "scorecard": {
-                "n": BASELINE["oos_n"],
-                "net_bp": BASELINE["oos_net_bp"],
-                "pf": BASELINE["oos_pf"],
+                "n": None,
+                "net_bp": None,
+                "pf": None,
+                "kpi_status": "UNVERIFIED_STALE",
             },
             "train_scorecard": {
-                "n": BASELINE["train_n"],
-                "net_bp": BASELINE["train_net_bp"],
-                "pf": BASELINE["train_pf"],
+                "n": None,
+                "net_bp": None,
+                "pf": None,
+                "kpi_status": "UNVERIFIED_STALE",
             },
             "params": {
                 **DEFAULT_EXEC_TEMPLATE,
@@ -187,12 +196,20 @@ def ensure_p8_pass_baseline_in_rules() -> None:
     rules["baseline"] = dict(BASELINE)
     rules.setdefault("degradation_brake", {})["pf_lt"] = PF_BRAKE
     rules["degradation_brake"]["baseline_id"] = BASELINE["id"]
-    rules["degradation_brake"]["baseline_pf"] = BASELINE["oos_pf"]
+    rules["degradation_brake"]["baseline_pf"] = None
+    rules["degradation_brake"]["kpi_status"] = BASELINE.get("kpi_status")
     rules["degradation_brake"].setdefault("min_shadow_hours", 3)
     rules["degradation_brake"].setdefault("min_n_per_hour", 30)
     # If recal demoted PASS or exit template drifted, restore P8_PASS floor
     best = rules.get("phase8_best") or {}
     exit_cfg = rules.get("exit") or {}
+    sc = best.get("scorecard") or {}
+    live_ok = (
+        best.get("verdict") == "PASS"
+        and float(sc.get("pf") or 0) > HUNT_MIN_PF
+        and float(sc.get("net_bp") or 0) > HUNT_MIN_NET_BP
+        and float(sc.get("leave_top3_net_bp") or sc.get("L3") or 0) > HUNT_MIN_L3
+    )
     drifted = (
         best.get("id") != "P8_PASS"
         or best.get("verdict") != "PASS"
@@ -200,10 +217,7 @@ def ensure_p8_pass_baseline_in_rules() -> None:
         or float(exit_cfg.get("tp_bp") or 0) != DEFAULT_EXIT_TEMPLATE["tp_bp"]
         or int(exit_cfg.get("max_hold_ms") or 0) != DEFAULT_EXIT_TEMPLATE["max_hold_ms"]
     )
-    if drifted and not (
-        best.get("verdict") == "PASS"
-        and float((best.get("scorecard") or {}).get("pf") or 0) > BASELINE["oos_pf"]
-    ):
+    if drifted and not live_ok:
         rules = restore_p8_pass_promotion(rules)
     else:
         ent = rules.setdefault("entry", {})
@@ -214,9 +228,9 @@ def ensure_p8_pass_baseline_in_rules() -> None:
             exe.setdefault(k, v)
     _save_rules(rules)
     print(
-        f"[evo] baseline={BASELINE['id']} PF={BASELINE['oos_pf']} "
-        f"Net={BASELINE['oos_net_bp']} brake_lt={PF_BRAKE} "
-        f"entry_enabled={rules.get('entry_enabled')}",
+        f"[evo] baseline={BASELINE['id']} kpi_status={BASELINE.get('kpi_status')} "
+        f"hunt_floors PF>{HUNT_MIN_PF} Net>{HUNT_MIN_NET_BP} L3>{HUNT_MIN_L3} "
+        f"brake_lt={PF_BRAKE} entry_enabled={rules.get('entry_enabled')}",
         flush=True,
     )
 
@@ -278,21 +292,19 @@ def apply_degradation_brake(pf: Optional[float]) -> bool:
     if pf is None:
         print("[evo] no recent PF; skip brake", flush=True)
         return False
-    # Fresh promotion protection only when pf still at/above black-ink
-    if pf >= BASELINE["oos_pf"] and bool(rules.get("entry_enabled", False)):
-        print(f"[evo] brake skip (at/above baseline pf={pf:.4f}>={BASELINE['oos_pf']})", flush=True)
-        return False
+    # No hardcoded baseline PF — brake solely against degradation threshold
     if pf < thr and bool(rules.get("entry_enabled", False)):
         rules["entry_enabled"] = False
         rules["entry_enabled_reason"] = (
             f"auto-brake vs {BASELINE['id']}: monitored_pf={pf:.4f} < {thr} "
-            f"(baseline_pf={BASELINE['oos_pf']}) @ {_now().isoformat()}"
+            f"(kpi_status={BASELINE.get('kpi_status')}) @ {_now().isoformat()}"
         )
         _save_rules(rules)
         print(f"[evo] BRAKE engaged entry_enabled=false pf={pf:.4f} thr={thr}", flush=True)
         return True
     print(
-        f"[evo] brake check ok pf={pf:.4f} thr={thr} baseline={BASELINE['oos_pf']} "
+        f"[evo] brake check ok pf={pf:.4f} thr={thr} "
+        f"kpi_status={BASELINE.get('kpi_status')} "
         f"entry_enabled={rules.get('entry_enabled')}",
         flush=True,
     )
@@ -335,16 +347,28 @@ def maybe_recalibrate(st: Dict[str, Any], force: bool = False) -> Dict[str, Any]
     sc = best.get("scorecard") or {}
     new_pf = float(sc.get("pf") or 0.0)
     new_net = float(sc.get("net_bp") or 0.0)
-    if best.get("verdict") == "PASS" and new_pf > BASELINE["oos_pf"] and new_net > BASELINE["oos_net_bp"]:
-        print(f"[evo] NEW ALPHA beats baseline: PF={new_pf} Net={new_net}", flush=True)
+    new_l3 = float(sc.get("leave_top3_net_bp") or sc.get("L3") or 0.0)
+    # Article5: never beat a frozen +4708 KPI; require live scorecard floors
+    beats = (
+        best.get("verdict") == "PASS"
+        and new_pf > HUNT_MIN_PF
+        and new_net > HUNT_MIN_NET_BP
+        and new_l3 > HUNT_MIN_L3
+    )
+    if beats:
+        print(
+            f"[evo] NEW ALPHA passes live floors: PF={new_pf} Net={new_net} L3={new_l3} "
+            f"(kpi_status={BASELINE.get('kpi_status')})",
+            flush=True,
+        )
         rules["baseline"] = dict(BASELINE)
         _save_rules(rules)
     else:
         rules = restore_p8_pass_promotion(rules)
         _save_rules(rules)
         print(
-            f"[evo] recal done; restored P8_PASS (no beat of PF={BASELINE['oos_pf']} "
-            f"got pf={new_pf} net={new_net})",
+            f"[evo] recal done; restored P8_PASS (need PF>{HUNT_MIN_PF} Net>{HUNT_MIN_NET_BP} "
+            f"L3>{HUNT_MIN_L3}; got pf={new_pf} net={new_net} L3={new_l3})",
             flush=True,
         )
     return {"ran": True, "ok": True, "rc": 0, "new_pf": new_pf, "new_net": new_net}
@@ -361,7 +385,8 @@ def nudge_backlog() -> None:
         "",
         f"## Evolution nudge {_now().strftime('%Y-%m-%d %H:%M JST')} (baseline {BASELINE['id']})",
         f"- Hunt Unified A/B Δbp > 0 vs LaneA {BASELINE['families']} "
-        f"(PF>{BASELINE['oos_pf']} Net>{BASELINE['oos_net_bp']}bp)",
+        f"(live floors PF>{HUNT_MIN_PF} Net>{HUNT_MIN_NET_BP} L3>{HUNT_MIN_L3}; "
+        f"kpi_status={BASELINE.get('kpi_status')})",
         "- InventoryHazard exit + ReservationSkew continuous offset on *_PROT_MLB only",
         "- Feature Lake hourly: cancel_velocity / book_replenish_ratio / queue_depletion_rate",
         "- PegTrail P8_PASS = observer-only (not hunt baseline)",

@@ -809,3 +809,13 @@ GOV: TF_HS=MARKET_IMMEDIATE · TF2A_LEAD_PATH=OFF · WIRE=NO · Economic_PASS=NO
 
 **commit 承認（2026-11-15 · ユーザー指示「fix.me/mem.me/csr/git対応」· CSR-697）:** 自律 R&D / FeatureLake / 3h / factory / Unified CH / Sentinel を正本化。無関係ダーティツリー·logs/data/.env·pushなし。
 
+**CSR-698（2026-11-24 06:38 JST）:** Unified DRYRUN / 研究計器の **live282_v2_strict** 硬結化。(0) Offline MS1x2_PROT_MLB age≥90 TP-bypass ablation=移植不可/GO待ち（Go非移植）。(1) `decide_strategy`: age≥90 **MAX_HOLD_CROSS を TP/PROT_LOCK より前** · CHガード。(2) `SIM_MODEL_VERSION=live282_v2_strict` · PROT/DEFAULT_CROSS slip **-1.5bp** · exit ToxicFillBias · ledger pre_strict90/pre_v2_strict ローテ。(3) ml_auto_trainer: fwd→DD leak 切断 · FORCE_CROSS=-1.5 · `score_pnl_deltas` PASS=N≥30∧L3>0∧PF>1.2∧p。(4) Sentinel Audit7(sim_model+version) · CF 0.02→-1.5 · `execute_and_log(now=)`。(5) HoA/digest/AB/shadow/3h: version filter · med/L3/PF/DD · Remaining Net。(6) 247 promote=L3/PF必須 · evolution **+4708削除**→UNVERIFIED_STALE。検証: 47 OK · AUDIT_PASSED · SENTINEL_ALL_CLEAR · FIM=0 · dryrun/feeder active。WIRE=NO · LIVE非触 · Economic_PASS=NO · Go port=NO。
+
+2026-11-24 | CSR-698 | live282_v2_strict MaxHold-first · anti-stale CF/scorecard | LOCK
+
+GOV: SIM=liveparity_v1/v2_strict · LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO
+
+正本: `docs/csr/CSR-698-live282-v2-strict-maxhold-anti-stale.md` · MEM §196
+
+**commit 承認（2026-11-24 · ユーザー指示「FIX.me/mem.me/CSR/GIT対応」· CSR-698）:** MaxHold-first / v2_strict / -1.5 CF / anti-stale 計器揃えを正本化。スコープ=FIX·MEM·CSR·liveparity·unified dryrun·HoA·ml/sentinel/digest/shadow/247/AB/evo·関連tests·zerobase offline。無関係ダーティ·logs/data/.env·pushなし。
+
