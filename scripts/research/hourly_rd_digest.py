@@ -438,6 +438,8 @@ def collect_ledger_summary(ledger_path: Path) -> Dict[str, Any]:
     h1_counts = {"PASS": 0, "FAIL": 0, "NEED_MORE_DATA": 0}
     h24_counts = {"PASS": 0, "FAIL": 0, "NEED_MORE_DATA": 0}
     latest_pass: Optional[Dict[str, Any]] = None
+    tf_h24 = {"PASS": 0, "FAIL": 0, "NEED_MORE_DATA": 0, "total": 0}
+    latest_tf: Optional[Dict[str, Any]] = None
 
     if ledger_path.exists():
         with ledger_path.open("r", encoding="utf-8", errors="replace") as f:
@@ -455,6 +457,9 @@ def collect_ledger_summary(ledger_path: Path) -> Dict[str, Any]:
                 if v == "PASS":
                     latest_pass = r
 
+                hid = str(r.get("hypothesis_id") or "")
+                is_tf = hid.startswith("TF_") or str(r.get("family") or "") == "TAPE_FEATURE_LAB_STAGE2"
+
                 ts_str = r.get("ts_jst") or r.get("timestamp")
                 if ts_str:
                     try:
@@ -463,6 +468,11 @@ def collect_ledger_summary(ledger_path: Path) -> Dict[str, Any]:
                             h1_counts[v] = h1_counts.get(v, 0) + 1
                         if ts >= t_24h:
                             h24_counts[v] = h24_counts.get(v, 0) + 1
+                            if is_tf:
+                                tf_h24["total"] += 1
+                                if v in tf_h24:
+                                    tf_h24[v] = int(tf_h24[v]) + 1
+                                latest_tf = r
                     except Exception:
                         pass
 
@@ -471,6 +481,8 @@ def collect_ledger_summary(ledger_path: Path) -> Dict[str, Any]:
         "h1_counts": h1_counts,
         "h24_counts": h24_counts,
         "latest_pass": latest_pass,
+        "tf_h24": tf_h24,
+        "latest_tf": latest_tf,
     }
 
 
@@ -499,14 +511,41 @@ def collect_backlog_remaining_count(backlog_path: Path) -> int:
     return remaining
 
 
+def collect_tape_feature_queue_summary(backlog_path: Path) -> Dict[str, Any]:
+    """Summarize ## Queue statuses for Tape Feature Discovery (Phase B)."""
+    summary: Dict[str, Any] = {
+        "total": 0,
+        "by_status": {},
+        "sample_ids": [],
+    }
+    if not backlog_path.exists():
+        return summary
+    try:
+        from scripts.research.tape_feature_lab.queue_io import read_queue, summarize_queue
+
+        counts = summarize_queue(backlog_path)
+        summary["by_status"] = {k: v for k, v in counts.items() if k != "total"}
+        summary["total"] = int(counts.get("total") or 0)
+        items = read_queue(backlog_path)
+        summary["sample_ids"] = [q.id for q in items[:8]]
+    except Exception as exc:
+        summary["error"] = f"{type(exc).__name__}: {exc}"
+    return summary
+
+
 def collect_systemd_services_health() -> Dict[str, str]:
     """Check active/inactive status of essential AGY systemd units."""
     units = [
         "agy-shadow-sync.service",
-        "apex-evolution.service",
-        "agy-ml-trainer.timer",
+        "agy-unified-dryrun.service",
+        "agy-market-feeder.service",
+        "agy-tape-feature-lab.timer",
         "agy-critic-sentinel.timer",
         "agy-hourly-rd-digest.timer",
+        # Observed (may be inactive after Phase A stop — not essential):
+        "apex-evolution.service",
+        "agy-ml-trainer.timer",
+        "agy-live-ev-research.timer",
     ]
     status_map = {}
     for u in units:
@@ -651,10 +690,12 @@ def build_hourly_digest_payload(
     shadow_eval: Dict[str, Any],
     sentinel: Dict[str, Any],
     live_waiting: Optional[Dict[str, Any]] = None,
+    queue_summary: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Construct formatted Discord Embed payload strictly adhering to fact-only rules."""
     now_jst = datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST")
     live_waiting = live_waiting or {}
+    queue_summary = queue_summary or {}
 
     # Format 1h & 24h ledger counts
     h1 = ledger["h1_counts"]
@@ -671,8 +712,32 @@ def build_hourly_digest_payload(
     else:
         lp_txt = "NONE"
 
+    q_by = queue_summary.get("by_status") or {}
+    q_line = (
+        f"• Tape Feature Queue: total=**{int(queue_summary.get('total') or 0)}** "
+        f"pending={q_by.get('pending', 0)} running={q_by.get('running', 0)} "
+        f"pass_s1={q_by.get('pass_stage1', 0)} fail={q_by.get('fail', 0)} "
+        f"pass_s2={q_by.get('pass_stage2', 0)} rejected={q_by.get('rejected', 0)}"
+    )
+    tf24 = ledger.get("tf_h24") or {}
+    ltf = ledger.get("latest_tf")
+    if ltf:
+        tf_line = (
+            f"• TF_ ledger 24h: n=**{int(tf24.get('total') or 0)}** "
+            f"PASS={tf24.get('PASS', 0)} FAIL={tf24.get('FAIL', 0)} "
+            f"NEED={tf24.get('NEED_MORE_DATA', 0)} "
+            f"latest=`{ltf.get('hypothesis_id')}` verd={ltf.get('verdict')}"
+        )
+    else:
+        tf_line = (
+            f"• TF_ ledger 24h: n=**{int(tf24.get('total') or 0)}** "
+            f"PASS={tf24.get('PASS', 0)} FAIL={tf24.get('FAIL', 0)} "
+            f"NEED={tf24.get('NEED_MORE_DATA', 0)} (none)"
+        )
     ledger_val = (
-        f"• 累計実験数: **{tot}件** | 未検証バックログ: **{backlog_count}件**\n"
+        f"• 累計実験数: **{tot}件** | 未検証バックログ(Next): **{backlog_count}件**\n"
+        f"{q_line}\n"
+        f"{tf_line}\n"
         f"• 直近1時間: PASS=**{h1.get('PASS',0)}** / FAIL=**{h1.get('FAIL',0)}** / NEED_DATA=**{h1.get('NEED_MORE_DATA',0)}**\n"
         f"• 直近24時間: PASS=**{h24.get('PASS',0)}** / FAIL=**{h24.get('FAIL',0)}** / NEED_DATA=**{h24.get('NEED_MORE_DATA',0)}**\n"
         f"• 最新PASS仮説:\n{lp_txt}"
@@ -874,6 +939,7 @@ def run_digest_cycle(
 
     ledger_summary = collect_ledger_summary(ledger_path)
     backlog_count = collect_backlog_remaining_count(backlog_path)
+    queue_summary = collect_tape_feature_queue_summary(backlog_path)
     services_health = collect_systemd_services_health()
     active_rules = collect_active_shadow_rules(active_rules_path)
     shadow_eval = collect_shadow_eval_summary(apex_shadow_path, unified_ledger_path)
@@ -893,6 +959,7 @@ def run_digest_cycle(
         shadow_eval=shadow_eval,
         sentinel=sentinel_stat,
         live_waiting=live_waiting,
+        queue_summary=queue_summary,
     )
 
     if dry_run:

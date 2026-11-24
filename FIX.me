@@ -819,3 +819,23 @@ GOV: SIM=liveparity_v1/v2_strict · LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APP
 
 **commit 承認（2026-11-24 · ユーザー指示「FIX.me/mem.me/CSR/GIT対応」· CSR-698）:** MaxHold-first / v2_strict / -1.5 CF / anti-stale 計器揃えを正本化。スコープ=FIX·MEM·CSR·liveparity·unified dryrun·HoA·ml/sentinel/digest/shadow/247/AB/evo·関連tests·zerobase offline。無関係ダーティ·logs/data/.env·pushなし。
 
+**CSR-699（2026-11-24 07:30 JST）:** R&D preferred ループを `tape_feature_lab` Stage1→2 へ移行。(C) `stage2_strategy.py`: `TF_*` 独立仮説 · 同時1ポジ · HonestPaperBook(strict_own)+ToxicFillBias+horizon強制クロス-1.5bp · OOS PASS=N≥30∧med>0∧L3>0∧PF>1.2∧p<0.05 · 上限2/run · PASSでもLIVE/elite非挿入 · `--dry-run`はledger非追記。runner `--stage all` · service flock。digest/3h: TF_要約+Queue。sentinel `audit_tape_feature_lab` · audit Gate a/b に lab 全py。(D) `ml_auto_trainer` レガシー明記（timer停止維持）· FIX/MEM/CSR正本。apex-evolution / agy-ml-trainer / agy-live-ev-research 停止維持。WIRE=NO · LIVE=OFF · ENFORCE=0 · AUTO_APPLY_LIVE=False · factory OFF · dryrun/feeder/tape 無停止。
+
+2026-11-24 | CSR-699 | tape_feature_lab Stage2 · legacy preferred-loop pivot | LOCK
+
+GOV: SIM=liveparity_v1/v2_strict · LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · DISABLE_STRATEGY_FACTORY=1
+
+正本: `docs/csr/CSR-699-tape-feature-lab-stage2-legacy-pivot.md` · MEM §197
+
+**commit 承認（2026-11-24 · ユーザー指示「Phase C+D GO」· CSR-699）:** Stage2統合·旧ループレガシー化を正本化。スコープ=tape_feature_lab·runner·service·digest/3h/sentinel/audit·tests·ml_auto_trainer·FIX·MEM·CSR。無関係ダーティ·logs/data/.env·pushなし。
+
+**CSR-700（2026-11-25 08:06 JST）:** `tape_feature_lab` 特徴量拡張＋Stage2執行適正化。(1) イベント系 `flow_burst/breakout_flow/regime_flow/book_sweep` · horizon 600/900。(2) `experience_setups`（taker_trend_10s[+sp2]/pullback/breakdown/dryup）。(3) `trend_pullback_v2` · `kansan_asymmetric`（long/short分離 · **`quiet_drift_long` 退役** 0/48）。(4) Stage2: TP強制クロス廃止 · profiles=`maker_patient`/`taker_entry_maker_exit` · 既定 **qh=60 / TP=+8 / SL=-20** · scorecardに IS/OOS全指標+p_pnl+exit_reason。(5) `proverb_setups`（squeeze/ER/high_base/overheat）。72h dry-run (`20261124_230743`): features=57 · Stage1 n_passed=3（`overheat_stall_rev@900` / `regime_flow_1s@600` / `taker_trend_10s_sp2@900`）· Stage2 **n_passed=1** = `regime_flow_1s` maker_patient（OOS N=39 med=+11.21 L3=+145 PF=2.18 p=0.028）· ledger SHA不変 · dryrun/feeder無停止。WIRE=NO · LIVE=OFF · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · LIVE/elite非挿入。
+
+2026-11-25 | CSR-700 | tape_feature_lab features+Stage2 qh60/TP8/SL-20 · first OOS PASS | LOCK
+
+GOV: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · factory OFF · dryrun/feeder/tape 無停止
+
+正本: `docs/csr/CSR-700-tape-feature-lab-features-stage2-pass.md` · MEM §198
+
+**commit 承認（2026-11-25 · ユーザー指示「CSR/FIX.me/MEM/GIT対応」· CSR-699+700）:** tape_feature_lab 本体·特徴量·Stage2適正化·正本を一括記録。無関係ダーティ·logs/data/.env·pushなし。
+

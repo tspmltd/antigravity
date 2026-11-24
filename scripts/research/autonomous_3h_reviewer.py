@@ -546,12 +546,16 @@ def send_discord_report(
                 "inline": True,
             },
             {
-                "name": "⑤ Strategy Factory",
+                "name": "⑤ Strategy Factory (OFF) / Tape Feature Lab",
                 "value": (
+                    f"factory skipped={factory_summary.get('skipped')} "
+                    f"reason={factory_summary.get('reason')}\n"
                     f"discovered={factory_summary.get('discovered') if factory_summary else []}\n"
                     f"adopted={factory_summary.get('adopted') if factory_summary else []}\n"
                     f"retired={factory_summary.get('retired') if factory_summary else []}\n"
                     f"promoted={factory_summary.get('promoted') if factory_summary else []}\n"
+                    f"TF_queue={factory_summary.get('tape_feature_queue')}\n"
+                    f"TF_ledger_24h={factory_summary.get('tf_ledger_24h')}\n"
                     f"LIVE={LIVE} AUTO_APPLY_LIVE={AUTO_APPLY_LIVE}"
                 )[:1024],
                 "inline": False,
@@ -684,8 +688,56 @@ def run_review_cycle(
 
     # Strategy factory: discovery → gate → arena adopt → retire/promote-notify
     factory_summary: Dict[str, Any] = {}
+    # Tape Feature Lab queue + TF_ ledger summary (factory stays OFF by default)
+    try:
+        from scripts.research.tape_feature_lab.queue_io import (  # noqa: WPS433
+            DEFAULT_BACKLOG,
+            summarize_queue,
+        )
+
+        factory_summary["tape_feature_queue"] = summarize_queue(DEFAULT_BACKLOG)
+    except Exception as e:
+        factory_summary["tape_feature_queue"] = {"error": f"{type(e).__name__}: {e}"}
+    try:
+        exp_ledger = ROOT / "data" / "audit" / "experiment_ledger.jsonl"
+        tf24 = {"total": 0, "PASS": 0, "FAIL": 0, "NEED_MORE_DATA": 0}
+        cutoff = end - timedelta(hours=24)
+        if exp_ledger.exists():
+            with exp_ledger.open("r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        r = json.loads(line)
+                    except Exception:
+                        continue
+                    hid = str(r.get("hypothesis_id") or "")
+                    fam = str(r.get("family") or "")
+                    if not (hid.startswith("TF_") or fam == "TAPE_FEATURE_LAB_STAGE2"):
+                        continue
+                    ts_s = r.get("ts_jst") or r.get("timestamp")
+                    if not ts_s:
+                        continue
+                    try:
+                        ts = datetime.fromisoformat(str(ts_s))
+                    except Exception:
+                        continue
+                    if ts.tzinfo is None:
+                        ts = ts.replace(tzinfo=JST)
+                    if ts < cutoff:
+                        continue
+                    tf24["total"] += 1
+                    v = str(r.get("verdict") or "")
+                    if v in tf24:
+                        tf24[v] = int(tf24[v]) + 1
+        factory_summary["tf_ledger_24h"] = tf24
+    except Exception as e:
+        factory_summary["tf_ledger_24h"] = {"error": f"{type(e).__name__}: {e}"}
+
     if not run_factory:
-        factory_summary = {"skipped": True, "reason": "run_factory=False"}
+        factory_summary["skipped"] = True
+        factory_summary["reason"] = "run_factory=False"
         print("[FACTORY] SKIPPED run_factory=False", flush=True)
     else:
         try:
@@ -693,10 +745,14 @@ def run_review_cycle(
                 run_factory_cycle,
             )
 
+            _tq = factory_summary.get("tape_feature_queue")
+            _tf = factory_summary.get("tf_ledger_24h")
             factory_summary = run_factory_cycle(
                 dry_run=dry_run,
                 send_discord=False,
             )
+            factory_summary["tape_feature_queue"] = _tq
+            factory_summary["tf_ledger_24h"] = _tf
             print(
                 f"[FACTORY] discovered={len(factory_summary.get('discovered') or [])} "
                 f"adopted={len(factory_summary.get('adopted') or [])} "
@@ -705,7 +761,7 @@ def run_review_cycle(
                 flush=True,
             )
         except Exception as e:
-            factory_summary = {"error": f"{type(e).__name__}: {e}"}
+            factory_summary["error"] = f"{type(e).__name__}: {e}"
             print(f"[FACTORY] ERROR {factory_summary['error']}", flush=True)
 
     # Post-mortem auto-prune (status=PRUNED; process stays up)

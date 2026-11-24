@@ -684,7 +684,9 @@ class UnifiedCriticSentinel:
     def audit_system_health(self) -> Dict[str, Any]:
         """Inspect systemd service status, memory (<512MB), and shadow rules governance."""
         service_statuses: Dict[str, Any] = {}
-        for srv in ["agy-shadow-sync.service", "agy-ml-trainer.timer"]:
+        # Phase A: agy-ml-trainer.timer intentionally stopped (tape_feature_lab pivot).
+        # Essential running daemon for shadow sync only; timers are observed not required.
+        for srv in ["agy-shadow-sync.service"]:
             active = False
             mem_bytes = 0
             try:
@@ -731,6 +733,32 @@ class UnifiedCriticSentinel:
                     "severity": "HIGH",
                     "message": f"Service {srv} memory ({mem_bytes / (1024*1024):.1f}MB) exceeded 512MB quota!",
                 })
+
+        # Observe optional research timers (inactive is OK after Phase A stop).
+        for optional in (
+            "agy-ml-trainer.timer",
+            "agy-tape-feature-lab.timer",
+            "apex-evolution.service",
+            "agy-live-ev-research.timer",
+        ):
+            try:
+                out = subprocess.run(
+                    ["systemctl", "is-active", optional],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                )
+                service_statuses[optional] = {
+                    "active": (out.stdout.strip() == "active"),
+                    "memory_mb": 0.0,
+                    "required": False,
+                }
+            except Exception:
+                service_statuses[optional] = {
+                    "active": False,
+                    "memory_mb": 0.0,
+                    "required": False,
+                }
 
         # Check active_shadow_rules.json governance
         active_gov_ok = True
@@ -1364,6 +1392,103 @@ class UnifiedCriticSentinel:
         }
 
     # =========================================================================
+    # Audit 8: tape_feature_lab scorecards (TTL / WIRE / no N<30 PASS)
+    # =========================================================================
+    def audit_tape_feature_lab(
+        self, *, now: Optional[datetime] = None
+    ) -> Dict[str, Any]:
+        """Validate tape_feature_lab scorecards; scorecards are NOT FIM-protected."""
+        now = now or datetime.now(JST)
+        out_dir = ROOT / "data" / "mm_research" / "tape_feature_lab"
+        ttl_h = 36.0
+        result: Dict[str, Any] = {
+            "out_dir": str(out_dir),
+            "n_scorecards": 0,
+            "latest": None,
+            "age_h": None,
+            "ok": True,
+        }
+        if not out_dir.is_dir():
+            return result
+        cards = sorted(out_dir.glob("stage*_scorecard_*.json"))
+        result["n_scorecards"] = len(cards)
+        if not cards:
+            return result
+        latest = max(cards, key=lambda p: p.stat().st_mtime)
+        age_h = (now.timestamp() - latest.stat().st_mtime) / 3600.0
+        result["latest"] = latest.name
+        result["age_h"] = round(age_h, 2)
+        if age_h > ttl_h:
+            result["ok"] = False
+            self.alerts.append({
+                "category": "TAPE_FEATURE_LAB_STALE",
+                "severity": "HIGH",
+                "message": (
+                    f"tape_feature_lab scorecard stale age={age_h:.1f}h "
+                    f"> TTL={ttl_h}h file={latest.name}"
+                ),
+            })
+        leak_prefixes = ("fwd_", "y_", "label_", "realized_", "ae_", "mfe_", "mae_", "future_")
+        for path in cards[-12:]:
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+            except Exception as exc:
+                result["ok"] = False
+                self.alerts.append({
+                    "category": "TAPE_FEATURE_LAB_SCORECARD",
+                    "severity": "HIGH",
+                    "message": f"scorecard parse fail {path.name}: {exc}",
+                })
+                continue
+            gov = doc.get("governance") or {}
+            if gov and (
+                gov.get("WIRE") != "NO"
+                or gov.get("LIVE") != "OFF"
+                or gov.get("ENFORCE") not in (0, "0")
+            ):
+                result["ok"] = False
+                self.alerts.append({
+                    "category": "TAPE_FEATURE_LAB_GOV",
+                    "severity": "CRITICAL",
+                    "message": (
+                        f"{path.name} governance WIRE={gov.get('WIRE')} "
+                        f"ENFORCE={gov.get('ENFORCE')} LIVE={gov.get('LIVE')}"
+                    ),
+                })
+            for row in doc.get("results") or []:
+                feat = str(row.get("feature") or "").lower()
+                if any(feat.startswith(p) for p in leak_prefixes):
+                    result["ok"] = False
+                    self.alerts.append({
+                        "category": "TAPE_FEATURE_LAB_LEAK",
+                        "severity": "CRITICAL",
+                        "message": f"{path.name} leak feature={row.get('feature')}",
+                    })
+                if row.get("OOS_pass") is True:
+                    n = int((row.get("OOS") or {}).get("N") or 0)
+                    if n < 30:
+                        result["ok"] = False
+                        self.alerts.append({
+                            "category": "TAPE_FEATURE_LAB_HARDCODED_KPI",
+                            "severity": "CRITICAL",
+                            "message": f"{path.name} OOS_pass with N={n}<30",
+                        })
+                for h in row.get("horizons") or []:
+                    if h.get("OOS_pass") is True:
+                        n = int((h.get("OOS") or {}).get("N") or 0)
+                        if n < 30:
+                            result["ok"] = False
+                            self.alerts.append({
+                                "category": "TAPE_FEATURE_LAB_HARDCODED_KPI",
+                                "severity": "CRITICAL",
+                                "message": (
+                                    f"{path.name} Stage1 OOS_pass N={n}<30 "
+                                    f"feat={row.get('feature')}"
+                                ),
+                            })
+        return result
+
+    # =========================================================================
     # Audit 4: Logging & Emergency Discord Alerts
     # =========================================================================
     def execute_and_log(
@@ -1395,6 +1520,7 @@ class UnifiedCriticSentinel:
         res_head = self.audit_head_digest_freshness(now=now_jst)
         res_clone = self.audit_clone_inflation(now=now_jst)
         res_sim = self.audit_sim_model_integrity(now=now_jst)
+        res_tfl = self.audit_tape_feature_lab(now=now_jst)
 
         known_rejected = int(res_critic.get("rejected_count") or 0)
         new_alerts = [
@@ -1429,6 +1555,7 @@ class UnifiedCriticSentinel:
             "head_digest": res_head,
             "clone_inflation": res_clone,
             "sim_model": res_sim,
+            "tape_feature_lab": res_tfl,
             "alert_count": len(actionable),
             "new_alert_count": new_alert_count,
             "known_rejected": known_rejected,

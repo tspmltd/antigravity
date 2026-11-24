@@ -2,6 +2,13 @@
 # -*- coding: utf-8 -*-
 """scripts/research/ml_auto_trainer.py — Continuous-control ML trainer (v3).
 
+LEGACY (2026-11-24): The previous preferred R&D loop (agy-ml-trainer.timer /
+InventoryHazard+ReservationSkew distill → distilled_policy_lut.json) is
+**legacy**. The timer is stopped. New feature/hypothesis discovery uses
+`scripts/research/tape_feature_lab` (Stage1 IC → Stage2 strict paper, TF_* ids).
+This module is retained for existing tests and optional manual LUT rebuilds only.
+Do not re-enable agy-ml-trainer.timer without an explicit GO.
+
 Learning targets (entry Veto families DISABLED):
   1. InventoryHazard — P(hardstop | hold 10–30s ladder) from cancel/replenish + dwell path
   2. ReservationSkew — continuous offset_adjust_bp from μ / m_adv

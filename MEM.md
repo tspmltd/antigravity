@@ -3303,4 +3303,32 @@ Git CSR-552–555: antigravity `5896839` · gapcore `4dd1e02`
 - **ガバナンス**: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · Go非移植 · feeder/LIVE非触
 - **正本**: FIX.me CSR-698 · `docs/csr/CSR-698-live282-v2-strict-maxhold-anti-stale.md`
 
+## 197. CSR-699 — tape_feature_lab Stage1→2 · legacy preferred-loop pivot（2026-11-24）
+
+- **目的**: 旧 preferred ループ（ml_auto_trainer / CH_* factory）をレガシー化し、新規探索を `tape_feature_lab` Stage1→Stage2 に移す。
+- **Stage2**:
+  - `TF_<yyyymmdd>_<feat>_<h>` 独立仮説（CH_* 禁止 · elite 8レーン非挿入）
+  - 同時保有1 · `HonestPaperBook(strict_own_size=True)` + `ToxicFillBias` + horizon 到達時強制クロス **-1.5bp**
+  - OOS PASS: N≥30 ∧ median_bp>0 ∧ L3>0 ∧ PF>1.2 ∧ p_pnl<0.05 · 実行あたり ≤2 仮説
+  - 本番のみ `experiment_ledger.jsonl` 追記（`--dry-run` 非追記）· PASS でも LIVE 昇格なし
+- **運用**: `runner.py --stage all` · `agy-tape-feature-lab.service` flock · digest/3h に TF_/Queue · sentinel `audit_tape_feature_lab` · audit が lab 全ファイルを Gate a/b 対象
+- **レガシー**: `ml_auto_trainer.py` 明記 · `agy-ml-trainer` / `apex-evolution` / `agy-live-ev-research` 停止維持 · factory OFF / MAX_ARENA_SLOTS=0
+- **ガバナンス**: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · dryrun/feeder/200ms tape 無停止
+- **正本**: FIX.me CSR-699 · `docs/csr/CSR-699-tape-feature-lab-stage2-legacy-pivot.md`
+
+## 198. CSR-700 — tape_feature_lab 特徴量拡張 · Stage2 qh60/TP8/SL-20 · 初OOS PASS（2026-11-25）
+
+- **目的**: CSR-699 骨格の上で希少イベント特徴量を積み上げ、Stage2 執行を感度テスト通過設定へ固定し、厳格紙トレードで初の OOS PASS を記録する。
+- **特徴量**:
+  - event: `flow_burst_*` / `breakout_flow_*` / `regime_flow_*` / `book_sweep_*` · horizons +600/900
+  - `experience_setups` · `trend_pullback_v2` · `kansan_asymmetric`（`quiet_drift_long` 退役）
+  - `proverb_setups`: squeeze_breakout_5m/15m · er_filtered_flow_long/sym · high_base_reaccel_long · overheat_stall_rev
+- **Stage2 既定**: `QUOTE_HOLD_S=60` · `TP_BP=+8` · `SL_BP=-20` · profiles=`maker_patient` + `taker_entry_maker_exit` · Maker出口は HonestPaperBook+ToxicFillBias · SL/horizon は FORCE_CROSS=-1.5 · TP強制クロス禁止
+- **72h dry-run (`20261124_230743`)**: n_rows≈1.29M · features=57 · Stage1 pass=3 · Stage2 pass=1
+  - Stage1 新設ヒット: `overheat_stall_rev@900`（OOS med=+11.74 L3=+1400 PF=1.94）
+  - Stage2 PASS: `regime_flow_1s@600` maker_patient（OOS N=39 WR=0.62 med=+11.21 L3=+145 PF=2.18 p=0.028）
+  - `overheat_stall_rev` / `taker_trend_10s_sp2` は Stage2 で L3/p 未達
+- **検証**: 79 OK · AUDIT_PASSED · SENTINEL_ALL_CLEAR · ledger SHA 不変 · dryrun/feeder active
+- **ガバナンス**: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · LIVE/elite 非挿入
+- **正本**: FIX.me CSR-700 · `docs/csr/CSR-700-tape-feature-lab-features-stage2-pass.md`
 

@@ -1,0 +1,27 @@
+[Unit]
+Description=Agy Tape Feature Lab Stage1→2 (liveparity_tape discovery, LIVE=OFF)
+After=network.target
+# Do not stop/restart dryrun or feeder; read-only consumer of tape files.
+Conflicts=agy-ml-trainer.service
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=DISABLE_DISCORD_NOTIFY=1
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Environment=DISABLE_STRATEGY_FACTORY=1
+Environment=AGY_MAX_ARENA_SLOTS=0
+# flock prevents overlap with another lab run / heavy research jobs
+ExecStart=/usr/bin/flock -n /tmp/agy-tape-feature-lab.lock /usr/bin/nice -n 19 /usr/bin/ionice -c 3 /home/azureuser/antigravity/venv/bin/python3 -u /home/azureuser/antigravity/scripts/research/tape_feature_lab/runner.py --stage all --hours 12
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=40%
+MemoryMax=1536M
+
+[Install]
+WantedBy=multi-user.target

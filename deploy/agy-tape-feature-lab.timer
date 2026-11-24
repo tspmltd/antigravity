@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Agy Tape Feature Lab Stage1 every 12 hours
+
+[Timer]
+OnBootSec=20min
+OnUnitActiveSec=12h
+Persistent=true
+Unit=agy-tape-feature-lab.service
+
+[Install]
+WantedBy=timers.target

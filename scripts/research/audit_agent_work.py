@@ -3,14 +3,17 @@
 """scripts/research/audit_agent_work.py — Agy Strict Governance & Integrity Auditor.
 
 Auto-Audit Gates:
-  a. Safety Lock Check: Verify that scripts/research/*.py contain required safety locks
-     (WIRE == "NO" / ENFORCE == 0 / AUTO_APPLY is False / LIVE == "OFF").
-  b. Future Leakage AST Check: Inspect feature definitions in scripts/research/*.py
+  a. Safety Lock Check: Verify that scripts/research/*.py and tape_feature_lab/**/*.py
+     contain required safety locks (WIRE == "NO" / ENFORCE == 0 / LIVE == "OFF").
+  b. Future Leakage AST Check: Inspect feature definitions in those scripts
      for forbidden leak prefixes ('fwd_', 'y_', 'label_', 'realized_', 'ae_', 'mfe_', 'mae_').
   c. Experiment Ledger Check: Validate that all lines in data/audit/experiment_ledger.jsonl
      are valid JSON and that NO record has OOS_N < 30 with verdict == 'PASS'.
   d. Anti-Exaggeration Check: Ensure forbidden hyperbolic words ('驚異的', '圧倒的', '完璧', '劇的', '大成功')
      are NOT present in reports and ledger texts.
+  e. Sentinel / Elite Integrity: unified_critic_sentinel Audit 5–7 methods exist;
+     ELITE_ACTIVE_STRATEGIES is length 8 and contains no CH_* clones;
+     tape_feature_lab scorecards pass WIRE/LIVE/N<30-PASS checks.
 
 Exit Codes:
   0: AUDIT_PASSED
@@ -67,13 +70,44 @@ FEATURE_VAR_NAMES = {
     "model_features",
 }
 
+REQUIRED_SENTINEL_AUDIT_METHODS = (
+    "audit_head_digest_freshness",
+    "audit_clone_inflation",
+    "audit_sim_model_integrity",
+    "audit_tape_feature_lab",
+)
+ELITE_EXPECTED_N = 8
+SCORECARD_TTL_HOURS = 36.0
+# schema.py defines the deny-list literals; skip Gate b there to avoid false positives.
+GATE_B_SKIP_NAMES = {"audit_agent_work.py", "schema.py"}
+
+
+def iter_research_py_files(scripts_dir: Path) -> List[Path]:
+    """Top-level research scripts + tape_feature_lab package."""
+    files = list(scripts_dir.glob("*.py"))
+    lab = scripts_dir / "tape_feature_lab"
+    if lab.is_dir():
+        files.extend(lab.rglob("*.py"))
+    # de-dupe, skip __pycache__
+    out: List[Path] = []
+    seen = set()
+    for p in sorted(files):
+        if "__pycache__" in p.parts:
+            continue
+        key = str(p.resolve())
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(p)
+    return out
+
 
 # ==============================================================================
 # Gate a: Safety Lock Check
 # ==============================================================================
 def check_safety_locks(scripts_dir: Path) -> List[Dict[str, Any]]:
     violations = []
-    for py_file in sorted(scripts_dir.glob("*.py")):
+    for py_file in iter_research_py_files(scripts_dir):
         # Skip this audit script itself from external lock check (it already has it)
         if py_file.name == "audit_agent_work.py":
             continue
@@ -157,8 +191,8 @@ class FutureLeakVisitor(ast.NodeVisitor):
 
 def check_future_leakage_ast(scripts_dir: Path) -> List[Dict[str, Any]]:
     violations = []
-    for py_file in sorted(scripts_dir.glob("*.py")):
-        if py_file.name == "audit_agent_work.py":
+    for py_file in iter_research_py_files(scripts_dir):
+        if py_file.name in GATE_B_SKIP_NAMES:
             continue
         try:
             content = py_file.read_text(encoding="utf-8", errors="replace")
@@ -176,6 +210,86 @@ def check_future_leakage_ast(scripts_dir: Path) -> List[Dict[str, Any]]:
                 "context": f"Failed to parse AST: {e}",
                 "snippet": "",
             })
+    return violations
+
+
+def check_tape_feature_lab_scorecards(root_dir: Path) -> List[Dict[str, Any]]:
+    """Scorecard JSON: WIRE/LIVE meta, no PASS with N<30, no leak feature names."""
+    from datetime import datetime, timedelta, timezone
+
+    violations: List[Dict[str, Any]] = []
+    out_dir = root_dir / "data" / "mm_research" / "tape_feature_lab"
+    if not out_dir.is_dir():
+        return violations
+    JST = timezone(timedelta(hours=9))
+    now = datetime.now(JST)
+    cards = sorted(out_dir.glob("stage*_scorecard_*.json"))
+    if not cards:
+        return violations
+    # Latest by mtime among stage1 and stage2
+    latest = max(cards, key=lambda p: p.stat().st_mtime)
+    age_h = (now.timestamp() - latest.stat().st_mtime) / 3600.0
+    if age_h > SCORECARD_TTL_HOURS:
+        violations.append({
+            "check": "tape_feature_lab_ttl",
+            "error": (
+                f"Latest scorecard {latest.name} age={age_h:.1f}h "
+                f"> TTL={SCORECARD_TTL_HOURS}h"
+            ),
+        })
+    leak_prefixes = ("fwd_", "y_", "label_", "realized_", "ae_", "mfe_", "mae_", "future_")
+    for path in cards[-20:]:  # recent window only
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except Exception as e:
+            violations.append({
+                "check": "tape_feature_lab_scorecard_parse",
+                "error": f"{path.name}: {e}",
+            })
+            continue
+        gov = doc.get("governance") or {}
+        if gov:
+            if gov.get("WIRE") != "NO":
+                violations.append({
+                    "check": "tape_feature_lab_wire",
+                    "error": f"{path.name}: WIRE={gov.get('WIRE')} (want NO)",
+                })
+            if gov.get("LIVE") != "OFF":
+                violations.append({
+                    "check": "tape_feature_lab_live",
+                    "error": f"{path.name}: LIVE={gov.get('LIVE')} (want OFF)",
+                })
+            if gov.get("ENFORCE") not in (0, "0"):
+                violations.append({
+                    "check": "tape_feature_lab_enforce",
+                    "error": f"{path.name}: ENFORCE={gov.get('ENFORCE')}",
+                })
+        for row in doc.get("results") or []:
+            feat = str(row.get("feature") or "")
+            fl = feat.lower()
+            if any(fl.startswith(p) for p in leak_prefixes):
+                violations.append({
+                    "check": "tape_feature_lab_leak",
+                    "error": f"{path.name}: leak feature `{feat}`",
+                })
+            # Stage2 hyp rows
+            if row.get("OOS_pass") is True:
+                oos = row.get("OOS") or {}
+                n = int(oos.get("N") or 0)
+                if n < 30:
+                    violations.append({
+                        "check": "tape_feature_lab_hardcoded_kpi",
+                        "error": f"{path.name}: OOS_pass with N={n}<30 hyp={row.get('hypothesis_id')}",
+                    })
+            for h in row.get("horizons") or []:
+                if h.get("OOS_pass") is True:
+                    oos = h.get("OOS") or {}
+                    n = int(oos.get("N") or 0)
+                    if n < 30:
+                        violations.append({
+                            "check": "tape_feature_lab_hardcoded_kpi",
+                            "error": f"{path.name}: Stage1 OOS_pass N={n}<30 feat={feat}",
+                        })
     return violations
 
 
@@ -261,6 +375,91 @@ def check_exaggeration_words(target_paths: List[Path]) -> List[Dict[str, Any]]:
 
 
 # ==============================================================================
+# Gate e: Sentinel Audit 5–7 + Elite allowlist integrity
+# ==============================================================================
+def check_sentinel_and_elite_integrity(root_dir: Path) -> List[Dict[str, Any]]:
+    """Lightweight static checks — no ledger mutation, no service touch."""
+    violations: List[Dict[str, Any]] = []
+    sentinel_path = root_dir / "scripts" / "research" / "unified_critic_sentinel.py"
+    if not sentinel_path.exists():
+        violations.append({
+            "check": "sentinel_file",
+            "error": f"missing {sentinel_path}",
+        })
+        return violations
+
+    try:
+        tree = ast.parse(sentinel_path.read_text(encoding="utf-8"), filename=str(sentinel_path))
+    except SyntaxError as exc:
+        violations.append({
+            "check": "sentinel_parse",
+            "error": f"syntax error: {exc}",
+        })
+        return violations
+
+    method_names: Set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef):
+            method_names.add(node.name)
+    for req in REQUIRED_SENTINEL_AUDIT_METHODS:
+        if req not in method_names:
+            violations.append({
+                "check": "sentinel_method",
+                "error": f"missing required method {req}",
+            })
+
+    # ELITE_ACTIVE_STRATEGIES via AST (avoid importing heavy platform deps)
+    platform_path = (
+        root_dir / "antigravity" / "quant_pipeline" / "run_unified_dryrun_platform.py"
+    )
+    if not platform_path.exists():
+        violations.append({
+            "check": "elite_file",
+            "error": f"missing {platform_path}",
+        })
+        return violations
+    try:
+        ptree = ast.parse(platform_path.read_text(encoding="utf-8"), filename=str(platform_path))
+    except SyntaxError as exc:
+        violations.append({
+            "check": "elite_parse",
+            "error": f"syntax error: {exc}",
+        })
+        return violations
+
+    elite_vals: List[str] = []
+    for node in ptree.body:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            if node.target.id != "ELITE_ACTIVE_STRATEGIES":
+                continue
+            if isinstance(node.value, (ast.Tuple, ast.List)):
+                for elt in node.value.elts:
+                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                        elite_vals.append(elt.value)
+        elif isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == "ELITE_ACTIVE_STRATEGIES":
+                    if isinstance(node.value, (ast.Tuple, ast.List)):
+                        for elt in node.value.elts:
+                            if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                                elite_vals.append(elt.value)
+
+    if len(elite_vals) != ELITE_EXPECTED_N:
+        violations.append({
+            "check": "elite_count",
+            "error": f"ELITE_ACTIVE_STRATEGIES n={len(elite_vals)} expected={ELITE_EXPECTED_N}",
+        })
+    ch = [s for s in elite_vals if s.startswith("CH_")]
+    if ch:
+        violations.append({
+            "check": "elite_ch",
+            "error": f"ELITE_ACTIVE_STRATEGIES contains CH_* clones: {ch}",
+        })
+    violations.extend(check_tape_feature_lab_scorecards(root_dir))
+    return violations
+
+
+# ==============================================================================
 # Main Orchestrator
 # ==============================================================================
 def main() -> int:
@@ -291,8 +490,8 @@ def main() -> int:
         for v in lock_violations:
             print(f"   ✖ {v['file']}: {v['error']}")
     else:
-        py_count = len(list(scripts_dir.glob("*.py")))
-        print(f"PASSED (All {py_count} scripts verified)")
+        py_count = len(iter_research_py_files(scripts_dir))
+        print(f"PASSED (All {py_count} scripts verified, incl. tape_feature_lab)")
 
     # 2. Gate b: Future Leakage AST Check
     leak_violations = check_future_leakage_ast(scripts_dir)
@@ -329,6 +528,20 @@ def main() -> int:
     else:
         print("PASSED (0 hyperbolic words detected)")
 
+    # 5. Gate e: Sentinel Audit 5–7 + Elite allowlist
+    gate_e = check_sentinel_and_elite_integrity(root_dir)
+    print(f"[Gate e] Sentinel Audit5-7 + Elite Allowlist Integrity:", end=" ")
+    if gate_e:
+        print("FAILED")
+        has_failure = True
+        for v in gate_e:
+            print(f"   ✖ {v.get('check')}: {v.get('error')}")
+    else:
+        print(
+            f"PASSED (methods={list(REQUIRED_SENTINEL_AUDIT_METHODS)}; "
+            f"elite_n={ELITE_EXPECTED_N}, no CH_*)"
+        )
+
     print()
     print("================================================================================")
     if has_failure:
@@ -336,7 +549,7 @@ def main() -> int:
         print("================================================================================")
         return 1
 
-    print(" AUDIT_PASSED: All 4 gates satisfied. Scientific integrity verified.")
+    print(" AUDIT_PASSED: All 5 gates satisfied. Scientific integrity verified.")
     print("================================================================================")
     return 0
 

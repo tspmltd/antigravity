@@ -375,25 +375,14 @@ def maybe_recalibrate(st: Dict[str, Any], force: bool = False) -> Dict[str, Any]
 
 
 def nudge_backlog() -> None:
-    if not BACKLOG.exists():
-        return
-    text = BACKLOG.read_text(encoding="utf-8")
-    stamp = f"<!-- evo {_now().strftime('%Y-%m-%d %H')} -->"
-    if stamp in text:
-        return
-    ideas = [
-        "",
-        f"## Evolution nudge {_now().strftime('%Y-%m-%d %H:%M JST')} (baseline {BASELINE['id']})",
-        f"- Hunt Unified A/B Δbp > 0 vs LaneA {BASELINE['families']} "
-        f"(live floors PF>{HUNT_MIN_PF} Net>{HUNT_MIN_NET_BP} L3>{HUNT_MIN_L3}; "
-        f"kpi_status={BASELINE.get('kpi_status')})",
-        "- InventoryHazard exit + ReservationSkew continuous offset on *_PROT_MLB only",
-        "- Feature Lake hourly: cancel_velocity / book_replenish_ratio / queue_depletion_rate",
-        "- PegTrail P8_PASS = observer-only (not hunt baseline)",
-        "",
-    ]
-    BACKLOG.write_text(text.rstrip() + "\n" + "\n".join(ideas), encoding="utf-8")
-    print("[evo] backlog nudged", flush=True)
+    """NO-OP (Phase A / CSR tape-lab pivot).
+
+    Former behaviour appended fixed 4-line Evolution nudge blocks to
+    ``docs/research_backlog.md`` every 15m. That polluted the human/feature
+    queue and is forbidden under AGY Article5 + Tape Feature Discovery Queue.
+    Backlog Queue writes belong to ``scripts/research/tape_feature_lab`` only.
+    """
+    print("[evo] backlog nudge DISABLED (no-op; tape_feature_lab owns Queue)", flush=True)
 
 
 def one_cycle(*, recal: bool = False, force_recal: bool = False) -> Dict[str, Any]:

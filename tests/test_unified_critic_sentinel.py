@@ -160,13 +160,17 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
             json.dump(rej_doc, f)
 
         # Ledger contains both rejected rule and a valid good rule
+        # CSR-698 / Article5 promote gate also requires L3>0 and PF>1.2
         ledger_lines = [
             {
                 "hypothesis_id": "REJECTED_RULE_X",
                 "verdict": "PASS",
                 "n_oos": 100,
+                "oos_n": 100,
                 "p_value": 0.01,
                 "net_delta_bp": 50.0,
+                "leave_top3_net_bp": 20.0,
+                "PF": 1.5,
                 "stdout_sha256": "12345678",
                 "conditions": [{"feature": "feat_a", "op": ">", "threshold": 1.0}],
             },
@@ -174,8 +178,11 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
                 "hypothesis_id": "GOOD_VALID_RULE",
                 "verdict": "PASS",
                 "n_oos": 100,
+                "oos_n": 100,
                 "p_value": 0.01,
                 "net_delta_bp": 25.0,
+                "leave_top3_net_bp": 12.0,
+                "PF": 1.4,
                 "stdout_sha256": "87654321",
                 "conditions": [{"feature": "feat_b", "op": "<", "threshold": 0.5}],
             },
