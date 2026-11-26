@@ -839,3 +839,13 @@ GOV: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=
 
 **commit 承認（2026-11-25 · ユーザー指示「CSR/FIX.me/MEM/GIT対応」· CSR-699+700）:** tape_feature_lab 本体·特徴量·Stage2適正化·正本を一括記録。無関係ダーティ·logs/data/.env·pushなし。
 
+**CSR-701（2026-11-26 22:04 JST）:** mid_horizon_lab。Step1=executions(~49d)+orderbook_micro→bars 1m/5m/15m/30m/1h/4h（span 49.328d · 1m=67681 · max_gap_1m≈761min · peak_rss≈2987MB）。Step2=往復-3.0bp·単一ポジ·因果IS/OOSで608候補探索 · **n_oos_pass=24** · **n_dual_stable=0**（OOS合格はすべてIS赤字）。正本相関=`corr_vs_meanrev`（meanrev_bb_ref 日次）· OOS_pass群 r∈[−0.810,−0.395] · **|r|<0.3 = 0件**。TrendBO-3h-Fast は OOS_pass=False（p=0.081）。旧報告「56 PASS・vs MS1/TF2B 直交」は非正本。Step3 キャナリー=**NO-GO**。検証: 11 tests PASS · AUDIT_PASSED · SENTINEL_ALL_CLEAR · ledger SHA `74bdf67c…` 不変 · dryrun/feeder active。WIRE=NO · LIVE=OFF · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · ledger非追記。
+
+2026-11-26 | CSR-701 | mid_horizon_lab bars+explore · dual_stable=0 · Step3 NO-GO | LOCK
+
+GOV: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · dryrun/feeder/tape/VR1 無停止
+
+正本: `docs/csr/CSR-701-mid-horizon-lab-bars-explore-audit-lock.md` · MEM §199 · `data/mm_research/mid_horizon_lab/exploration_report.json`
+
+**commit 承認（2026-11-26 · ユーザー指示「CSR \\FIXME \\MEMME \\GIT対応」· CSR-701）:** 中長期バー/探索/監査ロックを正本化。スコープ=mid_horizon_lab·tests·CSR·FIX·MEM·報告訂正。無関係ダーティ·logs/data/.env·research_backlog自動Queue·pushなし。
+

@@ -3332,3 +3332,19 @@ Git CSR-552–555: antigravity `5896839` · gapcore `4dd1e02`
 - **ガバナンス**: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · LIVE/elite 非挿入
 - **正本**: FIX.me CSR-700 · `docs/csr/CSR-700-tape-feature-lab-features-stage2-pass.md`
 
+## 199. CSR-701 — mid_horizon_lab 長期バー · 無相関探索 · 厳格監査（Step3 NO-GO · 2026-11-26）
+
+- **目的**: 90s〜20分帯以外の 30m〜4h 順張りアルファを、往復 −3.0bp・因果 IS/OOS・逆張り基準相関付きで発掘する。
+- **Step1 bars**: executions ~49.3d + orderbook_micro → `bars_{1m,5m,15m,30m,1h,4h}.parquet`（1m=67681 · max_gap_1m≈761min · spread_cov≈0.37 · peak_rss≈2987MB）
+- **Step2 explore**: 608候補 · cost=−3.0bp RT · 単一ポジ · gap_action=skip
+  - **n_oos_pass=24**（すべて trend_breakout_atr 30m）
+  - **n_dual_stable=0**（OOS合格24件はすべて IS: median&lt;0 ∧ L3&lt;0 ∧ PF≲1.08）
+  - TrendBO-3h-Fast（`lb8_ema100_v1.2_atr3.0_mh6`）= **OOS_pass=False**（p=0.081）· IS 赤字
+  - TrendBO-30m-Vol = OOS_pass=True だが IS 赤字 · dual_stable=False
+- **相関正本**: `corr_vs_meanrev`（同一バー上 meanrev_bb_ref 日次）。OOS_pass 群 r∈[−0.810, −0.395] · **|r|&lt;0.3 = 0件**。MS1/TF2B 台帳相関は本ゲートの代替にしない。
+- **文書**: `mid_horizon_uncorrelated_strategy_report.md` の「56 PASS・艦隊直交」は非正本（正本=exploration_report.json / CSR-701）
+- **判定**: Economic_PASS=NO · **Step3 dry-run キャナリー = NO-GO**
+- **検証**: tests 11 PASS · AUDIT_PASSED · SENTINEL_ALL_CLEAR · ledger SHA `74bdf67c…` 不変 · dryrun/feeder active
+- **ガバナンス**: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · ledger 非追記
+- **正本**: FIX.me CSR-701 · `docs/csr/CSR-701-mid-horizon-lab-bars-explore-audit-lock.md`
+
