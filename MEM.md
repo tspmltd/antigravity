@@ -3348,3 +3348,14 @@ Git CSR-552–555: antigravity `5896839` · gapcore `4dd1e02`
 - **ガバナンス**: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · ledger 非追記
 - **正本**: FIX.me CSR-701 · `docs/csr/CSR-701-mid-horizon-lab-bars-explore-audit-lock.md`
 
+
+## 200. CSR-702 — mid_horizon 隔離追試（regime / session+4h）＋ TFL 07:46 RO監査（2026-11-27）
+
+- **目的**: CSR-701 後続。短期MM・TrendBO・逆張りと無相関候補を、台帳非接触の隔離グリッドで追加検証し、同時に今朝の本番 TFL Stage2 結果を RO 確認する。
+- **regime filter**: 288候補 · **dual_stable=0**。ISは高ERでも中央値負（ER≥0.35 med≈−37bp）。OOSのみ改善 → 前半レジームが順張り不利。
+- **軸A session fixed-time**: 400候補 · **dual_stable=0**。最良 `session_0000_short_h120_all`（OOS med=+16.1 L3=+720 p=0.008 / IS L3=−76.8 で落ちる）· corr_vs_meanrev≈−0.37。
+- **軸B 4h swing**: 72候補 · N=4–15（水増しなし）· dualなし · 上位も L3 負。
+- **TFL RO（L623–L630）**: FAIL×2 / NEED_MORE×6 · PASS=0 · promotions_pending 不在 · promoted=0 · peak_rss_mb≈1601.7。
+- **判定**: Economic_PASS=NO · **Step3 = NO-GO**
+- **ガバナンス**: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · 隔離スクリプトは ledger 非接触 · dryrun/feeder active
+- **正本**: FIX.me CSR-702 · `docs/csr/CSR-702-mid-horizon-session-swing-and-tfl-ro-audit.md`

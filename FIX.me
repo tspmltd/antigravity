@@ -849,3 +849,13 @@ GOV: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=
 
 **commit 承認（2026-11-26 · ユーザー指示「CSR \\FIXME \\MEMME \\GIT対応」· CSR-701）:** 中長期バー/探索/監査ロックを正本化。スコープ=mid_horizon_lab·tests·CSR·FIX·MEM·報告訂正。無関係ダーティ·logs/data/.env·research_backlog自動Queue·pushなし。
 
+
+**CSR-702（2026-11-27 08:59 JST）:** mid_horizon 隔離追試＋TFL RO監査。(1) `regime_filter_dual_stable.py` · TrendBO×HTF ER/ATR 288グリッド · **dual_stable=0**（IS高ERでもmed負・OOSのみ改善）。(2) `session_and_swing_explore.py` · 軸A時間帯固定400候補 **dual_stable=0**（最良 `session_0000_short_h120_all` は OOS強だが IS L3≈−77）· 軸B 4hスイング72候補 N≪30・dualなし。(3) RO監査 L623–L630: FAIL×2 / NEED_MORE×6 · PASS=0 · `promotions_pending` 不在 · promoted=0 · peak_rss_mb≈**1601.7**。cost −3.0bp · gap skip · ledger非追記（隔離）· dryrun/feeder無停止。WIRE=NO · LIVE=OFF · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · Step3=**NO-GO**。
+
+2026-11-27 | CSR-702 | mid_horizon regime/session+4h dual=0 · TFL RO no-promo | LOCK
+
+GOV: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · dryrun/feeder/tape 無停止
+
+正本: `docs/csr/CSR-702-mid-horizon-session-swing-and-tfl-ro-audit.md` · MEM §200 · `session_swing_report.json` / `regime_filter_dual_stable_report.json`
+
+**commit 承認（2026-11-27 · ユーザー指示「CSR/FIXME/GIT対応」· CSR-702）:** 隔離追試スクリプトと正本を記録。スコープ=mid_horizon session/regime scripts·CSR·FIX·MEM。無関係ダーティ·logs/data/.env·ledger·pushなし。
