@@ -3359,3 +3359,19 @@ Git CSR-552–555: antigravity `5896839` · gapcore `4dd1e02`
 - **判定**: Economic_PASS=NO · **Step3 = NO-GO**
 - **ガバナンス**: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · 隔離スクリプトは ledger 非接触 · dryrun/feeder active
 - **正本**: FIX.me CSR-702 · `docs/csr/CSR-702-mid-horizon-session-swing-and-tfl-ro-audit.md`
+
+## 201. CSR-703 — TF LIVE last_wall_ms シグナル取りこぼし修正（2026-11-28）
+
+- **目的**: DRYRUN 全行走査と LIVE tip-only の非対称を解消し、≈0.2s 単バー特徴量インパルスの取りこぼしを止める。
+- **原因**: `step_latest` が `i=n-1` のみ評価。実効周期≈5s のため tip 寿命≈0.2s の BB/OVERHEAT を高確率で見逃す（16:05:21 / 16:09:00 で再現。閾値差ではない）。
+- **修正**:
+  - `last_wall_ms` + `find_start_index` で未処理バーのシグナル ingest
+  - 初回サイクルは tip のみ（リング過去30分を遡って発火しない）
+  - OMS post は flat & working is None のとき1回 · exit/SL/horizon/repeg は tip 維持
+  - heartbeat: `n_rows` / `tip_wall_ms` / `last_wall_ms`
+- **検証**: tests 16 PASS · NET=0/ACTIVE=0 後に再起動 PID 3454399 · WIRE=YES LIVE=ON error=null · dryrun×3 active
+- **非変更**: GO_TF_LIVE.flag · gates ロジック · tf_dryrun · experiment_ledger
+- **ガバナンス**: LIVE=ON · WIRE=YES · lot=0.001 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · ledger 非追記
+- **正本**: FIX.me CSR-703 · `docs/csr/CSR-703-tf-pfill-live-last-wall-catchup.md`
+
+

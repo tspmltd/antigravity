@@ -859,3 +859,13 @@ GOV: LIVE=OFF · WIRE=NO · ENFORCE=0 · AUTO_APPLY_LIVE=False · Economic_PASS=
 正本: `docs/csr/CSR-702-mid-horizon-session-swing-and-tfl-ro-audit.md` · MEM §200 · `session_swing_report.json` / `regime_filter_dual_stable_report.json`
 
 **commit 承認（2026-11-27 · ユーザー指示「CSR/FIXME/GIT対応」· CSR-702）:** 隔離追試スクリプトと正本を記録。スコープ=mid_horizon session/regime scripts·CSR·FIX·MEM。無関係ダーティ·logs/data/.env·ledger·pushなし。
+
+**CSR-703（2026-11-28 20:24 JST）:** TF LIVE シグナル取りこぼし修正。`TfLiveEngine` が tip のみ評価していたため ≈0.2s 単バーインパルス（BB/OVERHEAT）を周期≈5s で取りこぼし、DRYRUN のみ 16:05:21/16:09:00 発火・LIVE `signals=0`。`last_wall_ms`+`find_start_index` で未処理バー走査 · **初回は tip のみ**（リング過去非発火）· OMS post は flat&working=None で1回 · exit/SL/horizon/repeg は tip 維持 · hb に `n_rows/tip_wall_ms/last_wall_ms`。tests 16 PASS · flat確認後 PID 3449540→3454399 · WIRE=YES LIVE=ON error=null · dryrun/feeder 無停止 · ledger 非追記。GO flag/gates/tf_dryrun 非変更。
+
+2026-11-28 | CSR-703 | tf_pfill_live last_wall_ms catch-up · cold-start tip guard | LOCK
+
+GOV: LIVE=ON · WIRE=YES · lot=0.001 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · ledger非追記 · dryrun/feeder無停止
+
+正本: `docs/csr/CSR-703-tf-pfill-live-last-wall-catchup.md` · MEM §201
+
+**commit 承認（2026-11-28 · ユーザー指示「CSR \FIX \GIT \MEM対応」· CSR-703）:** LIVE tip-only 取りこぼし修正を正本化。スコープ=tf_pfill_live·tests·CSR·FIX·MEM。無関係ダーティ·logs/data/.env·ledger·pushなし。
