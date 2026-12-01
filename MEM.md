@@ -3374,4 +3374,23 @@ Git CSR-552–555: antigravity `5896839` · gapcore `4dd1e02`
 - **ガバナンス**: LIVE=ON · WIRE=YES · lot=0.001 · AUTO_APPLY_LIVE=False · Economic_PASS=NO · ledger 非追記
 - **正本**: FIX.me CSR-703 · `docs/csr/CSR-703-tf-pfill-live-last-wall-catchup.md`
 
+## 202. CSR-704 — TF ops FEED_STALE/MAINT · code_tag · findings.md（2026-12-02）
+
+- **目的**: LIVE/DRYRUN の運用欠落（遅延・メンテ窓の入口停止、施策前後が混ざる集計、確定知見の散逸）を埋める。
+- **FEED_STALE / MAINT**:
+  - `ops_guards.eval_ops_pause`: lag≥10s → `FEED_STALE` · 回復≤5s ヒステリシス · JST 03:58–04:15 → `MAINT` 優先
+  - `TfLiveEngine.set_ops_pause` / `entries_paused`: 新規 ENTRY 停止 · 遷移時のみ entry working cancel
+  - Discord: `notify_ops_state` は遷移時のみ
+- **code_tag**:
+  - 値=`tf_ops_v1+<git rev-parse --short HEAD>`（env `TF_CODE_TAG` で prefix 上書き可 · git 失敗時 `nogit`）
+  - live `_append` / closed trades · dryrun `trade_to_ledger_row`
+  - Discord hourly + dryrun report: タグ別 N/WR/med/L3/PF/sum_bp
+- **findings.md**:
+  - Stage2 PASS 例 · REJECTED パターン · Model D `KEEP_V1_ONLY` · inlet Tier1+ `FAIL_SHADOW_ONLY`
+  - backlog 冒頭: 提案前に findings を読む導線（`.mdc` 非改変 → FIM=0）
+- **非変更**: HonestPaperBook / ToxicFillBias / FORCE_CROSS=-1.5 · GO_* · experiment_ledger · feeder/unified/m2-live
+- **検証**: 31 tests PASS · FLAT NET=0/ACTIVE=0 · GO_TF_LIVE=STOPPED のため `run_tf_live` 武装再起動なし · `agy-tf-dryrun` 安全再起動 cycle≥1 · SENTINEL_ALL_CLEAR · ledger SHA `0ed0cf21…` 不変
+- **ガバナンス**: AUTO_APPLY_LIVE=False · Economic_PASS=NO · ledger 非追記
+- **正本**: FIX.me CSR-704 · `docs/csr/CSR-704-tf-ops-feed-stale-code-tag-findings.md` · `docs/findings.md`
+
 

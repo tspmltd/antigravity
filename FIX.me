@@ -869,3 +869,13 @@ GOV: LIVE=ON · WIRE=YES · lot=0.001 · AUTO_APPLY_LIVE=False · Economic_PASS=
 正本: `docs/csr/CSR-703-tf-pfill-live-last-wall-catchup.md` · MEM §201
 
 **commit 承認（2026-11-28 · ユーザー指示「CSR \FIX \GIT \MEM対応」· CSR-703）:** LIVE tip-only 取りこぼし修正を正本化。スコープ=tf_pfill_live·tests·CSR·FIX·MEM。無関係ダーティ·logs/data/.env·ledger·pushなし。
+
+**CSR-704（2026-12-02 06:48 JST）:** TF 運用3仕組み。(1) `FEED_STALE`（tape lag≥10s · 回復≤5s）+ bitFlyer FX メンテ **JST 03:58–04:15** で ENTRY 停止＋entry working キャンセル · Discord 遷移時のみ。(2) `code_tag=tf_ops_v1+<gitshort>` を live events/closed · dryrun ledger に付与 · Discord/report タグ別集計。(3) `docs/findings.md` 新設＋`research_backlog` 冒頭導線（FIM非接触）。コスト経路（HonestPaperBook/ToxicFillBias/FORCE_CROSS=-1.5）不変。検証: 31 tests PASS · FLAT · GO_TF_LIVE=STOPPED のため LIVE 武装再起動なし · dryrun 安全再起動 · SENTINEL_ALL_CLEAR · ledger SHA 不変。GO flag / experiment_ledger / feeder / unified / m2-live 非触。
+
+2026-12-02 | CSR-704 | TF FEED_STALE/MAINT · code_tag · findings.md | LOCK
+
+GOV: GO_TF_LIVE=STOPPED · AUTO_APPLY_LIVE=False · Economic_PASS=NO · ledger非追記 · dryrun再起動のみ · feeder/unified/m2 無停止
+
+正本: `docs/csr/CSR-704-tf-ops-feed-stale-code-tag-findings.md` · MEM §202 · `docs/findings.md`
+
+**commit 承認（2026-12-02 · ユーザー指示「fix.me/mem.me/git処理」· CSR-704）:** ops_guards / code_tag / findings を正本化。スコープ=tf_pfill_live ops·discord·dryrun engine/report·tests·CSR·FIX·MEM·findings·backlog pointer。無関係ダーティ（oms deep_cross · m2_live · digest 拡張 · logs/data/.env）·pushなし。

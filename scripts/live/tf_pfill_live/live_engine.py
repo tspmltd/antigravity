@@ -12,7 +12,9 @@ import numpy as np
 
 from antigravity.quant_pipeline.honest_paper_fill import queue_ahead
 from scripts.live.tf_pfill_live import PFILL_THETA, REPEG_COOLDOWN_S, SIZE_BTC
+from scripts.live.tf_pfill_live import discord_notify as _discord
 from scripts.live.tf_pfill_live.oms import TfLiveOms
+from scripts.live.tf_pfill_live.ops_guards import current_code_tag
 from scripts.research.tape_feature_lab.loaders import TapeChunk
 from scripts.research.tape_feature_lab.pfill import (
     VEL_LOOKBACK_S,
@@ -40,6 +42,7 @@ class LivePos:
     entry_px: float
     entry_t: float
     want_maker_exit: bool = False
+    n_exit_repeg_at_entry: int = 0
 
 
 @dataclass
@@ -68,6 +71,10 @@ class TfLiveEngine:
     last_wall_ms: int = 0
     n_rows: int = 0
     tip_wall_ms: int = 0
+    closed_trades: List[Dict[str, Any]] = field(default_factory=list)
+    last_mark_px: float = 0.0
+    ops_state: str = "OK"  # OK | FEED_STALE | MAINT
+    entries_paused: bool = False
 
     def __post_init__(self) -> None:
         by = specs_by_id()
@@ -80,7 +87,85 @@ class TfLiveEngine:
             self.states[sid] = LiveStrategyState(spec=spec)
 
     def _append(self, **kwargs: Any) -> None:
-        self.events.append(dict(kwargs))
+        row = dict(kwargs)
+        row.setdefault("code_tag", current_code_tag())
+        self.events.append(row)
+
+    def set_ops_pause(self, state: str, *, cancel_entry: bool = True) -> List[Dict[str, Any]]:
+        """Pause new ENTRY_QUOTE; on transition into pause, cancel resting entry working."""
+        prev = self.ops_state
+        new_state = str(state)
+        self.ops_state = new_state
+        self.entries_paused = new_state != "OK"
+        out: List[Dict[str, Any]] = []
+        entering_pause = prev == "OK" and self.entries_paused
+        if cancel_entry and entering_pause:
+            wo = self.oms.working
+            if wo is not None and wo.role == "entry":
+                try:
+                    self.oms.cancel_working()
+                except Exception:
+                    try:
+                        self.oms.cancel_all()
+                    except Exception:
+                        pass
+                self._append(
+                    event="ENTRY_CANCEL_OPS",
+                    reason=new_state,
+                    strategy_id=wo.strategy_id,
+                    side=wo.side,
+                    px=wo.price,
+                )
+                out.append(self.events[-1])
+        if prev != self.ops_state:
+            self._append(event="OPS_STATE", prev=prev, state=self.ops_state)
+            out.append(self.events[-1])
+        return out
+
+    def _collateral_jpy(self) -> Optional[float]:
+        try:
+            return _discord.fetch_collateral_jpy(getattr(self.oms, "client", None))
+        except Exception:
+            return None
+
+    def _record_and_notify_exit(
+        self,
+        *,
+        strategy_id: str,
+        side: str,
+        entry_px: float,
+        exit_px: float,
+        exit_kind: str,
+        exit_repeg: int,
+        now: float,
+    ) -> None:
+        pnl = _pnl_bp(side, entry_px, exit_px) if entry_px > 0 and exit_px > 0 else 0.0
+        rec = {
+            "ts": float(now),
+            "strategy_id": strategy_id,
+            "side": side,
+            "entry_px": float(entry_px),
+            "exit_px": float(exit_px),
+            "pnl_bp": float(pnl),
+            "exit_kind": exit_kind,
+            "exit_repeg": int(exit_repeg),
+            "code_tag": current_code_tag(),
+        }
+        self.closed_trades.append(rec)
+        try:
+            _discord.notify_exit(
+                strategy_id=strategy_id,
+                side=side,
+                entry_px=float(entry_px),
+                exit_px=float(exit_px),
+                pnl_bp=float(pnl),
+                exit_kind=exit_kind,
+                exit_repeg=int(exit_repeg),
+                collateral_jpy=self._collateral_jpy(),
+                size_btc=SIZE_BTC,
+            )
+        except Exception:
+            pass
 
     def _ingest_signal_bars(
         self,
@@ -123,6 +208,7 @@ class TfLiveEngine:
         ba = float(chunk.ba[i])
         if mid <= 0 or bb <= 0 or ba <= 0:
             return self.events
+        self.last_mark_px = mid
 
         # Signal catch-up (DRYRUN parity) with cold-start guard: never backfill ring history.
         if self.last_wall_ms <= 0:
@@ -135,7 +221,7 @@ class TfLiveEngine:
             self.last_wall_ms = self.tip_wall_ms
 
         snap = self.oms.reconcile()
-        self._sync_pos_from_venue(snap, now)
+        self._sync_pos_from_venue(snap, now, mid=mid)
 
         # SL / horizon first
         if self.pos is not None:
@@ -156,7 +242,18 @@ class TfLiveEngine:
             return self.events
 
         # Entry: at most one global lot; pick first live signal among enabled
-        if self.pos is None and snap.is_flat and self.oms.working is None:
+        if self.entries_paused:
+            # FEED_STALE / MAINT: no new ENTRY_QUOTE; cancel resting entry if any
+            if self.pos is None and self.oms.working is not None and self.oms.working.role == "entry":
+                try:
+                    self.oms.cancel_working()
+                except Exception:
+                    try:
+                        self.oms.cancel_all()
+                    except Exception:
+                        pass
+                self._append(event="ENTRY_CANCEL_OPS", reason=self.ops_state)
+        elif self.pos is None and snap.is_flat and self.oms.working is None:
             for sid in self.strategy_ids:
                 self._maybe_entry(sid, now, bb, ba)
                 if self.oms.working is not None or self.pos is not None:
@@ -177,12 +274,32 @@ class TfLiveEngine:
         # last resort only
         return self.strategy_ids[0]
 
-    def _sync_pos_from_venue(self, snap: Any, now: float) -> None:
+    def _sync_pos_from_venue(self, snap: Any, now: float, *, mid: float = 0.0) -> None:
         if snap.is_flat:
             if self.pos is not None and (self.oms.working is None or self.oms.working.role != "exit"):
                 # venue flat — position closed externally / filled exit
-                self._append(event="VENUE_FLAT", strategy_id=self.pos.strategy_id)
-                st = self.states[self.pos.strategy_id]
+                pos = self.pos
+                st = self.states[pos.strategy_id]
+                exit_px = float(mid) if mid > 0 else float(self.last_mark_px or pos.entry_px)
+                kind = "TP_MAKER" if pos.want_maker_exit else "VENUE_FLAT"
+                exit_repeg = max(0, int(st.n_exit_repeg) - int(pos.n_exit_repeg_at_entry))
+                self._append(
+                    event="VENUE_FLAT",
+                    strategy_id=pos.strategy_id,
+                    side=pos.side,
+                    entry_px=pos.entry_px,
+                    exit_px=exit_px,
+                    exit_kind=kind,
+                )
+                self._record_and_notify_exit(
+                    strategy_id=pos.strategy_id,
+                    side=pos.side,
+                    entry_px=pos.entry_px,
+                    exit_px=exit_px,
+                    exit_kind=kind,
+                    exit_repeg=exit_repeg,
+                    now=now,
+                )
                 st.n_trades += 1
                 st.cool_until = now + COOLDOWN_S
                 self.pos = None
@@ -194,27 +311,50 @@ class TfLiveEngine:
         if self.pos is None and abs(snap.net_btc) >= SIZE_BTC - 1e-6:
             side = "BUY" if snap.net_btc > 0 else "SELL"
             sid = self._resolve_entry_strategy_id()
+            st = self.states[sid]
+            entry_px = float(snap.avg_entry_px or 0.0)
             self.pos = LivePos(
                 strategy_id=sid,
                 side=side,
-                entry_px=float(snap.avg_entry_px or 0.0),
+                entry_px=entry_px,
                 entry_t=now,
+                n_exit_repeg_at_entry=int(st.n_exit_repeg),
             )
             # keep pending for exit re-pegs; clear only on flat
             self.oms.pending_strategy_id = sid
             self._append(event="VENUE_ADOPT", strategy_id=sid, side=side, net=snap.net_btc)
+            try:
+                _discord.notify_entry(
+                    strategy_id=sid,
+                    side=side,
+                    entry_px=entry_px,
+                    collateral_jpy=self._collateral_jpy(),
+                )
+            except Exception:
+                pass
 
     def _force_close(self, kind: str, now: float, mid: float) -> None:
         assert self.pos is not None
-        exit_side = "SELL" if self.pos.side == "BUY" else "BUY"
+        pos = self.pos
+        exit_side = "SELL" if pos.side == "BUY" else "BUY"
         self._append(
             event=kind,
-            strategy_id=self.pos.strategy_id,
-            side=self.pos.side,
+            strategy_id=pos.strategy_id,
+            side=pos.side,
             mid=mid,
         )
         self.oms.market_close(side=exit_side)
-        st = self.states[self.pos.strategy_id]
+        st = self.states[pos.strategy_id]
+        exit_repeg = max(0, int(st.n_exit_repeg) - int(pos.n_exit_repeg_at_entry))
+        self._record_and_notify_exit(
+            strategy_id=pos.strategy_id,
+            side=pos.side,
+            entry_px=pos.entry_px,
+            exit_px=float(mid),
+            exit_kind=kind,
+            exit_repeg=exit_repeg,
+            now=now,
+        )
         st.n_trades += 1
         st.cool_until = now + COOLDOWN_S
         self.pos = None
@@ -343,6 +483,9 @@ class TfLiveEngine:
     def heartbeat_blob(self) -> Dict[str, Any]:
         return {
             "wire_armed": self.oms.wire_armed,
+            "ops_state": self.ops_state,
+            "entries_paused": self.entries_paused,
+            "code_tag": current_code_tag(),
             "n_rows": self.n_rows,
             "tip_wall_ms": self.tip_wall_ms,
             "last_wall_ms": self.last_wall_ms,

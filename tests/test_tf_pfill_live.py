@@ -2,6 +2,7 @@
 """Mock-API unit tests for TF LIVE OMS + gates (no real orders)."""
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -9,7 +10,10 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pytest
 
+os.environ["DISABLE_DISCORD_NOTIFY"] = "1"
+
 from scripts.live.tf_pfill_live import PFILL_THETA, REPEG_COOLDOWN_S, SIZE_BTC
+from scripts.live.tf_pfill_live import discord_notify as discord_notify
 from scripts.live.tf_pfill_live.gates import (
     CONFIRM_TOKEN,
     LIVE_CORE_STRATEGIES,
@@ -689,3 +693,285 @@ def test_known_160521_bb_and_160900_overheat_replay():
         e.get("event") == "ENTRY_QUOTE" and e.get("strategy_id") == "TF_OVERHEAT_STALL_900"
         for e in ev_oh
     )
+
+
+def test_discord_payload_formatters():
+    entry = discord_notify.format_entry_message(
+        strategy_id="TF_BB_REENTRY_900",
+        side="BUY",
+        entry_px=9_500_000.0,
+        collateral_jpy=123456.0,
+    )
+    assert "TF_BB_REENTRY_900" in entry
+    assert "BUY" in entry
+    assert "9,500,000" in entry
+    exit_msg = discord_notify.format_exit_message(
+        strategy_id="TF_OVERHEAT_STALL_900",
+        side="SELL",
+        entry_px=9_500_000.0,
+        exit_px=9_490_000.0,
+        pnl_bp=10.5,
+        exit_kind="SL_FORCE_CROSS",
+        exit_repeg=2,
+        collateral_jpy=120000.0,
+    )
+    assert "SL" in exit_msg
+    assert "exit_repeg=`2`" in exit_msg
+    assert "+10.50 bp" in exit_msg
+    boot = discord_notify.format_boot_message(
+        strategies=["TF_BB_REENTRY_900"],
+        wire="YES",
+        live="ON",
+        size_btc=0.001,
+        collateral_jpy=1.0,
+    )
+    assert "TF LIVE boot" in boot
+    trades = [
+        {
+            "ts": 100.0,
+            "strategy_id": "TF_BB_REENTRY_900",
+            "pnl_bp": 5.0,
+            "exit_kind": "TP_MAKER",
+            "exit_repeg": 1,
+        },
+        {
+            "ts": 200.0,
+            "strategy_id": "TF_BB_REENTRY_900",
+            "pnl_bp": -3.0,
+            "exit_kind": "SL_FORCE_CROSS",
+            "exit_repeg": 0,
+        },
+    ]
+    summ = discord_notify.summarize_trades(
+        trades, strategy_ids=["TF_BB_REENTRY_900", "TF_OVERHEAT_STALL_900"]
+    )
+    assert summ["by_strategy"]["TF_BB_REENTRY_900"]["N"] == 2
+    assert summ["exit_kinds"]["TP_MAKER"] == 1
+    assert summ["exit_kinds"]["SL"] == 1
+
+
+def test_discord_post_exception_does_not_break_engine(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("DISABLE_DISCORD_NOTIFY", raising=False)
+
+    def _boom(*_a, **_k):
+        raise RuntimeError("discord_down")
+
+    monkeypatch.setattr(discord_notify, "post_discord", _boom)
+    monkeypatch.setattr(discord_notify, "notify_exit", _boom)
+    monkeypatch.setattr(discord_notify, "notify_entry", _boom)
+
+    mock = MockBitFlyer()
+    oms = TfLiveOms(mock, wire_armed=True, sleep_fn=lambda _s: None)
+    eng = TfLiveEngine(oms=oms, strategy_ids=["TF_BB_REENTRY_900"])
+    from scripts.live.tf_pfill_live.live_engine import LivePos
+
+    n = 10
+    t0 = 1_700_000_000_000
+    wall = t0 + (np.arange(n) * 200).astype(np.int64)
+    mid = np.full(n, 10_000_000.0 * (1.0 - 50 / 1e4))
+    chunk = TapeChunk(
+        wall_ms=wall,
+        mid=mid,
+        bb=mid - 50,
+        ba=mid + 50,
+        bb_sz=np.full(n, 0.001),
+        ba_sz=np.full(n, 0.001),
+        spread_bp=np.full(n, 1.0),
+        micro_skew_bp=np.zeros(n),
+        bid_depth5=np.full(n, 0.001),
+        ask_depth5=np.full(n, 0.001),
+        print_buy_qty=np.zeros(n),
+        print_sell_qty=np.zeros(n),
+        print_buy_n=np.zeros(n),
+        print_sell_n=np.zeros(n),
+        path="test",
+        n=n,
+    )
+    mock.positions = [{"side": "BUY", "size": 0.001, "price": 10_000_000.0}]
+    eng.pos = LivePos(
+        strategy_id="TF_BB_REENTRY_900",
+        side="BUY",
+        entry_px=10_000_000.0,
+        entry_t=float(wall[0]) / 1000.0,
+    )
+    feats = {"bollinger_band_reentry": np.zeros(n), "overheat_stall_rev": np.zeros(n)}
+    events = eng.step_latest(chunk, feats)
+    assert any(e["event"] == "SL_FORCE_CROSS" for e in events)
+    assert eng.pos is None
+
+
+def test_discord_disable_skips_network(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("DISABLE_DISCORD_NOTIFY", "1")
+    called = {"n": 0}
+
+    def _should_not(*_a, **_k):
+        called["n"] += 1
+        raise AssertionError("network should not be used")
+
+    monkeypatch.setattr(discord_notify.urllib.request, "urlopen", _should_not)
+    assert discord_notify.post_discord("x", blocking=True) == 0
+    assert called["n"] == 0
+
+
+def test_discord_blocking_post_uses_payload(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("DISABLE_DISCORD_NOTIFY", raising=False)
+    captured: Dict[str, Any] = {}
+
+    class _Resp:
+        status = 204
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def read(self):
+            return b""
+
+    def _urlopen(req, timeout=0):  # noqa: ANN001
+        captured["url"] = req.full_url
+        captured["body"] = req.data
+        captured["timeout"] = timeout
+        return _Resp()
+
+    monkeypatch.setattr(discord_notify.urllib.request, "urlopen", _urlopen)
+    status = discord_notify.post_discord(
+        discord_notify.format_boot_message(
+            strategies=["TF_BB_REENTRY_900"],
+            wire="YES",
+            live="ON",
+            size_btc=0.001,
+            collateral_jpy=None,
+        ),
+        blocking=True,
+        timeout_s=3.0,
+    )
+    assert status == 204
+    assert "discord.com/api/webhooks/" in captured["url"]
+    assert b"TF LIVE boot" in captured["body"]
+    assert captured["timeout"] == 3.0
+
+
+def test_ops_guards_feed_stale_hysteresis_and_maint():
+    from datetime import datetime
+
+    from scripts.live.tf_pfill_live.ops_guards import (
+        current_code_tag,
+        eval_ops_pause,
+        in_bitflyer_maint_window,
+    )
+
+    tag = current_code_tag()
+    assert tag.startswith("tf_ops_v1+")
+    now = 1_700_000_100.0
+    tip_fresh = int((now - 1.0) * 1000)
+    tip_stale = int((now - 12.0) * 1000)
+    tip_recover = int((now - 3.0) * 1000)
+
+    st, meta = eval_ops_pause(tip_wall_ms=tip_fresh, prev_state="OK", now_ts=now)
+    assert st == "OK"
+    assert meta["tape_lag_s"] == 1.0
+
+    st, _ = eval_ops_pause(tip_wall_ms=tip_stale, prev_state="OK", now_ts=now)
+    assert st == "FEED_STALE"
+
+    # hysteresis: still stale at 6s lag while prev=FEED_STALE
+    tip_mid = int((now - 6.0) * 1000)
+    st, _ = eval_ops_pause(tip_wall_ms=tip_mid, prev_state="FEED_STALE", now_ts=now)
+    assert st == "FEED_STALE"
+
+    st, _ = eval_ops_pause(tip_wall_ms=tip_recover, prev_state="FEED_STALE", now_ts=now)
+    assert st == "OK"
+
+    maint_dt = datetime(2026, 12, 2, 4, 0, tzinfo=discord_notify.JST)
+    assert in_bitflyer_maint_window(maint_dt) is True
+    st, meta = eval_ops_pause(
+        tip_wall_ms=tip_fresh,
+        prev_state="OK",
+        now_ts=maint_dt.timestamp(),
+        now_dt=maint_dt,
+    )
+    assert st == "MAINT"
+    assert meta["maint"] is True
+
+
+def test_ops_pause_blocks_entry_and_cancels_working():
+    mock = MockBitFlyer()
+    oms = TfLiveOms(mock, wire_armed=True, sleep_fn=lambda _s: None)
+    eng = TfLiveEngine(oms=oms, strategy_ids=["TF_BB_REENTRY_900"])
+    posted = oms.post_limit("BUY", 10_000_000, role="entry", strategy_id="TF_BB_REENTRY_900")
+    assert posted is not None
+    assert oms.working is not None
+
+    evs = eng.set_ops_pause("FEED_STALE")
+    assert eng.entries_paused is True
+    assert eng.ops_state == "FEED_STALE"
+    assert oms.working is None
+    assert any(e.get("event") == "ENTRY_CANCEL_OPS" for e in evs)
+    assert any(e.get("event") == "OPS_STATE" for e in evs)
+    assert all("code_tag" in e for e in evs)
+
+    # second call while paused: no duplicate OPS_STATE
+    evs2 = eng.set_ops_pause("FEED_STALE")
+    assert evs2 == []
+
+    eng.set_ops_pause("OK")
+    assert eng.entries_paused is False
+    assert eng.ops_state == "OK"
+
+
+def test_entries_paused_skips_entry_quote():
+    mock = MockBitFlyer()
+    oms = TfLiveOms(mock, wire_armed=True, sleep_fn=lambda _s: None)
+    eng = TfLiveEngine(oms=oms, strategy_ids=["TF_BB_REENTRY_900"])
+    eng.entries_paused = True
+    eng.ops_state = "MAINT"
+    n = 40
+    t0 = 1_700_000_000_000
+    wall = t0 + (np.arange(n) * 200).astype(np.int64)
+    mid = np.full(n, 10_000_000.0)
+    chunk = TapeChunk(
+        wall_ms=wall,
+        mid=mid,
+        bb=mid - 50,
+        ba=mid + 50,
+        bb_sz=np.full(n, 0.001),
+        ba_sz=np.full(n, 0.001),
+        spread_bp=np.full(n, 1.0),
+        micro_skew_bp=np.zeros(n),
+        bid_depth5=np.full(n, 0.001),
+        ask_depth5=np.full(n, 0.001),
+        print_buy_qty=np.zeros(n),
+        print_sell_qty=np.zeros(n),
+        print_buy_n=np.zeros(n),
+        print_sell_n=np.zeros(n),
+        path="test",
+        n=n,
+    )
+    feat = np.zeros(n)
+    feat[-1] = 1.0
+    events = eng.step_latest(chunk, {"bollinger_band_reentry": feat})
+    assert not any(e.get("event") == "ENTRY_QUOTE" for e in events)
+    assert oms.working is None
+
+
+def test_summarize_trades_by_code_tag_and_ops_message():
+    trades = [
+        {"ts": 100.0, "strategy_id": "TF_BB_REENTRY_900", "pnl_bp": 2.0, "exit_kind": "TP", "exit_repeg": 0, "code_tag": "tf_ops_v1+aaa"},
+        {"ts": 101.0, "strategy_id": "TF_BB_REENTRY_900", "pnl_bp": -1.0, "exit_kind": "SL", "exit_repeg": 1, "code_tag": "tf_ops_v1+bbb"},
+        {"ts": 102.0, "strategy_id": "TF_OVERHEAT_STALL_900", "pnl_bp": 3.0, "exit_kind": "TP", "exit_repeg": 0, "code_tag": "tf_ops_v1+aaa"},
+    ]
+    summ = discord_notify.summarize_trades(
+        trades, strategy_ids=["TF_BB_REENTRY_900", "TF_OVERHEAT_STALL_900"]
+    )
+    assert summ["by_code_tag"]["tf_ops_v1+aaa"]["N"] == 2
+    assert summ["by_code_tag"]["tf_ops_v1+bbb"]["N"] == 1
+    msg = discord_notify.format_ops_state_message(
+        prev="OK",
+        state="FEED_STALE",
+        meta={"tape_lag_s": 12.5, "code_tag": "tf_ops_v1+test"},
+    )
+    assert "FEED_STALE" in msg
+    assert "PAUSED" in msg
+    assert discord_notify.notify_ops_state(prev="OK", state="MAINT", meta={}) == 0

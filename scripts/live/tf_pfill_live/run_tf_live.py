@@ -33,8 +33,13 @@ from scripts.live.tf_pfill_live.gates import (  # noqa: E402
     refuse_real_wire,
     wire_mode_label,
 )
+from scripts.live.tf_pfill_live import discord_notify as _discord  # noqa: E402
 from scripts.live.tf_pfill_live.live_engine import TfLiveEngine  # noqa: E402
 from scripts.live.tf_pfill_live.oms import TfLiveOms  # noqa: E402
+from scripts.live.tf_pfill_live.ops_guards import (  # noqa: E402
+    current_code_tag,
+    eval_ops_pause,
+)
 from scripts.research.tf_dryrun.engine import (  # noqa: E402
     DEFAULT_TAPE_ROOT,
     compute_tf_features,
@@ -141,7 +146,23 @@ def main(argv: List[str] | None = None) -> int:
             )
             return 2
 
+    # Boot notify (non-blocking); blocking once for startup verification status log
+    try:
+        col0 = _discord.fetch_collateral_jpy(client)
+        boot_msg = _discord.format_boot_message(
+            strategies=sids,
+            wire=wire,
+            live="ON" if armed else "OFF",
+            size_btc=SIZE_BTC,
+            collateral_jpy=col0,
+        )
+        boot_status = _discord.post_discord(boot_msg, blocking=True)
+        print(f"[tf_live] discord_boot_http={boot_status}", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[tf_live] discord_boot_error {exc}", flush=True)
+
     cycles = 0
+    last_hourly_key: Optional[str] = None
     while not _STOP:
         t0 = time.time()
         err = None
@@ -159,12 +180,69 @@ def main(argv: List[str] | None = None) -> int:
                     armed = False
                     wire = "NO"
                 feats = compute_tf_features(chunk)
+                tip_ms = int(chunk.wall_ms[-1]) if chunk.n else 0
+                ops_state, ops_meta = eval_ops_pause(
+                    tip_wall_ms=tip_ms,
+                    prev_state=engine.ops_state,
+                )
+                if ops_state != engine.ops_state:
+                    prev_ops = engine.ops_state
+                    ops_events = engine.set_ops_pause(ops_state)
+                    _append_events(args.ledger, ops_events)
+                    try:
+                        _discord.notify_ops_state(
+                            prev=prev_ops,
+                            state=ops_state,
+                            meta=ops_meta,
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"[tf_live] discord_ops_error {exc}", flush=True)
+                else:
+                    engine.entries_paused = ops_state != "OK"
+                    engine.ops_state = ops_state
                 events = engine.step_latest(chunk, feats)
                 n_ev = len(events)
                 _append_events(args.ledger, events)
         except Exception as exc:  # noqa: BLE001
             err = f"{type(exc).__name__}: {exc}"
             print(f"[tf_live] cycle_error {err}", flush=True)
+
+        # Hourly summary near :00 JST (non-blocking; never affects trade path)
+        try:
+            now_dt = datetime.now(JST)
+            hour_key = now_dt.strftime("%Y%m%d%H")
+            if (
+                cycles >= 2
+                and now_dt.minute < 2
+                and hour_key != last_hourly_key
+            ):
+                last_hourly_key = hour_key
+                since = _discord.hour_floor_ts(now_dt.timestamp()) - 3600.0
+                lifetime = _discord.summarize_trades(
+                    engine.closed_trades, strategy_ids=sids
+                )
+                window = _discord.summarize_trades(
+                    engine.closed_trades, strategy_ids=sids, since_ts=since
+                )
+                pos_blob = None
+                if engine.pos is not None:
+                    pos_blob = {
+                        "strategy_id": engine.pos.strategy_id,
+                        "side": engine.pos.side,
+                        "entry_px": engine.pos.entry_px,
+                    }
+                _discord.notify_hourly(
+                    lifetime=lifetime,
+                    window=window,
+                    window_label=f"{datetime.fromtimestamp(since, JST).strftime('%H:%M')}"
+                    f"–{datetime.fromtimestamp(since + 3600, JST).strftime('%H:%M')} JST",
+                    pos=pos_blob,
+                    collateral_jpy=_discord.fetch_collateral_jpy(client),
+                    err=err,
+                    n_exit_repeg_total=engine.n_exit_repeg_total,
+                )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[tf_live] discord_hourly_error {exc}", flush=True)
 
         cycles += 1
         hb = {
@@ -174,6 +252,8 @@ def main(argv: List[str] | None = None) -> int:
             "WIRE": wire,
             "LIVE": "ON" if oms.wire_armed else "OFF",
             "GO_status": go_status(),
+            "ops_state": engine.ops_state,
+            "code_tag": current_code_tag(),
             "peak_rss_mb": peak_rss_mb(),
             "n_events": n_ev,
             "n_rows": engine.n_rows,
