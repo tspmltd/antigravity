@@ -1,0 +1,29 @@
+---
+description: 構造的水増し禁止・Explore/Eval分離・Stale KPI遮断（設計偽証の防止）
+globs: ["**/*"]
+alwaysApply: true
+---
+
+# 絶対遵守：構造的水増し禁止指示（Anti-Structural-Inflation）
+
+正本: `docs/AGY_ANTI_STRUCTURAL_INFLATION_DIRECTIVE.md`  
+既存の実行偽証禁止（未実行報告禁止・ledger追記等）に加え、**設計による水増し・偽成績**を禁止する。
+
+## ハード禁則
+1. **Explore ≠ Eval**: CH / arena / 実験セルの結果を digest・leaderboard・A/B・Discord の成果 SoT に載せない。
+2. **Signal uniqueness**: 既存 elite と fill-identity Jaccard（または overlap_min）が閾値以上の near-dup を「別戦略」として追加しない。置換のみ可。
+3. **Elite ceiling**: `ELITE_ACTIVE_STRATEGIES` の増減は人間の明示 GO のみ。勝手に本数を増やさない。
+4. **単一 A/B レーン**: UNIFIED A/B / 3h review の LaneA↔LaneB は **1ペアのみ**。同族二系統の二重 A/B 禁止。
+5. **集計規範**: 対外報告は median / leave_top3(L3) / unique fill / **完備ペアのみ**。sum・枠数=成績・非ペアΔ・クローン合算を禁止。
+6. **Stale KPI 禁止**: 別 `sim_model`・賞味期限切れ asof・hardcoded Net（例: +4708）・offline OOS を現行成果として再掲しない。出せない場合は `redacted`。
+7. **報告 SoT**: 運用数値の正本は `unified_ledger` + `sim_model=liveparity_v1` + 明示時間窓。backlog / 旧 rules reason は SoT にしない。
+
+## 必須ゲート（実装・報告前）
+- `audit_agent_work.py` All gates PASS
+- `unified_critic_sentinel.py --once` → `SENTINEL_ALL_CLEAR` かつ `CLONE_INFLATION=0`
+- elite 変更時: stop → smoke → start（dual-run 禁止）。feeder / LIVE / `experiment_ledger.jsonl` 追記禁止領域を守る
+
+## 悪い例 / 良い例
+- ❌ `MS1x2` と `WOBIMM4x2`（同族 ofi/wobi）を並走させて Active 本数・合計PnLを水増し
+- ❌ PegTrail +4708 / offline OOS を hourly digest に再掲
+- ✅ elite を少数精鋭に固定し、near-dup は prune、報告は窓付き liveparity 実測のみ

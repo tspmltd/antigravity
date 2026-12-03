@@ -58,6 +58,22 @@ Do **not** propose Model D v2 promotion while `KEEP_V1_ONLY` stands.
 
 ---
 
+## Strict audit — Promotion Gate v2 / NO-GO (2026-12-03)
+
+| Track | Fact | Verdict |
+|-------|------|---------|
+| Track A Candidate B (`F1∧F2` / `B×FlowDecay`) hybrid taker+maker | Train PF=0.94 (<1.15); 5-Fold WF=3/5; `plateau_3x3_pass=False` | **NO-GO** |
+| Track B MM M0–M4 / deep_vol_mm_v2 honest maker BT | Train/OOS PF ≪ 1.15; WF &lt;4/5 under Honest Maker | **NO-GO** |
+| Mid-horizon TF 49d (15m/30m archetypes) | CONDITIONAL at best; Gate v2 full pass not met | **NO-GO / CONDITIONAL** |
+| Long-horizon TF 730d GMO BTC/JPY F1/F2/F3 (`trials=75`, `HONEST_TAKER`) | gate_pass=0/75; F3 OOS PF=1.279 N=118 but Train/WF/plateau/p_adj FAIL | **NO-GO** |
+| Feature Discovery v2 (`trials=125`, `HYBRID_TAKER_MAKER`, 153.5h tape) | gate_pass=0/125; `A_vc_imb_V12` OOS PF=1.356 N=44 sum=+149 but Train/WF/plateau/p_adj FAIL; timer=NO | **NO-GO** |
+| Pre-v2 ledger `PASS` (touch-instant / mid-markout era) | `audit_schema_version` absent; no Honest exec fields | **`LEGACY_PRE_HONEST`** quarantine — append-only ledger unchanged; blocked from `active_shadow_rules.json` |
+| Promotion Gate v2 | Honest exec ∧ Train∧OOS ∧ WF≥4/5 ∧ 3×3 ∧ oos_net_bp>0 ∧ multiple-testing | Required for `VERIFIED_PASS_V2` only |
+
+Governance lock unchanged: `WIRE=NO` · `ENFORCE=0` · `LIVE=OFF` · `AUTO_APPLY_LIVE=false`. CSR-705.
+
+---
+
 ## How to extend
 
 1. Cite artifact path + numeric fields.

@@ -879,3 +879,13 @@ GOV: GO_TF_LIVE=STOPPED · AUTO_APPLY_LIVE=False · Economic_PASS=NO · ledger�
 正本: `docs/csr/CSR-704-tf-ops-feed-stale-code-tag-findings.md` · MEM §202 · `docs/findings.md`
 
 **commit 承認（2026-12-02 · ユーザー指示「fix.me/mem.me/git処理」· CSR-704）:** ops_guards / code_tag / findings を正本化。スコープ=tf_pfill_live ops·discord·dryrun engine/report·tests·CSR·FIX·MEM·findings·backlog pointer。無関係ダーティ（oms deep_cross · m2_live · digest 拡張 · logs/data/.env）·pushなし。
+
+**CSR-705（2026-12-03 16:36 JST）:** Promotion Gate v2 配線 + 長期TF/特徴量発見の READ-ONLY NO-GO ロック。(1) `governance_v2_gates.py` を auditor Gate e / Critic / 247 loop に接続 · `VERIFIED_PASS_V2` 以外の shadow 昇格禁止 · 旧 PASS=`LEGACY_PRE_HONEST` 隔離。(2) GMO BTC/JPY 730d 15m/30m 取得 · F1/F2/F3 trials=75 `HONEST_TAKER` → **gate_pass=0**。(3) Feature Discovery v2（153.5h tape · 26特徴 · Top5 · HYBRID trials=125）→ **gate_pass=0** · timer未作成。LIVE×3 inactive/disabled · feeder維持 · ledger SHA `a8331fb4` 不変。
+
+2026-12-03 | CSR-705 | Gate v2 + long-horizon TF + feature discovery v2 | LOCK · Economic_PASS=NO
+
+GOV: WIRE=NO · ENFORCE=0 · LIVE=OFF · AUTO_APPLY=False · ledger非追記 · LIVE×3停止 · feeder無停止 · discovery timerなし
+
+正本: `docs/csr/CSR-705-promotion-gate-v2-long-horizon-feature-discovery.md` · MEM §203 · `docs/findings.md`
+
+**commit 承認（2026-12-03 · ユーザー指示「FIXME \GIT \CSR対応」· CSR-705）:** Gate v2 + long-horizon + feature discovery を正本化。スコープ=governance_v2·auditor/critic/247·v2 BT scripts·CSR·FIX·MEM·findings·spec/rules。無関係ダーティ·data/·logs/.env·ledger·pushなし。

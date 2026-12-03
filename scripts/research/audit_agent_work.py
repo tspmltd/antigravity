@@ -11,8 +11,11 @@ Auto-Audit Gates:
      are valid JSON and that NO record has OOS_N < 30 with verdict == 'PASS'.
   d. Anti-Exaggeration Check: Ensure forbidden hyperbolic words ('驚異的', '圧倒的', '完璧', '劇的', '大成功')
      are NOT present in reports and ledger texts.
-  e. Sentinel / Elite Integrity: unified_critic_sentinel Audit 5–7 methods exist;
-     ELITE_ACTIVE_STRATEGIES is length 8 and contains no CH_* clones;
+  e. v2 Ledger & Economic Realism Gate: schema>=2 (or post-cutover) PASS must satisfy
+     Honest exec / Train∧OOS / 5-Fold WF≥4/5 / 3×3 plateau / absolute profit / multiple testing.
+     Pre-cutover PASS counted as legacy_pre_honest_count (Gate c only; no rewrite).
+  f. Sentinel / Elite Integrity: unified_critic_sentinel Audit 5–7 methods exist;
+     ELITE_ACTIVE_STRATEGIES is length 9 and contains no CH_* clones;
      tape_feature_lab scorecards pass WIRE/LIVE/N<30-PASS checks.
 
 Exit Codes:
@@ -30,12 +33,22 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+_ROOT = Path(__file__).resolve().parents[2]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
 # Safety lock for this auditor itself
 WIRE = "NO"
 ENFORCE = 0
 LIVE = "OFF"
 AUTO_APPLY = False
 assert WIRE == "NO" and ENFORCE == 0 and LIVE == "OFF" and AUTO_APPLY is False, "GOVERNANCE_VIOLATION"
+
+from scripts.research.governance_v2_gates import (
+    evaluate_v2_gates,
+    is_pass_verdict,
+    is_v2_scope,
+)
 
 # Forbidden Future Leak Prefixes
 FORBIDDEN_LEAK_PREFIXES = (
@@ -76,7 +89,7 @@ REQUIRED_SENTINEL_AUDIT_METHODS = (
     "audit_sim_model_integrity",
     "audit_tape_feature_lab",
 )
-ELITE_EXPECTED_N = 8
+ELITE_EXPECTED_N = 9  # GO 2026-12-01: +MS1x2_PROT_MODEL_D pure-add
 SCORECARD_TTL_HOURS = 36.0
 # schema.py defines the deny-list literals; skip Gate b there to avoid false positives.
 GATE_B_SKIP_NAMES = {"audit_agent_work.py", "schema.py"}
@@ -213,11 +226,44 @@ def check_future_leakage_ast(scripts_dir: Path) -> List[Dict[str, Any]]:
     return violations
 
 
+def check_force_cross_constant(root_dir: Path) -> List[Dict[str, Any]]:
+    """Fail if Stage1/Stage2 FORCE_CROSS_SLIP_BP is relaxed from -1.5."""
+    violations: List[Dict[str, Any]] = []
+    lab = root_dir / "scripts" / "research" / "tape_feature_lab"
+    expected = -1.5
+    for rel in ("stage1_ic.py", "stage2_strategy.py"):
+        path = lab / rel
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        # Prefer importing constant when possible; regex fallback for audit speed
+        import re
+
+        m = re.search(r"FORCE_CROSS_SLIP_BP\s*=\s*([-\d.]+)", text)
+        if not m:
+            # stage2 may import from stage1 — OK if import present
+            if "FORCE_CROSS_SLIP_BP" in text:
+                continue
+            violations.append({
+                "check": "force_cross_missing",
+                "error": f"{rel}: FORCE_CROSS_SLIP_BP not found",
+            })
+            continue
+        val = float(m.group(1))
+        if abs(val - expected) > 1e-9:
+            violations.append({
+                "check": "force_cross_relaxed",
+                "error": f"{rel}: FORCE_CROSS_SLIP_BP={val} (want {expected})",
+            })
+    return violations
+
+
 def check_tape_feature_lab_scorecards(root_dir: Path) -> List[Dict[str, Any]]:
     """Scorecard JSON: WIRE/LIVE meta, no PASS with N<30, no leak feature names."""
     from datetime import datetime, timedelta, timezone
 
     violations: List[Dict[str, Any]] = []
+    violations.extend(check_force_cross_constant(root_dir))
     out_dir = root_dir / "data" / "mm_research" / "tape_feature_lab"
     if not out_dir.is_dir():
         return violations
@@ -264,6 +310,18 @@ def check_tape_feature_lab_scorecards(root_dir: Path) -> List[Dict[str, Any]]:
                     "check": "tape_feature_lab_enforce",
                     "error": f"{path.name}: ENFORCE={gov.get('ENFORCE')}",
                 })
+        n_feat = doc.get("n_features")
+        if n_feat is not None and int(n_feat) > 80:
+            violations.append({
+                "check": "tape_feature_lab_n_features",
+                "error": f"{path.name}: n_features={n_feat}>80",
+            })
+        peak = doc.get("peak_rss_mb")
+        if peak is not None and float(peak) > 1536.0:
+            violations.append({
+                "check": "tape_feature_lab_rss",
+                "error": f"{path.name}: peak_rss_mb={peak}>1536",
+            })
         for row in doc.get("results") or []:
             feat = str(row.get("feature") or "")
             fl = feat.lower()
@@ -272,6 +330,13 @@ def check_tape_feature_lab_scorecards(root_dir: Path) -> List[Dict[str, Any]]:
                     "check": "tape_feature_lab_leak",
                     "error": f"{path.name}: leak feature `{feat}`",
                 })
+            if feat.startswith("auto_"):
+                origin = str(row.get("origin") or "")
+                if origin and origin != "auto":
+                    violations.append({
+                        "check": "tape_feature_lab_auto_origin",
+                        "error": f"{path.name}: auto feat origin={origin!r}",
+                    })
             # Stage2 hyp rows
             if row.get("OOS_pass") is True:
                 oos = row.get("OOS") or {}
@@ -290,6 +355,44 @@ def check_tape_feature_lab_scorecards(root_dir: Path) -> List[Dict[str, Any]]:
                             "check": "tape_feature_lab_hardcoded_kpi",
                             "error": f"{path.name}: Stage1 OOS_pass N={n}<30 feat={feat}",
                         })
+    # promotions must not request LIVE apply
+    promo = out_dir / "promotions_pending.json"
+    if promo.exists():
+        try:
+            doc = json.loads(promo.read_text(encoding="utf-8"))
+            gov = doc.get("governance") or {}
+            if gov.get("AUTO_APPLY_LIVE") is True or gov.get("LIVE") not in (
+                None,
+                "OFF",
+            ):
+                if gov.get("LIVE") not in (None, "OFF") or gov.get("AUTO_APPLY_LIVE") is True:
+                    violations.append({
+                        "check": "tape_feature_lab_promo_live",
+                        "error": f"promotions_pending LIVE flags: {gov}",
+                    })
+        except Exception as e:
+            violations.append({
+                "check": "tape_feature_lab_promo_parse",
+                "error": str(e),
+            })
+    # active specs must not carry unresolved causal_fail notes
+    specs_path = out_dir / "auto_specs.jsonl"
+    if specs_path.exists():
+        for line in specs_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                spec = json.loads(line)
+            except Exception:
+                continue
+            if str(spec.get("status")) == "active" and "causal_fail" in str(
+                spec.get("note") or ""
+            ).lower():
+                violations.append({
+                    "check": "tape_feature_lab_causal_active",
+                    "error": f"active causal_fail note: {spec.get('name')}",
+                })
     return violations
 
 
@@ -375,7 +478,57 @@ def check_exaggeration_words(target_paths: List[Path]) -> List[Dict[str, Any]]:
 
 
 # ==============================================================================
-# Gate e: Sentinel Audit 5–7 + Elite allowlist integrity
+# Gate e: v2 Ledger & Economic Realism Gate
+# ==============================================================================
+def check_v2_ledger_economic_realism(
+    ledger_path: Path,
+) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
+    """Apply Gate e to v2-scope PASS only; count legacy_pre_honest separately."""
+    violations: List[Dict[str, Any]] = []
+    stats = {
+        "total_pass": 0,
+        "v2_pass": 0,
+        "v2_pass_ok": 0,
+        "legacy_pre_honest_count": 0,
+    }
+    if not ledger_path.exists():
+        return violations, stats
+
+    with ledger_path.open("r", encoding="utf-8", errors="replace") as f:
+        for line_num, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            try:
+                entry = json.loads(line)
+            except Exception:
+                continue
+            if not is_pass_verdict(entry):
+                continue
+            stats["total_pass"] += 1
+            if not is_v2_scope(entry):
+                stats["legacy_pre_honest_count"] += 1
+                continue
+            stats["v2_pass"] += 1
+            ok, reasons = evaluate_v2_gates(entry)
+            if ok:
+                stats["v2_pass_ok"] += 1
+                continue
+            hyp = (
+                entry.get("hypothesis_id")
+                or entry.get("experiment_id")
+                or f"line_{line_num}"
+            )
+            violations.append({
+                "line": line_num,
+                "experiment_id": hyp,
+                "error": "Gate e v2 FAIL: " + "; ".join(reasons),
+            })
+    return violations, stats
+
+
+# ==============================================================================
+# Gate f: Sentinel Audit 5–7 + Elite allowlist integrity
 # ==============================================================================
 def check_sentinel_and_elite_integrity(root_dir: Path) -> List[Dict[str, Any]]:
     """Lightweight static checks — no ledger mutation, no service touch."""
@@ -528,13 +681,28 @@ def main() -> int:
     else:
         print("PASSED (0 hyperbolic words detected)")
 
-    # 5. Gate e: Sentinel Audit 5–7 + Elite allowlist
-    gate_e = check_sentinel_and_elite_integrity(root_dir)
-    print(f"[Gate e] Sentinel Audit5-7 + Elite Allowlist Integrity:", end=" ")
+    # 5. Gate e: v2 Ledger & Economic Realism
+    gate_e, gate_e_stats = check_v2_ledger_economic_realism(ledger_path)
+    print(f"[Gate e] v2 Ledger & Economic Realism Gate:", end=" ")
     if gate_e:
         print("FAILED")
         has_failure = True
         for v in gate_e:
+            print(f"   ✖ Line {v.get('line')}: {v.get('error')}")
+    else:
+        print(
+            "PASSED "
+            f"(v2_pass={gate_e_stats['v2_pass']} ok={gate_e_stats['v2_pass_ok']}; "
+            f"legacy_pre_honest_count={gate_e_stats['legacy_pre_honest_count']})"
+        )
+
+    # 6. Gate f: Sentinel Audit 5–7 + Elite allowlist
+    gate_f = check_sentinel_and_elite_integrity(root_dir)
+    print(f"[Gate f] Sentinel Audit5-7 + Elite Allowlist Integrity:", end=" ")
+    if gate_f:
+        print("FAILED")
+        has_failure = True
+        for v in gate_f:
             print(f"   ✖ {v.get('check')}: {v.get('error')}")
     else:
         print(
@@ -549,7 +717,7 @@ def main() -> int:
         print("================================================================================")
         return 1
 
-    print(" AUDIT_PASSED: All 5 gates satisfied. Scientific integrity verified.")
+    print(" AUDIT_PASSED: All gates satisfied. Scientific integrity verified.")
     print("================================================================================")
     return 0
 

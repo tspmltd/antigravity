@@ -38,6 +38,12 @@ assert (
     and AUTO_APPLY_LIVE is False
 ), "GOVERNANCE_VIOLATION"
 
+from scripts.research.governance_v2_gates import (
+    VERDICT_VERIFIED_PASS_V2,
+    evaluate_v2_gates,
+    is_v2_scope,
+)
+
 JST = timezone(timedelta(hours=9))
 VALID_OPS = {">", ">=", "<", "<=", "==", "!="}
 # Strip trailing _YYYYMMDD_HHMMSS from ML_* rule ids for family/prefix dedupe
@@ -86,6 +92,82 @@ def dedupe_shadow_candidates_keep_latest(candidates: List[Dict[str, Any]]) -> Li
         if _rule_id_recency_key(str(c["rule_id"])) > _rule_id_recency_key(str(prev["rule_id"])):
             best[key] = c
     return list(best.values())
+
+
+def is_inventory_hazard_rule_id(rule_id: str) -> bool:
+    """True for ML_INVENTORY_HAZARD_* SHADOW observe family."""
+    return str(rule_id or "").startswith("ML_INVENTORY_HAZARD")
+
+
+def build_inventory_hazard_rule_from_catalog(
+    rule_id: str,
+    cat_meta: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """Build ENFORCE=0 observe-only InventoryHazard rule from catalog entry."""
+    assert (
+        WIRE == "NO"
+        and ENFORCE == 0
+        and LIVE == "OFF"
+        and AUTO_APPLY_LIVE is False
+    ), "GOVERNANCE_VIOLATION"
+    if not isinstance(cat_meta, dict):
+        return None
+    conds = parse_executable_conditions(cat_meta)
+    if not conds:
+        return None
+    rule_type = str(cat_meta.get("rule_type") or "EXIT_HAZARD")
+    out: Dict[str, Any] = {
+        "rule_id": str(rule_id),
+        "rule_type": rule_type,
+        "enabled": True,
+        "enforce": 0,
+        "shadow_lane_pin": True,
+        "condition": conds[0],
+        "conditions": conds,
+        "features": [str(c["feature"]) for c in conds],
+        "family": str(cat_meta.get("family") or "ML_FAMILY_INVENTORY_HAZARD"),
+    }
+    if cat_meta.get("lut_path"):
+        out["lut_path"] = str(cat_meta["lut_path"])
+    if cat_meta.get("description"):
+        out["description"] = str(cat_meta["description"])
+    if cat_meta.get("source_stdout_sha256"):
+        out["source_stdout_sha256"] = cat_meta["source_stdout_sha256"]
+    return out
+
+
+def merge_inventory_hazard_pins(
+    active_rules: List[Dict[str, Any]],
+    *,
+    existing_active: List[Dict[str, Any]],
+    catalog: Dict[str, Any],
+    critic_rejected_ids: set,
+) -> List[Dict[str, Any]]:
+    """Gate v2: do NOT resurrect LEGACY_PRE_HONEST inventory pins.
+
+    Only pass through already-selected VERIFIED_PASS_V2 active_rules.
+    existing_active / catalog auto-revive is disabled.
+    """
+    assert (
+        WIRE == "NO"
+        and ENFORCE == 0
+        and LIVE == "OFF"
+        and AUTO_APPLY_LIVE is False
+    ), "GOVERNANCE_VIOLATION"
+
+    _ = existing_active  # intentionally unused (no legacy revive)
+    _ = catalog
+    merged: List[Dict[str, Any]] = []
+    seen: set = set()
+    for rule in active_rules:
+        if not isinstance(rule, dict):
+            continue
+        rid = str(rule.get("rule_id") or "")
+        if not rid or rid in seen or rid in critic_rejected_ids:
+            continue
+        merged.append(dict(rule))
+        seen.add(rid)
+    return merged
 
 
 def parse_executable_conditions(entry: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -306,8 +388,14 @@ def sync_ledger_to_shadow_rules(
                 except Exception:
                     continue
 
-                verdict = entry.get("verdict", entry.get("status"))
-                if verdict != "PASS":
+                verdict = str(entry.get("verdict", entry.get("status") or ""))
+                # Promote only Critic-verified Gate v2 PASS
+                if verdict != VERDICT_VERIFIED_PASS_V2:
+                    continue
+                if not is_v2_scope(entry):
+                    continue
+                ok_v2, _reasons = evaluate_v2_gates(entry)
+                if not ok_v2:
                     continue
 
                 pass_count += 1
@@ -323,15 +411,16 @@ def sync_ledger_to_shadow_rules(
                 except (ValueError, TypeError):
                     p_val = 1.0
 
-                net_delta_raw = entry.get("net_delta_bp")
+                net_delta_raw = (
+                    entry.get("oos_net_bp")
+                    if entry.get("oos_net_bp") is not None
+                    else entry.get("net_delta_bp")
+                )
                 try:
                     net_delta = float(net_delta_raw) if net_delta_raw is not None else 0.0
                 except (ValueError, TypeError):
                     net_delta = 0.0
 
-                # Strict promote gate (align ML score_pnl_deltas / Article5):
-                # N>=30 ∧ p<0.05 ∧ net>0 ∧ L3>0 ∧ PF>1.2
-                # Missing L3/PF ⇒ reject (blocks pre-v2 sweet PASS auto-promote)
                 try:
                     l3 = float(
                         entry.get("leave_top3_net_bp")
@@ -344,7 +433,9 @@ def sync_ledger_to_shadow_rules(
                     l3 = float("nan")
                 try:
                     pf = float(
-                        entry.get("PF")
+                        entry.get("oos_pf")
+                        if entry.get("oos_pf") is not None
+                        else entry.get("PF")
                         if entry.get("PF") is not None
                         else entry.get("pf")
                         if entry.get("pf") is not None
@@ -352,16 +443,6 @@ def sync_ledger_to_shadow_rules(
                     )
                 except (ValueError, TypeError):
                     pf = float("nan")
-                if (
-                    oos_n_int < 30
-                    or p_val >= 0.05
-                    or net_delta <= 0.0
-                    or not (l3 == l3)  # NaN
-                    or not (pf == pf)
-                    or l3 <= 0.0
-                    or pf <= 1.2
-                ):
-                    continue
 
                 rule_id = (
                     entry.get("rule_id")
@@ -452,8 +533,16 @@ def sync_ledger_to_shadow_rules(
         except Exception:
             existing_data = None
 
+    existing_active = list((existing_data or {}).get("active_rules") or [])
+    # Candidates=0 must not wipe InventoryHazard observe pins (critic-rejected still excluded)
+    active_rules = merge_inventory_hazard_pins(
+        active_rules,
+        existing_active=existing_active,
+        catalog=catalog if isinstance(catalog, dict) else {},
+        critic_rejected_ids=critic_rejected_ids,
+    )
+
     if existing_data is not None:
-        existing_active = existing_data.get("active_rules", [])
         existing_disabled = existing_data.get("disabled_rules", [])
         if _rules_are_equal(existing_active, active_rules) and _rules_are_equal(existing_disabled, disabled_rules):
             summary = {
@@ -477,6 +566,11 @@ def sync_ledger_to_shadow_rules(
             "ENFORCE": 0,
             "LIVE": "OFF",
             "AUTO_APPLY_LIVE": False,
+        },
+        "quarantine": {
+            "legacy_pre_honest": True,
+            "promotion_gate": "v2",
+            "promote_verdict": VERDICT_VERIFIED_PASS_V2,
         },
         "updated_at_jst": now_jst_str,
         "active_rules": active_rules,

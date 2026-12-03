@@ -3393,4 +3393,21 @@ Git CSR-552–555: antigravity `5896839` · gapcore `4dd1e02`
 - **ガバナンス**: AUTO_APPLY_LIVE=False · Economic_PASS=NO · ledger 非追記
 - **正本**: FIX.me CSR-704 · `docs/csr/CSR-704-tf-ops-feed-stale-code-tag-findings.md` · `docs/findings.md`
 
+## 203. CSR-705 — Promotion Gate v2 · Long-Horizon TF · Feature Discovery v2（2026-12-03）
+
+- **目的**: Honest 執行ベースの昇格ゲート v2 を監査経路に固定し、長期TF・テープ特徴量発見の初回結果を NO-GO として正本化する。
+- **Gate v2**:
+  - 共有実装 `scripts/research/governance_v2_gates.py`
+  - `audit_agent_work` Gate e · `unified_critic_sentinel` · `autonomous_247_loop` が `evaluate_v2_gates` を参照
+  - 昇格は `VERIFIED_PASS_V2` のみ · 旧 PASS=`LEGACY_PRE_HONEST`（台帳追記なし）
+- **Long-horizon TF**:
+  - GMO BTC/JPY 15m=69193 / 30m=34623（≈730d）· local overlap corr=0.977
+  - F1/F2/F3 trials=75 · `HONEST_TAKER` c_rt=2.5 · **gate_pass=0**（最良 F3 OOS PF=1.279 だが Train/WF/plateau/p_adj FAIL）
+- **Feature Discovery v2**:
+  - 153.514h tape · Stage0=26 · Top5 orthogonal · Stage2 HYBRID trials=125 · **gate_pass=0**
+  - `A_vc_imb_V12` のみ OOS PF=1.356 N=44 sum=+149 · Train/WF/plateau/p_adj FAIL · timer=NO
+- **検証**: AUDIT_PASSED · Gate e v2_pass=0 · ledger SHA8 `a8331fb4` 不変 · LIVE×3 inactive/disabled · feeder active
+- **ガバナンス**: WIRE=NO · ENFORCE=0 · LIVE=OFF · AUTO_APPLY=False · Economic_PASS=NO · ledger 非追記
+- **正本**: FIX.me CSR-705 · `docs/csr/CSR-705-promotion-gate-v2-long-horizon-feature-discovery.md` · `docs/findings.md`
+
 

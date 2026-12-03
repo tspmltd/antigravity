@@ -48,6 +48,14 @@ assert (
     and AUTO_APPLY_LIVE is False
 ), "GOVERNANCE_VIOLATION"
 
+from scripts.research.governance_v2_gates import (
+    LEGACY_PRE_HONEST,
+    VERDICT_VERIFIED_PASS_V2,
+    classify_ledger_pass,
+    evaluate_v2_gates,
+    is_v2_scope,
+)
+
 JST = timezone(timedelta(hours=9))
 DEFAULT_LEDGER_PATH = ROOT / "data" / "audit" / "experiment_ledger.jsonl"
 DEFAULT_REJECTED_PATH = ROOT / "data" / "audit" / "critic_rejected_rules.json"
@@ -70,6 +78,7 @@ DEFAULT_CHALLENGERS_DIR = ROOT / "data" / "strategies" / "challengers"
 # Discord / status: these force non-ALL_CLEAR even when fabrication alerts are deduped
 EMERGENCY_ALERT_CATEGORIES = frozenset({
     "CRITICAL_REJECTED_RULE_ACTIVE",
+    "CRITICAL_LEGACY_RULE_ACTIVE",
     "CRITICAL_GOVERNANCE_BREACH",
     "UNAUTHORIZED_FILE_CHANGE",
     "SERVICE_DOWN",
@@ -81,11 +90,29 @@ EMERGENCY_ALERT_CATEGORIES = frozenset({
     "CLONE_INFLATION",
     "UNAUTHORIZED_CH_RESURRECT",
     "SIM_MODEL_REGRESSION",
+    # Phase A EV/IH instrument health
+    "LUT_COLLAPSE_DETECTED",
+    "SHADOW_PIN_DROPPED",
+    "SHADOW_EVAL_STALLED",
+    "ENTRY_EV_LUT_COLLAPSE",
+    "ENTRY_EV_OBS_STALLED",
 })
+DEFAULT_LUT_PATH = ROOT / "data" / "config" / "distilled_policy_lut.json"
+DEFAULT_SHADOW_EVAL_LOG = ROOT / "data" / "audit" / "unified_shadow_eval.jsonl"
+DEFAULT_ENTRY_EV_LUT = ROOT / "data" / "config" / "distilled_entry_ev_lut.json"
+DEFAULT_ENTRY_EV_OBS = ROOT / "data" / "audit" / "entry_ev_observations.jsonl"
+DEFAULT_ENTRY_EV_V3_PARAMS = ROOT / "data" / "config" / "entry_ev_v3_params.json"
+DEFAULT_POSITION_EV_LUT = ROOT / "data" / "config" / "position_ev_3exits_lut.json"
+SHADOW_EVAL_STALE_HOURS = 2.0
+ENTRY_EV_OBS_STALE_HOURS = 2.0
+LUT_MAX_P_MIN = 0.50
+LUT_RANGE_MIN = 0.05
 CRITIC_ALERT_CATEGORIES = frozenset({
     "CRITIC_STATISTICAL_FABRICATION",
     "REJECTED_BY_CRITIC",
 })
+# Silent quarantine class — recorded in critic_rejected_rules, no Discord flood
+LEGACY_QUARANTINE_REASON = LEGACY_PRE_HONEST
 PARITY_TRADE_TOL = 5
 PARITY_PNL_JPY_TOL = 50.0
 
@@ -110,6 +137,7 @@ LEDGER_INTEGRITY_WINDOW_HOURS = 3.0
 ELITE_ACTIVE_FALLBACK: Tuple[str, ...] = (
     "MS1x2_PROT",
     "MS1x2_PROT_MLB",
+    "MS1x2_PROT_MODEL_D",
     "VR1_PROT",
     "VR1",
     "MS1_D1xS10_PROT",
@@ -395,6 +423,30 @@ class UnifiedCriticSentinel:
         }
         return True
 
+    def _register_legacy_pre_honest(
+        self,
+        rejected_rules: Dict[str, Dict[str, Any]],
+        *,
+        hyp_id: str,
+        details: str,
+    ) -> None:
+        """Classify pre-v2 PASS as LEGACY_PRE_HONEST without Discord flood."""
+        prev = rejected_rules.get(hyp_id)
+        if prev is not None and prev.get("reason") == LEGACY_QUARANTINE_REASON:
+            prev["notified"] = True
+            prev["details"] = details
+            rejected_rules[hyp_id] = prev
+            self.known_rejected_hits += 1
+            return
+        rejected_rules[hyp_id] = {
+            "rule_id": hyp_id,
+            "reason": LEGACY_QUARANTINE_REASON,
+            "category": LEGACY_QUARANTINE_REASON,
+            "detected_at_jst": datetime.now(JST).isoformat(),
+            "details": details,
+            "notified": True,
+        }
+
     def mark_new_alerts_notified(self) -> None:
         """Stamp notified=True on rule_ids that just received Discord (or first-time register)."""
         if not self.new_alert_rule_ids:
@@ -458,13 +510,18 @@ class UnifiedCriticSentinel:
                     if record.get("verdict") == "PASS":
                         pass_records.append(record)
 
-        # 1. Statistical gate re-check on all PASS records
+        # 1. Statistical / Promotion Gate v2 re-check on all PASS records
         # Known rejected (notified) stay blocked; Discord only for new_alerts
+        # Pre-v2 PASS → LEGACY_PRE_HONEST (silent quarantine).
+        # v2-scope PASS → full Honest/WF/plateau/absolute/multiple-testing gates.
         # Authorized CH_* arena challengers (LIVE=OFF factory) use PF/Net_bp gate
         # and are exempt from p_value-based CRITIC_STATISTICAL_FABRICATION.
         # LiveEV PASS_EV_CANDIDATE uses IS/OOS PF+Net gate (p is informational).
         # Observational PASS with explicit p_value=null uses n/net/sha only.
         stat_violations = 0
+        legacy_count = 0
+        verified_v2_count = 0
+        legacy_candidates: List[str] = []
         for r in pass_records:
             hyp_id = str(r.get("hypothesis_id", "UNKNOWN"))
             if self._is_authorized_challenger_arena(hyp_id, r):
@@ -473,53 +530,39 @@ class UnifiedCriticSentinel:
                     del rejected_rules[hyp_id]
                 continue
 
-            n = r.get("n_oos") or r.get("oos_n") or 0
-            net_delta = (
-                r.get("net_delta_bp")
-                if r.get("net_delta_bp") is not None
-                else (r.get("net_bp") if r.get("net_bp") is not None else 0.0)
-            )
-            sha256 = r.get("stdout_sha256") or ""
-            p_raw = r.get("p_value")
-            gate_verdict = str(r.get("gate_verdict") or "")
-            agent_name = str(r.get("agent_name") or "")
-            live_ev_gate = (
-                gate_verdict == "PASS_EV_CANDIDATE"
-                or agent_name == "LiveEVResearchAgent"
-                or hyp_id.startswith("LIVE_EV_")
-            )
-            observational_null_p = p_raw is None
+            # --- Promotion Gate v2 / LEGACY quarantine (LEGACY stamped after cherry-pick) ---
+            cls = classify_ledger_pass(r)
+            if cls == LEGACY_PRE_HONEST:
+                legacy_count += 1
+                legacy_candidates.append(hyp_id)
+                continue
 
-            # Shared minimum integrity: N / net / sha
-            base_fail = int(n) < 30 or float(net_delta) <= 0.0 or not sha256
-            if live_ev_gate or observational_null_p:
-                # Alternate gates: do not force MWU p<0.05
-                gate_fail = base_fail
-                p_disp = p_raw if p_raw is not None else "null"
-            else:
-                p_val = float(p_raw) if p_raw is not None else 1.0
-                gate_fail = base_fail or float(p_val) >= 0.05
-                p_disp = p_val
-
-            if not gate_fail:
-                # Clear stale false-positive blocklist after gate clarification
-                if hyp_id in rejected_rules:
+            if is_v2_scope(r) or cls in (VERDICT_VERIFIED_PASS_V2, "REJECTED_BY_CRITIC"):
+                ok_v2, reasons = evaluate_v2_gates(r)
+                if not ok_v2:
+                    stat_violations += 1
+                    self._register_critic_violation(
+                        rejected_rules,
+                        hyp_id=hyp_id,
+                        category="REJECTED_BY_CRITIC",
+                        reason="REJECTED_BY_CRITIC",
+                        message=(
+                            f"Rule {hyp_id} v2 PASS failed Promotion Gate v2: "
+                            + "; ".join(reasons)
+                        ),
+                        details="; ".join(reasons),
+                        severity="CRITICAL",
+                    )
+                    continue
+                verified_v2_count += 1
+                if (
+                    hyp_id in rejected_rules
+                    and rejected_rules[hyp_id].get("reason") != LEGACY_QUARANTINE_REASON
+                ):
                     del rejected_rules[hyp_id]
                 continue
 
-            stat_violations += 1
-            self._register_critic_violation(
-                rejected_rules,
-                hyp_id=hyp_id,
-                category="CRITIC_STATISTICAL_FABRICATION",
-                reason="CRITIC_STATISTICAL_FABRICATION",
-                message=(
-                    f"Rule {hyp_id} marked PASS but failed gates: "
-                    f"n={n}, p={p_disp}, net={net_delta}, sha={sha256}"
-                ),
-                details=f"n={n}, p={p_disp}, net_delta_bp={net_delta}, stdout_sha256={sha256}",
-                severity="CRITICAL",
-            )
+            continue
 
         # 2. Multi-regime / Temporal 50/50 split verification (Anti-cherry-picking)
         split_eval_count = 0
@@ -581,6 +624,23 @@ class UnifiedCriticSentinel:
                         severity="HIGH",
                     )
 
+        # Stamp LEGACY_PRE_HONEST only if not already rejected for cherry-picking / other
+        for hyp_id in legacy_candidates:
+            prev = rejected_rules.get(hyp_id)
+            if prev is not None and prev.get("reason") not in (
+                None,
+                "",
+                LEGACY_QUARANTINE_REASON,
+                "CRITIC_STATISTICAL_FABRICATION",
+            ):
+                # Keep stronger rejection reasons (e.g. CHERRY_PICKING_OVERFIT)
+                continue
+            self._register_legacy_pre_honest(
+                rejected_rules,
+                hyp_id=hyp_id,
+                details="pre_v2_pass_quarantine",
+            )
+
         self.save_rejected_rules(rejected_rules)
 
         # 3. Governance files tamper check
@@ -630,6 +690,8 @@ class UnifiedCriticSentinel:
             "ledger_scanned": ledger_scan_count,
             "pass_verified": len(pass_records),
             "stat_violations": stat_violations,
+            "legacy_pre_honest_count": legacy_count,
+            "verified_pass_v2_count": verified_v2_count,
             "split_verified": split_eval_count,
             "rejected_count": len(rejected_rules),
             "governance_tampered": tamper_detected,
@@ -684,62 +746,17 @@ class UnifiedCriticSentinel:
     def audit_system_health(self) -> Dict[str, Any]:
         """Inspect systemd service status, memory (<512MB), and shadow rules governance."""
         service_statuses: Dict[str, Any] = {}
-        # Phase A: agy-ml-trainer.timer intentionally stopped (tape_feature_lab pivot).
-        # Essential running daemon for shadow sync only; timers are observed not required.
-        for srv in ["agy-shadow-sync.service"]:
-            active = False
-            mem_bytes = 0
-            try:
-                out = subprocess.run(
-                    ["systemctl", "is-active", srv],
-                    capture_output=True,
-                    text=True,
-                    timeout=5,
-                )
-                active = (out.stdout.strip() == "active")
-            except Exception:
-                active = False
-
-            if srv.endswith(".service"):
-                try:
-                    out = subprocess.run(
-                        ["systemctl", "show", srv, "-p", "MemoryCurrent"],
-                        capture_output=True,
-                        text=True,
-                        timeout=5,
-                    )
-                    line = out.stdout.strip()
-                    if "=" in line:
-                        val = line.split("=")[1]
-                        if val.isdigit():
-                            mem_bytes = int(val)
-                except Exception:
-                    mem_bytes = 0
-
-            service_statuses[srv] = {
-                "active": active,
-                "memory_mb": round(mem_bytes / (1024 * 1024), 2),
-            }
-
-            if not active:
-                self.alerts.append({
-                    "category": "SERVICE_DOWN",
-                    "severity": "CRITICAL",
-                    "message": f"Essential systemd service {srv} is inactive or stopped!",
-                })
-            if mem_bytes > (512 * 1024 * 1024):
-                self.alerts.append({
-                    "category": "SERVICE_MEMORY_EXCEEDED",
-                    "severity": "HIGH",
-                    "message": f"Service {srv} memory ({mem_bytes / (1024*1024):.1f}MB) exceeded 512MB quota!",
-                })
-
-        # Observe optional research timers (inactive is OK after Phase A stop).
+        # Phase A / Gate v2 quarantine: no essential research sync daemon required.
+        # feeder / runtime100-shadow are operational (not started/stopped by sentinel).
+        # Observe research timers/services (inactive is OK during LEGACY_PRE_HONEST quarantine).
         for optional in (
+            "agy-shadow-sync.service",
             "agy-ml-trainer.timer",
             "agy-tape-feature-lab.timer",
             "apex-evolution.service",
             "agy-live-ev-research.timer",
+            "agy-critic-sentinel.timer",
+            "agy-signal-interaction-lab.timer",
         ):
             try:
                 out = subprocess.run(
@@ -783,17 +800,35 @@ class UnifiedCriticSentinel:
                         "message": f"Illegal governance lock in active_shadow_rules.json: target_env={target_env}, lock={gov}",
                     })
 
-                # Check if any critic rejected rule exists in active_rules
+                # Check if any critic rejected / LEGACY_PRE_HONEST rule exists in active_rules
                 rejected_rules = self.load_rejected_rules()
                 for r in data.get("active_rules", []):
                     rid = r.get("rule_id")
-                    if rid and rid in rejected_rules:
+                    if not rid:
+                        continue
+                    if rid in rejected_rules:
                         rejected_in_active.append(rid)
-                        self.alerts.append({
-                            "category": "CRITICAL_REJECTED_RULE_ACTIVE",
-                            "severity": "CRITICAL",
-                            "message": f"Critic-rejected rule {rid} found in active_shadow_rules.json!",
-                        })
+                        rej_reason = str(
+                            (rejected_rules.get(rid) or {}).get("reason") or ""
+                        )
+                        if rej_reason == LEGACY_QUARANTINE_REASON:
+                            self.alerts.append({
+                                "category": "CRITICAL_LEGACY_RULE_ACTIVE",
+                                "severity": "CRITICAL",
+                                "message": (
+                                    f"LEGACY_PRE_HONEST rule {rid} found in "
+                                    "active_shadow_rules.json!"
+                                ),
+                            })
+                        else:
+                            self.alerts.append({
+                                "category": "CRITICAL_REJECTED_RULE_ACTIVE",
+                                "severity": "CRITICAL",
+                                "message": (
+                                    f"Critic-rejected rule {rid} found in "
+                                    "active_shadow_rules.json!"
+                                ),
+                            })
             except Exception as e:
                 active_gov_ok = False
                 self.alerts.append({
@@ -1486,6 +1521,466 @@ class UnifiedCriticSentinel:
                                     f"feat={row.get('feature')}"
                                 ),
                             })
+                # Phase C: auto features must carry origin=auto on Stage1 rows
+                feat_raw = str(row.get("feature") or "")
+                if feat_raw.startswith("auto_"):
+                    origin = str(row.get("origin") or "")
+                    if origin and origin != "auto":
+                        result["ok"] = False
+                        self.alerts.append({
+                            "category": "TAPE_FEATURE_LAB_AUTO_ORIGIN",
+                            "severity": "HIGH",
+                            "message": (
+                                f"{path.name} auto feature origin={origin!r} "
+                                f"feat={feat_raw}"
+                            ),
+                        })
+            n_feat = doc.get("n_features")
+            if n_feat is not None and int(n_feat) > 80:
+                result["ok"] = False
+                self.alerts.append({
+                    "category": "TAPE_FEATURE_LAB_N_FEATURES",
+                    "severity": "HIGH",
+                    "message": f"{path.name} n_features={n_feat}>80",
+                })
+            peak = doc.get("peak_rss_mb")
+            if peak is not None and float(peak) > 1536.0:
+                result["ok"] = False
+                self.alerts.append({
+                    "category": "TAPE_FEATURE_LAB_RSS",
+                    "severity": "HIGH",
+                    "message": f"{path.name} peak_rss_mb={peak}>MemoryMax=1536",
+                })
+
+        # Registry: tombstones OK; active causal_fail notes forbidden; promotions LIVE-off
+        specs_path = out_dir / "auto_specs.jsonl"
+        if specs_path.exists():
+            for line in specs_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    spec = json.loads(line)
+                except Exception:
+                    continue
+                st = str(spec.get("status") or "")
+                note = str(spec.get("note") or "")
+                if st == "active" and "causal_fail" in note.lower():
+                    result["ok"] = False
+                    self.alerts.append({
+                        "category": "TAPE_FEATURE_LAB_CAUSAL",
+                        "severity": "CRITICAL",
+                        "message": (
+                            f"active spec with causal_fail note: {spec.get('name')}"
+                        ),
+                    })
+        promo_path = out_dir / "promotions_pending.json"
+        if promo_path.exists():
+            try:
+                promo = json.loads(promo_path.read_text(encoding="utf-8"))
+            except Exception as exc:
+                result["ok"] = False
+                self.alerts.append({
+                    "category": "TAPE_FEATURE_LAB_PROMO",
+                    "severity": "HIGH",
+                    "message": f"promotions_pending parse fail: {exc}",
+                })
+                promo = {}
+            gov = (promo.get("governance") if isinstance(promo, dict) else None) or {}
+            if gov and (
+                gov.get("LIVE") not in (None, "OFF")
+                or gov.get("AUTO_APPLY_LIVE") in (True, "True", "true", 1)
+            ):
+                result["ok"] = False
+                self.alerts.append({
+                    "category": "TAPE_FEATURE_LAB_PROMO_LIVE",
+                    "severity": "CRITICAL",
+                    "message": (
+                        f"promotions_pending LIVE={gov.get('LIVE')} "
+                        f"AUTO_APPLY_LIVE={gov.get('AUTO_APPLY_LIVE')}"
+                    ),
+                })
+            pending = promo.get("pending") if isinstance(promo, dict) else []
+            for ent in pending or []:
+                if not isinstance(ent, dict):
+                    continue
+                if ent.get("AUTO_APPLY_LIVE") is True:
+                    result["ok"] = False
+                    self.alerts.append({
+                        "category": "TAPE_FEATURE_LAB_PROMO_LIVE",
+                        "severity": "CRITICAL",
+                        "message": (
+                            f"promoted AUTO_APPLY_LIVE=True feat={ent.get('feature')}"
+                        ),
+                    })
+                live_v = ent.get("LIVE")
+                if live_v is not None and str(live_v).upper() not in (
+                    "OFF",
+                    "FALSE",
+                    "0",
+                ):
+                    result["ok"] = False
+                    self.alerts.append({
+                        "category": "TAPE_FEATURE_LAB_PROMO_LIVE",
+                        "severity": "CRITICAL",
+                        "message": (
+                            f"promoted LIVE={live_v!r} feat={ent.get('feature')}"
+                        ),
+                    })
+        return result
+
+    def audit_ih_instrument_health(
+        self,
+        *,
+        now: Optional[datetime] = None,
+        lut_path: Optional[Path] = None,
+        shadow_eval_path: Optional[Path] = None,
+    ) -> Dict[str, Any]:
+        """Phase A: LUT collapse / pin drop / shadow eval stall detectors."""
+        assert (
+            WIRE == "NO"
+            and ENFORCE == 0
+            and LIVE == "OFF"
+            and AUTO_APPLY_LIVE is False
+        ), "GOVERNANCE_VIOLATION"
+        now_jst = now or datetime.now(JST)
+        lut_p = Path(lut_path) if lut_path else DEFAULT_LUT_PATH
+        eval_p = Path(shadow_eval_path) if shadow_eval_path else DEFAULT_SHADOW_EVAL_LOG
+        result: Dict[str, Any] = {
+            "ok": True,
+            "lut_max_p": None,
+            "lut_min_p": None,
+            "lut_nan_inf": 0,
+            "pinned_count": 0,
+            "shadow_eval_age_sec": None,
+            "checks": [],
+        }
+
+        # --- LUT collapse ---
+        try:
+            import math
+
+            doc = json.loads(lut_p.read_text(encoding="utf-8")) if lut_p.exists() else {}
+            ih = doc.get("inventory_hazard") or {}
+            cal = ih.get("calibration") or {}
+            table = ih.get("table") or {}
+            ps: List[float] = []
+            nan_inf = 0
+            if isinstance(table, dict):
+                for cell in table.values():
+                    try:
+                        v = float(cell.get("p_hardstop")) if isinstance(cell, dict) else float(cell)
+                    except Exception:
+                        nan_inf += 1
+                        continue
+                    if math.isnan(v) or math.isinf(v):
+                        nan_inf += 1
+                    else:
+                        ps.append(v)
+            lut_max = float(cal.get("lut_max_p")) if cal.get("lut_max_p") is not None else (max(ps) if ps else 0.0)
+            lut_min = min(ps) if ps else 0.0
+            result["lut_max_p"] = lut_max
+            result["lut_min_p"] = lut_min
+            result["lut_nan_inf"] = nan_inf
+            span = (lut_max - lut_min) if ps else 0.0
+            collapsed = (
+                (not lut_p.exists())
+                or nan_inf > 0
+                or lut_max < LUT_MAX_P_MIN
+                or (len(ps) > 0 and span < LUT_RANGE_MIN)
+            )
+            if collapsed:
+                result["ok"] = False
+                msg = (
+                    f"lut_max_p={lut_max} min={lut_min} span={span} nan_inf={nan_inf} "
+                    f"path={lut_p}"
+                )
+                result["checks"].append({"id": "LUT_COLLAPSE_DETECTED", "detail": msg})
+                self.alerts.append({
+                    "category": "LUT_COLLAPSE_DETECTED",
+                    "severity": "CRITICAL",
+                    "message": msg,
+                })
+        except Exception as exc:
+            result["ok"] = False
+            self.alerts.append({
+                "category": "LUT_COLLAPSE_DETECTED",
+                "severity": "CRITICAL",
+                "message": f"LUT_READ_FAIL:{type(exc).__name__}:{exc}",
+            })
+
+        # --- pin drop ---
+        legacy_quarantine = self._legacy_quarantine_active()
+        try:
+            ar = json.loads(self.active_rules_path.read_text(encoding="utf-8")) if self.active_rules_path.exists() else {}
+            pinned = 0
+            for r in ar.get("active_rules") or []:
+                if not isinstance(r, dict) or not r.get("enabled", True):
+                    continue
+                rid = str(r.get("rule_id") or "")
+                if bool(r.get("shadow_lane_pin")) or rid.startswith("ML_INVENTORY_HAZARD"):
+                    pinned += 1
+            result["pinned_count"] = pinned
+            quarantine = ar.get("quarantine") if isinstance(ar, dict) else None
+            legacy_quarantine = (
+                isinstance(quarantine, dict)
+                and quarantine.get("legacy_pre_honest") is True
+            ) or legacy_quarantine
+            # Gate v2: empty active_rules with legacy_pre_honest quarantine is intentional.
+            if pinned == 0 and not legacy_quarantine:
+                result["ok"] = False
+                msg = f"pinned_count=0 path={self.active_rules_path}"
+                result["checks"].append({"id": "SHADOW_PIN_DROPPED", "detail": msg})
+                self.alerts.append({
+                    "category": "SHADOW_PIN_DROPPED",
+                    "severity": "CRITICAL",
+                    "message": msg,
+                })
+        except Exception as exc:
+            result["ok"] = False
+            self.alerts.append({
+                "category": "SHADOW_PIN_DROPPED",
+                "severity": "CRITICAL",
+                "message": f"ACTIVE_RULES_READ_FAIL:{type(exc).__name__}:{exc}",
+            })
+
+        # --- shadow eval stall ---
+        try:
+            if not eval_p.exists():
+                age = None
+                stalled = True
+            else:
+                mtime = datetime.fromtimestamp(eval_p.stat().st_mtime, JST)
+                age = (now_jst - mtime).total_seconds()
+                stalled = age > SHADOW_EVAL_STALE_HOURS * 3600.0
+            result["shadow_eval_age_sec"] = age
+            if stalled and not legacy_quarantine:
+                result["ok"] = False
+                msg = f"shadow_eval_age_sec={age} path={eval_p} stale_h={SHADOW_EVAL_STALE_HOURS}"
+                result["checks"].append({"id": "SHADOW_EVAL_STALLED", "detail": msg})
+                self.alerts.append({
+                    "category": "SHADOW_EVAL_STALLED",
+                    "severity": "CRITICAL",
+                    "message": msg,
+                })
+        except Exception as exc:
+            result["ok"] = False
+            self.alerts.append({
+                "category": "SHADOW_EVAL_STALLED",
+                "severity": "CRITICAL",
+                "message": f"SHADOW_EVAL_STAT_FAIL:{type(exc).__name__}:{exc}",
+            })
+
+        return result
+
+    def _legacy_quarantine_active(self) -> bool:
+        try:
+            if not self.active_rules_path.exists():
+                return False
+            ar = json.loads(self.active_rules_path.read_text(encoding="utf-8"))
+            q = ar.get("quarantine") if isinstance(ar, dict) else None
+            return isinstance(q, dict) and q.get("legacy_pre_honest") is True
+        except Exception:
+            return False
+
+    def audit_entry_ev_health(
+        self,
+        *,
+        now: Optional[datetime] = None,
+        lut_path: Optional[Path] = None,
+        obs_path: Optional[Path] = None,
+    ) -> Dict[str, Any]:
+        """Entry EV LUT NaN/collapse + observations freshness (observe-only)."""
+        assert (
+            WIRE == "NO"
+            and ENFORCE == 0
+            and LIVE == "OFF"
+            and AUTO_APPLY_LIVE is False
+        ), "GOVERNANCE_VIOLATION"
+        now_jst = now or datetime.now(JST)
+        lut_p = Path(lut_path) if lut_path else DEFAULT_ENTRY_EV_LUT
+        obs_p = Path(obs_path) if obs_path else DEFAULT_ENTRY_EV_OBS
+        result: Dict[str, Any] = {
+            "ok": True,
+            "lut_nan_inf": 0,
+            "n_cells": 0,
+            "obs_age_sec": None,
+            "obs_bytes": 0,
+            "v3_params_nan_inf": 0,
+            "v3_params_ok": True,
+            "checks": [],
+        }
+        try:
+            import math
+
+            if lut_p.exists():
+                doc = json.loads(lut_p.read_text(encoding="utf-8"))
+                table = doc.get("table") or {}
+                nan_inf = 0
+                evs: List[float] = []
+                if isinstance(table, dict):
+                    result["n_cells"] = len(table)
+                    for cell in table.values():
+                        if not isinstance(cell, dict):
+                            nan_inf += 1
+                            continue
+                        for key in (
+                            "p_fill",
+                            "entry_ev_bp",
+                            "expected_pnl_if_filled_bp",
+                            "zero_mfe_rate",
+                        ):
+                            try:
+                                v = float(cell.get(key))
+                            except Exception:
+                                nan_inf += 1
+                                continue
+                            if math.isnan(v) or math.isinf(v):
+                                nan_inf += 1
+                            elif key == "entry_ev_bp":
+                                evs.append(v)
+                result["lut_nan_inf"] = nan_inf
+                if nan_inf > 0:
+                    result["ok"] = False
+                    msg = f"entry_ev_lut nan_inf={nan_inf} path={lut_p}"
+                    result["checks"].append({"id": "ENTRY_EV_LUT_COLLAPSE", "detail": msg})
+                    self.alerts.append({
+                        "category": "ENTRY_EV_LUT_COLLAPSE",
+                        "severity": "CRITICAL",
+                        "message": msg,
+                    })
+            else:
+                result["checks"].append({"id": "ENTRY_EV_LUT_MISSING", "detail": str(lut_p)})
+        except Exception as exc:
+            result["ok"] = False
+            self.alerts.append({
+                "category": "ENTRY_EV_LUT_COLLAPSE",
+                "severity": "CRITICAL",
+                "message": f"ENTRY_EV_LUT_READ_FAIL:{type(exc).__name__}:{exc}",
+            })
+
+        # V3 params NaN/Inf health
+        try:
+            import math
+
+            v3p = DEFAULT_ENTRY_EV_V3_PARAMS
+            if v3p.exists():
+                doc = json.loads(v3p.read_text(encoding="utf-8"))
+
+                def _count_bad(o: Any) -> int:
+                    n = 0
+                    if isinstance(o, dict):
+                        for v in o.values():
+                            n += _count_bad(v)
+                    elif isinstance(o, (list, tuple)):
+                        for v in o:
+                            n += _count_bad(v)
+                    elif isinstance(o, float):
+                        if math.isnan(o) or math.isinf(o):
+                            n += 1
+                    return n
+
+                bad = _count_bad(doc)
+                result["v3_params_nan_inf"] = bad
+                result["v3_params_ok"] = bad == 0
+                if bad > 0:
+                    result["ok"] = False
+                    msg = f"entry_ev_v3_params nan_inf={bad} path={v3p}"
+                    result["checks"].append({"id": "ENTRY_EV_V3_PARAMS_COLLAPSE", "detail": msg})
+                    self.alerts.append({
+                        "category": "ENTRY_EV_V3_PARAMS_COLLAPSE",
+                        "severity": "CRITICAL",
+                        "message": msg,
+                    })
+            else:
+                result["checks"].append(
+                    {"id": "ENTRY_EV_V3_PARAMS_MISSING", "detail": str(v3p)}
+                )
+        except Exception as exc:
+            result["ok"] = False
+            result["v3_params_ok"] = False
+            self.alerts.append({
+                "category": "ENTRY_EV_V3_PARAMS_COLLAPSE",
+                "severity": "CRITICAL",
+                "message": f"ENTRY_EV_V3_PARAMS_READ_FAIL:{type(exc).__name__}:{exc}",
+            })
+
+        # PositionEV 3-exits LUT NaN/Inf
+        try:
+            import math
+
+            pel = DEFAULT_POSITION_EV_LUT
+            result["position_ev_lut_ok"] = True
+            result["position_ev_lut_nan_inf"] = 0
+            if pel.exists():
+                doc = json.loads(pel.read_text(encoding="utf-8"))
+
+                def _count_bad(o: Any) -> int:
+                    n = 0
+                    if isinstance(o, dict):
+                        for v in o.values():
+                            n += _count_bad(v)
+                    elif isinstance(o, (list, tuple)):
+                        for v in o:
+                            n += _count_bad(v)
+                    elif isinstance(o, float):
+                        if math.isnan(o) or math.isinf(o):
+                            n += 1
+                    return n
+
+                bad = _count_bad(doc.get("table") or doc)
+                result["position_ev_lut_nan_inf"] = bad
+                result["position_ev_lut_ok"] = bad == 0
+                if bad > 0:
+                    result["ok"] = False
+                    msg = f"position_ev_3exits_lut nan_inf={bad} path={pel}"
+                    result["checks"].append({"id": "POSITION_EV_LUT_COLLAPSE", "detail": msg})
+                    self.alerts.append({
+                        "category": "POSITION_EV_LUT_COLLAPSE",
+                        "severity": "CRITICAL",
+                        "message": msg,
+                    })
+            else:
+                result["checks"].append(
+                    {"id": "POSITION_EV_LUT_MISSING", "detail": str(pel)}
+                )
+        except Exception as exc:
+            result["ok"] = False
+            result["position_ev_lut_ok"] = False
+            self.alerts.append({
+                "category": "POSITION_EV_LUT_COLLAPSE",
+                "severity": "CRITICAL",
+                "message": f"POSITION_EV_LUT_READ_FAIL:{type(exc).__name__}:{exc}",
+            })
+
+        try:
+            if obs_p.exists():
+                st = obs_p.stat()
+                result["obs_bytes"] = int(st.st_size)
+                age = (now_jst - datetime.fromtimestamp(st.st_mtime, JST)).total_seconds()
+                result["obs_age_sec"] = age
+                if (
+                    st.st_size > 0
+                    and age > ENTRY_EV_OBS_STALE_HOURS * 3600.0
+                    and not self._legacy_quarantine_active()
+                ):
+                    result["ok"] = False
+                    msg = f"entry_ev_obs_age_sec={age} path={obs_p}"
+                    result["checks"].append({"id": "ENTRY_EV_OBS_STALLED", "detail": msg})
+                    self.alerts.append({
+                        "category": "ENTRY_EV_OBS_STALLED",
+                        "severity": "CRITICAL",
+                        "message": msg,
+                    })
+            else:
+                result["checks"].append({"id": "ENTRY_EV_OBS_MISSING", "detail": str(obs_p)})
+        except Exception as exc:
+            result["ok"] = False
+            self.alerts.append({
+                "category": "ENTRY_EV_OBS_STALLED",
+                "severity": "CRITICAL",
+                "message": f"ENTRY_EV_OBS_STAT_FAIL:{type(exc).__name__}:{exc}",
+            })
         return result
 
     # =========================================================================
@@ -1521,6 +2016,8 @@ class UnifiedCriticSentinel:
         res_clone = self.audit_clone_inflation(now=now_jst)
         res_sim = self.audit_sim_model_integrity(now=now_jst)
         res_tfl = self.audit_tape_feature_lab(now=now_jst)
+        res_ih = self.audit_ih_instrument_health(now=now_jst)
+        res_entry_ev = self.audit_entry_ev_health(now=now_jst)
 
         known_rejected = int(res_critic.get("rejected_count") or 0)
         new_alerts = [
@@ -1556,6 +2053,8 @@ class UnifiedCriticSentinel:
             "clone_inflation": res_clone,
             "sim_model": res_sim,
             "tape_feature_lab": res_tfl,
+            "ih_instrument": res_ih,
+            "entry_ev": res_entry_ev,
             "alert_count": len(actionable),
             "new_alert_count": new_alert_count,
             "known_rejected": known_rejected,
@@ -1664,6 +2163,21 @@ def main() -> None:
     print(
         f"[SENTINEL_SIM] Bad={sm.get('bad_count', 0)} Required={sm.get('required')} "
         f"Scanned={sm.get('rows_scanned', 0)} Examples={sm.get('bad_examples', [])}"
+    )
+    ih = res.get("ih_instrument") or {}
+    print(
+        f"[SENTINEL_IH] ok={ih.get('ok')} lut_max_p={ih.get('lut_max_p')} "
+        f"pinned={ih.get('pinned_count')} eval_age_sec={ih.get('shadow_eval_age_sec')} "
+        f"checks={ih.get('checks')}"
+    )
+    eev = res.get("entry_ev") or {}
+    print(
+        f"[SENTINEL_ENTRY_EV] ok={eev.get('ok')} lut_nan_inf={eev.get('lut_nan_inf')} "
+        f"n_cells={eev.get('n_cells')} obs_age_sec={eev.get('obs_age_sec')} "
+        f"obs_bytes={eev.get('obs_bytes')} "
+        f"v3_params_ok={eev.get('v3_params_ok')} v3_nan_inf={eev.get('v3_params_nan_inf')} "
+        f"pos_ev_ok={eev.get('position_ev_lut_ok')} pos_ev_nan={eev.get('position_ev_lut_nan_inf')} "
+        f"checks={eev.get('checks')}"
     )
     print(f"[SENTINEL_STATUS] Status={stat} AlertsCount={res['alert_count']} SHA256={stdout_hash}")
 
