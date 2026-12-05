@@ -91,13 +91,16 @@ class AlphaForecast:
     time_horizon: str = "INTRADAY"           # "IMMEDIATE", "INTRADAY", "SWING"
     unpriced_alpha_rationale: str = ""       # 市場未織り込み根拠
     timestamp: float = field(default_factory=time.time)
+    # A3: Feeder read confirmation (mid/last/board_age/stale). Not a trading input.
+    market_read: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "AlphaForecast":
-        return cls(**data)
+        known = set(cls.__dataclass_fields__.keys())  # type: ignore[attr-defined]
+        return cls(**{k: v for k, v in data.items() if k in known})
 
 
 @dataclass
@@ -119,13 +122,17 @@ class AlphaStrategyPlan:
     stop_loss_bp: Optional[float] = None
     reason: str = ""
     timestamp: float = field(default_factory=time.time)
+    # A5: Feeder read confirmation. Not a trading wire.
+    market_read: Optional[Dict[str, Any]] = None
+    trading: bool = False  # A5: always False until explicit LIVE wire (separate track)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "AlphaStrategyPlan":
-        return cls(**data)
+        known = set(cls.__dataclass_fields__.keys())  # type: ignore[attr-defined]
+        return cls(**{k: v for k, v in data.items() if k in known})
 
 
 @dataclass

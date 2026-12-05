@@ -1,0 +1,13 @@
+[Unit]
+Description=Agy Signal Interaction Lab Timer (every 3 hours)
+After=network.target
+
+[Timer]
+# Every 3 hours on the hour (00,03,06,...,21 JST via TZ=Asia/Tokyo on service)
+OnCalendar=*-*-* 00/3:00:00
+Persistent=true
+AccuracySec=1min
+Unit=agy-signal-interaction-lab.service
+
+[Install]
+WantedBy=timers.target

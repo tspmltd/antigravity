@@ -1,0 +1,32 @@
+[Unit]
+Description=Agy Unified Portfolio SHADOW_LIVE (WIRE=NO LIVE=OFF) — TF M2 + MM Model D promotion gates
+After=network.target agy-market-feeder.service
+# Independent of m2-live / tf-dryrun / unified-dryrun. Do NOT stop/restart those from this unit.
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/home/azureuser/antigravity
+Environment=DISABLE_DISCORD_NOTIFY=1
+Environment=ENABLE_REAL_TRADING=false
+Environment=WIRE=NO
+Environment=LIVE=OFF
+Environment=AUTO_APPLY_LIVE=false
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Environment=TZ=Asia/Tokyo
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=25%
+MemoryMax=512M
+# Force WIRE=NO / LIVE=OFF even if EnvironmentFile sets otherwise
+ExecStart=/usr/bin/env ENABLE_REAL_TRADING=false WIRE=NO LIVE=OFF AUTO_APPLY_LIVE=false /usr/bin/nice -n 19 /usr/bin/ionice -c 3 /home/azureuser/antigravity/venv/bin/python3 -u /home/azureuser/antigravity/scripts/portfolio_runtime/shadow.py --interval 1.0 --ring-minutes 30 --feature-window-minutes 30 --out-dir /home/azureuser/antigravity/data/live/unified_shadow
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,26 @@
+[Unit]
+Description=Agy Runtime100 Hourly Discord Digest (SHADOW/LIVE status; no trading)
+After=network.target agy-runtime100-shadow.service
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/home/azureuser/antigravity
+Environment=DISABLE_DISCORD_NOTIFY=0
+Environment=TZ=Asia/Tokyo
+# Digest only — never arms LIVE trading
+Environment=ENABLE_REAL_TRADING=false
+Environment=WIRE=NO
+Environment=LIVE=OFF
+Environment=AUTO_APPLY_LIVE=False
+Nice=10
+CPUQuota=20%
+MemoryMax=256M
+ExecStart=/home/azureuser/antigravity/venv/bin/python3 -u /home/azureuser/antigravity/scripts/portfolio_runtime/runtime100_discord_digest.py --channel all
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+[Unit]
+Description=Agy V2 Continuous Discovery Timer (every 6h at :15)
+After=network.target
+
+[Timer]
+# 01:15 / 07:15 / 13:15 / 19:15 JST — avoid :00 digest/lake jobs
+OnCalendar=*-*-* 01,07,13,19:15:00
+Persistent=true
+AccuracySec=1min
+Unit=agy-v2-discovery.service
+
+[Install]
+WantedBy=timers.target

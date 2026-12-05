@@ -1,0 +1,31 @@
+[Unit]
+Description=Agy V2 Continuous Discovery Agent (P1-anchored 4-track; Research Discord only)
+After=network.target
+# Never stops/restarts runtime100-live/shadow/feeder/digest/critic.
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/home/azureuser/antigravity
+Environment=TZ=Asia/Tokyo
+Environment=DISABLE_DISCORD_NOTIFY=0
+Environment=ENABLE_REAL_TRADING=false
+Environment=WIRE=NO
+Environment=ENFORCE=0
+Environment=LIVE=OFF
+Environment=AUTO_APPLY_LIVE=False
+Environment=DUCKDB_THREADS=1
+Environment=DUCKDB_MEMORY_LIMIT=768MB
+Nice=19
+IOSchedulingClass=idle
+IOSchedulingPriority=7
+CPUQuota=30%
+MemoryMax=768M
+ExecStart=/usr/bin/nice -n 19 /usr/bin/ionice -c 3 /home/azureuser/antigravity/venv/bin/python3 -u /home/azureuser/antigravity/scripts/research/v2_continuous_discovery_agent.py
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

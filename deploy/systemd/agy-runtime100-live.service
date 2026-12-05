@@ -1,0 +1,34 @@
+[Unit]
+Description=Agy Runtime100 LIVE (100ms UDS IPC + BitFlyerAdapter + AsyncVenueWorker)
+After=network.target agy-market-feeder.service
+# Do NOT stop/restart market-feeder or runtime100-shadow from this unit.
+# Re-armed: AUTO_APPLY_LIVE=True + ENABLE_REAL_TRADING=true (hard risk shell enforced in-process).
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/home/azureuser/antigravity
+Environment=DISABLE_DISCORD_NOTIFY=1
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Environment=TZ=Asia/Tokyo
+Environment=WIRE=YES
+Environment=LIVE=ON
+Environment=GO=ACTIVE
+Environment=AUTO_APPLY_LIVE=True
+Environment=ENABLE_REAL_TRADING=true
+Environment=CONFIRM_GO=M2_PORTFOLIO_LIVE_GO
+Environment=MAX_ORDER_SIZE_BTC=0.001
+Nice=-5
+CPUQuota=60%
+MemoryMax=512M
+ExecStart=/usr/bin/env WIRE=YES LIVE=ON GO=ACTIVE AUTO_APPLY_LIVE=True ENABLE_REAL_TRADING=true CONFIRM_GO=M2_PORTFOLIO_LIVE_GO /home/azureuser/antigravity/venv/bin/python3 -u /home/azureuser/antigravity/scripts/portfolio_runtime/runtime100.py --mode live --sock /tmp/agy_feeder_live.sock --poll-ms 50 --out-dir /home/azureuser/antigravity/data/live/runtime100_live
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

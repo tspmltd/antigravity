@@ -1,0 +1,22 @@
+[Unit]
+Description=Antigravity WOBIMM LIVE Engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/azureuser/antigravity
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/home/azureuser/antigravity/data/wobimm-live.env
+ExecStart=/home/azureuser/antigravity/venv/bin/python3 -u -m antigravity.quant_pipeline.run_wobimm_live --real --confirm-go WOBIMM
+Restart=on-failure
+RestartSec=5s
+SuccessExitStatus=0
+KillSignal=SIGTERM
+TimeoutStopSec=60s
+LimitNOFILE=65536
+StandardOutput=append:/home/azureuser/antigravity/logs/wobimm_live.log
+StandardError=append:/home/azureuser/antigravity/logs/wobimm_live.log
+
+[Install]
+WantedBy=default.target

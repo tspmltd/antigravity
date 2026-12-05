@@ -34,6 +34,8 @@ from .schemas import (
 )
 from news_pipeline.market_impact_scorer import MarketEvent
 from news_pipeline.opportunity_assessor import OpportunityAssessor
+from .forecast_agent_market import ForecastAgentMarket, get_forecast_market
+from .strategy_agent_market import StrategyAgentMarket, get_strategy_market
 
 logger = logging.getLogger("antigravity.multi_asset.alpha_engine")
 
@@ -139,7 +141,51 @@ class ForecastAgent:
     """
     第4階層: FORECAST AGENT
     市場がまだ完全に織り込んでいない価格ギャップ（未織り込みアルファ）を定量予測する。
+
+    A3: Market reads go through AgentMarketSource (market.xxx() only).
+    Not used for order decisions — Feeder mid/last/board_age/stale confirmation.
     """
+
+    @classmethod
+    def read_market(cls, market: Optional[ForecastAgentMarket] = None) -> Dict[str, Any]:
+        """A3: mid / last / board_age / stale / health via market.xxx()."""
+        handle = market if market is not None else get_forecast_market()
+        return handle.read()
+
+    @staticmethod
+    def _is_crypto_symbol(symbol: str) -> bool:
+        s = (symbol or "").upper()
+        return "BTC" in s or s.startswith("FX_") or s in ("CRYPTO", "BITCOIN")
+
+    @classmethod
+    def _resolve_price(
+        cls,
+        explicit: Optional[float],
+        symbol: str,
+        stub: float,
+        mkt: Dict[str, Any],
+    ) -> Tuple[float, str]:
+        """Injected price wins. Crypto + healthy Feeder → mid as last. Else stub."""
+        if explicit is not None:
+            return float(explicit), "injected"
+        if cls._is_crypto_symbol(symbol) and mkt.get("available") and mkt.get("mid"):
+            return float(mkt["mid"]), "feeder_mid"
+        return float(stub), "stub"
+
+    @classmethod
+    def _stamp_market(cls, forecast: Optional[AlphaForecast], mkt: Dict[str, Any]) -> Optional[AlphaForecast]:
+        if forecast is None:
+            return None
+        forecast.market_read = {
+            "via": mkt.get("via"),
+            "stale": mkt.get("stale"),
+            "mid": mkt.get("mid"),
+            "last": mkt.get("last"),
+            "board_age_ms": mkt.get("board_age_ms"),
+            "connected": mkt.get("connected"),
+            "available": mkt.get("available"),
+        }
+        return forecast
 
     @classmethod
     def generate_forecast(
@@ -147,15 +193,28 @@ class ForecastAgent:
         event: MarketEvent,
         macro: MacroImpact,
         current_market_price: Optional[float] = None,
+        market: Optional[ForecastAgentMarket] = None,
     ) -> Optional[AlphaForecast]:
         """
         市場イベントおよびMacroImpactから未織り込みアルファを分析し、予測モデル (AlphaForecast) を生成。
         OAS < 60 の場合は有意なアルファ機会なしと判定して None を返却。
+
+        A3: always reads Feeder via AgentMarketSource (confirmation only; no orders).
         """
         oas = getattr(macro, "opportunity_score", 0)
         opp_type = getattr(macro, "opportunity_type", "NONE")
         if oas < 60 or opp_type == "NONE":
             return None
+
+        mkt = cls.read_market(market=market)
+        logger.info(
+            "[FORECAST] market_read via=%s stale=%s mid=%s last=%s board_age_ms=%s",
+            mkt.get("via"),
+            mkt.get("stale"),
+            mkt.get("mid"),
+            mkt.get("last"),
+            mkt.get("board_age_ms"),
+        )
 
         event_id = f"EVT-{int(time.time())}-{getattr(event, 'symbol', 'GEN')}"
         forecast_id = f"FCST-{uuid.uuid4().hex[:8]}"
@@ -169,7 +228,7 @@ class ForecastAgent:
             prem_match = re.search(r"(\d+(?:\.\d+)?)\s*%", headline)
             prem_pct = float(prem_match.group(1)) if prem_match else 20.0
 
-            curr_price = current_market_price or 2000.0
+            curr_price, _ps = cls._resolve_price(current_market_price, symbol, 2000.0, mkt)
             target_price = curr_price * (1.0 + prem_pct / 100.0)
 
             price_match = re.search(r"(\d{3,7})\s*円", headline)
@@ -202,7 +261,7 @@ class ForecastAgent:
                 capital_req_jpy=cap_req,
             )
 
-            return AlphaForecast(
+            return cls._stamp_market(AlphaForecast(
                 forecast_id=forecast_id,
                 event_id=event_id,
                 asset_class="JP_STOCK",
@@ -227,13 +286,13 @@ class ForecastAgent:
                 time_horizon="SWING",
                 unpriced_alpha_rationale=f"TOB買付価格（{target_price:,.0f}円）収束鞘取り（Tier4, EVS={evs}, 勝率{win_prob*100:.0f}%, 期待+{expectancy_bp:.1f}bp, 拘束{holding_days:.0f}日, 日次+{daily_bp:.1f}bp/日, 母集団{prior['sample_size']}件）",
                 timestamp=time.time(),
-            )
+            ), mkt)
 
         # -------------------------------------------------------------
         # 2. 大量保有報告 / アクティビスト追随 ➔ TIER 1 (最重要・高頻度・小型株エッジ大)
         # -------------------------------------------------------------
         if opp_type == "ACTIVIST_FOLLOW":
-            curr_price = current_market_price or 2500.0
+            curr_price, _ps = cls._resolve_price(current_market_price, symbol, 2500.0, mkt)
             win_bp = 450.0                     # 平均超過上昇率: +4.5%
             win_prob = 0.72                    # アクティビスト介入時の勝率: 72%
             loss_bp = -200.0                   # 逆行手仕舞い: -2.0%
@@ -257,7 +316,7 @@ class ForecastAgent:
                 capital_req_jpy=cap_req,
             )
 
-            return AlphaForecast(
+            return cls._stamp_market(AlphaForecast(
                 forecast_id=forecast_id,
                 event_id=event_id,
                 asset_class="JP_STOCK",
@@ -282,13 +341,13 @@ class ForecastAgent:
                 time_horizon="SWING",
                 unpriced_alpha_rationale=f"大株主買い増し需給逼迫（Tier1, EVS={evs}, 勝率{win_prob*100:.0f}%, 期待+{expectancy_bp:.1f}bp, 拘束{holding_days:.0f}日, 日次+{daily_bp:.1f}bp/日, 母集団{prior['sample_size']}件）",
                 timestamp=time.time(),
-            )
+            ), mkt)
 
         # -------------------------------------------------------------
         # 3. 自社株買い ➔ TIER 2 (高頻度・確定的実弾買い支え)
         # -------------------------------------------------------------
         if opp_type == "BUYBACK_DRIFT":
-            curr_price = current_market_price or 3000.0
+            curr_price, _ps = cls._resolve_price(current_market_price, symbol, 3000.0, mkt)
             pct_match = re.search(r"(\d+(?:\.\d+)?)\s*%", headline)
             buyback_ratio = float(pct_match.group(1)) if pct_match else 3.0
 
@@ -315,7 +374,7 @@ class ForecastAgent:
                 capital_req_jpy=cap_req,
             )
 
-            return AlphaForecast(
+            return cls._stamp_market(AlphaForecast(
                 forecast_id=forecast_id,
                 event_id=event_id,
                 asset_class="JP_STOCK",
@@ -340,13 +399,13 @@ class ForecastAgent:
                 time_horizon="INTRADAY",
                 unpriced_alpha_rationale=f"自社株買い実弾買い支え（Tier2, EVS={evs}, 勝率{win_prob*100:.0f}%, 期待+{expectancy_bp:.1f}bp, 拘束{holding_days:.0f}日, 日次+{daily_bp:.1f}bp/日, 母集団{prior['sample_size']}件）",
                 timestamp=time.time(),
-            )
+            ), mkt)
 
         # -------------------------------------------------------------
         # 4. 決算サプライズ / 業績上方修正 ➔ TIER 3 (決算期集中・小型株PEAD)
         # -------------------------------------------------------------
         if opp_type == "EARNINGS_SURPRISE":
-            curr_price = current_market_price or 1800.0
+            curr_price, _ps = cls._resolve_price(current_market_price, symbol, 1800.0, mkt)
             op_surp = getattr(event, "op_surprise", None)
             rev_rate = getattr(event, "revision_rate", None)
             delta = op_surp or rev_rate or 15.0
@@ -374,7 +433,7 @@ class ForecastAgent:
                 capital_req_jpy=cap_req,
             )
 
-            return AlphaForecast(
+            return cls._stamp_market(AlphaForecast(
                 forecast_id=forecast_id,
                 event_id=event_id,
                 asset_class="JP_STOCK",
@@ -399,13 +458,13 @@ class ForecastAgent:
                 time_horizon="INTRADAY",
                 unpriced_alpha_rationale=f"業績修正PEAD織り込み遅延（Tier3, EVS={evs}, 勝率{win_prob*100:.0f}%, 期待+{expectancy_bp:.1f}bp, 拘束{holding_days:.1f}日, 日次+{daily_bp:.1f}bp/日, 母集団{prior['sample_size']}件）",
                 timestamp=time.time(),
-            )
+            ), mkt)
 
         # -------------------------------------------------------------
         # 5. PTS夜間急騰モメンタム ➔ TIER 1 (半日超高回転)
         # -------------------------------------------------------------
         if opp_type == "PTS_MOMENTUM":
-            curr_price = current_market_price or 4000.0
+            curr_price, _ps = cls._resolve_price(current_market_price, symbol, 4000.0, mkt)
             p_chg = getattr(event, "price_change", 8.0) or 8.0
 
             win_bp = round(p_chg * 0.4 * 100.0, 1)
@@ -431,7 +490,7 @@ class ForecastAgent:
                 capital_req_jpy=cap_req,
             )
 
-            return AlphaForecast(
+            return cls._stamp_market(AlphaForecast(
                 forecast_id=forecast_id,
                 event_id=event_id,
                 asset_class="JP_STOCK",
@@ -456,7 +515,7 @@ class ForecastAgent:
                 time_horizon="IMMEDIATE",
                 unpriced_alpha_rationale=f"PTS翌朝ギャップ捕捉（Tier1, EVS={evs}, 勝率{win_prob*100:.0f}%, 期待+{expectancy_bp:.1f}bp, 拘束{holding_days:.1f}日, 日次+{daily_bp:.1f}bp/日, 母集団{prior['sample_size']}件）",
                 timestamp=time.time(),
-            )
+            ), mkt)
 
         return None
 
@@ -466,17 +525,40 @@ class StrategyAgent:
     第4階層: STRATEGY AGENT
     収束予測 (AlphaForecast) を受け、最適な執行スタイル (PEG_v2/TWAP/成行) と
     厳格なリスク管理パラメータ (利確・損切りライン) を含めた執行計画 (AlphaStrategyPlan) を起草する。
+
+    A5: Market reads via AgentMarketSource (market.xxx() only). Not wired to orders.
     """
+
+    @classmethod
+    def read_market(cls, market: Optional[StrategyAgentMarket] = None) -> Dict[str, Any]:
+        """A5: latest / executions / board_age / stale / health."""
+        handle = market if market is not None else get_strategy_market()
+        return handle.read()
 
     @classmethod
     def formulate_plan(
         cls,
         forecast: AlphaForecast,
         current_price: Optional[float] = None,
+        market: Optional[StrategyAgentMarket] = None,
     ) -> AlphaStrategyPlan:
         """
-        予測モデルから自律執行計画 (AlphaStrategyPlan) を策定
+        予測モデルから自律執行計画 (AlphaStrategyPlan) を策定。
+
+        A5: always reads Feeder via AgentMarketSource (confirmation).
+        trading=False — plan is draft only; LIVE wire is a separate track.
+        Feeder STALE → action forced to HOLD (no bitFlyer fallback).
         """
+        mkt = cls.read_market(market=market)
+        logger.info(
+            "[STRATEGY] market_read via=%s stale=%s mid=%s board_age_ms=%s exec_count=%s",
+            mkt.get("via"),
+            mkt.get("stale"),
+            mkt.get("mid"),
+            mkt.get("board_age_ms"),
+            mkt.get("exec_count"),
+        )
+
         plan_id = f"PLAN-{uuid.uuid4().hex[:8]}"
         opp_type = forecast.opportunity_type
         exp_bp = forecast.expected_return_bp
@@ -519,12 +601,20 @@ class StrategyAgent:
             target_size = 100.0
             reason = "一般アルファ執行"
 
+        action = "BUY" if exp_bp > 0 else "HOLD"
+        if mkt.get("stale") or not mkt.get("available"):
+            action = "HOLD"
+            reason = f"{reason} · FEEDER STALE — plan suppressed (no venue fallback)"
+
+        # current_price arg reserved for future peg reference; A5 does not trade on it.
+        _ = current_price
+
         return AlphaStrategyPlan(
             plan_id=plan_id,
             forecast_id=forecast.forecast_id,
             asset_class=forecast.asset_class,
             symbol=forecast.symbol,
-            action="BUY" if exp_bp > 0 else "HOLD",
+            action=action,
             order_style=order_style,
             target_size=target_size,
             target_mode=target_mode,
@@ -533,6 +623,17 @@ class StrategyAgent:
             stop_loss_bp=stop_loss_bp,
             reason=reason,
             timestamp=time.time(),
+            market_read={
+                "via": mkt.get("via"),
+                "stale": mkt.get("stale"),
+                "mid": mkt.get("mid"),
+                "last": mkt.get("last"),
+                "board_age_ms": mkt.get("board_age_ms"),
+                "exec_count": mkt.get("exec_count"),
+                "connected": mkt.get("connected"),
+                "available": mkt.get("available"),
+            },
+            trading=False,
         )
 
 

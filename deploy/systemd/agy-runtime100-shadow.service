@@ -1,0 +1,31 @@
+[Unit]
+Description=Agy Runtime100 SHADOW (100ms UDS IPC, WIRE=NO LIVE=OFF) — isolated from legacy m2/tf/unified
+After=network.target agy-market-feeder.service
+# Do NOT stop/restart market-feeder or legacy trading units from this service.
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/home/azureuser/antigravity
+Environment=DISABLE_DISCORD_NOTIFY=1
+Environment=ENABLE_REAL_TRADING=false
+Environment=WIRE=NO
+Environment=LIVE=OFF
+Environment=AUTO_APPLY_LIVE=false
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Environment=TZ=Asia/Tokyo
+Nice=0
+CPUQuota=60%
+MemoryMax=512M
+# Force safe-off even if EnvironmentFile sets otherwise
+ExecStart=/usr/bin/env ENABLE_REAL_TRADING=false WIRE=NO LIVE=OFF AUTO_APPLY_LIVE=false /home/azureuser/antigravity/venv/bin/python3 -u /home/azureuser/antigravity/scripts/portfolio_runtime/runtime100.py --mode shadow --sock /tmp/agy_feeder_shadow.sock --poll-ms 50 --out-dir /home/azureuser/antigravity/data/live/unified_shadow
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

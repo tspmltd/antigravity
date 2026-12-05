@@ -1,0 +1,11 @@
+[Unit]
+Description=Agy Runtime100 Hourly Discord Digest Timer
+After=network.target
+
+[Timer]
+OnCalendar=*:00:00
+Persistent=true
+Unit=agy-runtime100-digest.service
+
+[Install]
+WantedBy=timers.target

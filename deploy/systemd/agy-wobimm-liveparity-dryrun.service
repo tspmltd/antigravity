@@ -1,0 +1,18 @@
+[Unit]
+Description=WOBIMM Live-Parity DRYRUN scaffold (Plan2) — isolated from Unified DRYRUN
+# Do NOT enable alongside agy-unified-dryrun as a replacement.
+# This unit is a scaffold placeholder; default ExecStart is offline_compare only.
+After=network.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+Environment=PYTHONPATH=/home/azureuser/antigravity
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/home/azureuser/antigravity/venv/bin/python -m antigravity.quant_pipeline.run_wobimm_liveparity_dryrun --mode offline_compare
+# Never writes experiment_ledger.jsonl; state under data/mm_research/wobimm_liveparity_dryrun/
+
+[Install]
+WantedBy=multi-user.target

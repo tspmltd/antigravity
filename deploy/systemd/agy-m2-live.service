@@ -1,0 +1,30 @@
+[Unit]
+Description=Agy M2 TF Portfolio LIVE (0.001 BTC, daily -500 JPY) — independent of dryrun
+After=network.target agy-market-feeder.service
+# Do NOT stop/restart feeder, unified, or tf-dryrun from this unit.
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/home/azureuser/antigravity
+Environment=ENABLE_REAL_TRADING=true
+Environment=CONFIRM_GO=M2_PORTFOLIO_LIVE_GO
+Environment=MAX_ORDER_SIZE_BTC=0.001
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Environment=TZ=Asia/Tokyo
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=25%
+MemoryMax=512M
+# Force LIVE arm env on argv (EnvironmentFile .env may set ENABLE_REAL_TRADING=false)
+ExecStart=/usr/bin/env ENABLE_REAL_TRADING=true CONFIRM_GO=M2_PORTFOLIO_LIVE_GO MAX_ORDER_SIZE_BTC=0.001 /usr/bin/nice -n 19 /usr/bin/ionice -c 3 /home/azureuser/antigravity/venv/bin/python3 -u /home/azureuser/antigravity/scripts/live/m2_portfolio_live/runner.py --real --confirm-go M2_PORTFOLIO --interval 1.0 --ring-minutes 30
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

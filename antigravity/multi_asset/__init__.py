@@ -33,6 +33,10 @@ from .alpha_opportunity_engine import (
     HistoricalAlphaStore,
     ExpectedValueScorer,
 )
+from .forecast_agent_market import ForecastAgentMarket, get_forecast_market
+from .alpha_agent_market import AlphaAgentMarket, get_alpha_market
+from .strategy_agent_market import StrategyAgentMarket, get_strategy_market
+from .pods.crypto.crypto_alpha_agent import CryptoAlphaAgent
 from .alpha_history_recorder import AlphaTradeHistoryRecorder
 from .pods.japan_equity.jp_pod import JapanEquityPod
 from .pods.japan_equity.jp_micro_agent import JpMicroAgent
@@ -65,6 +69,13 @@ __all__ = [
     "AlphaOpportunityEngine",
     "HistoricalAlphaStore",
     "ExpectedValueScorer",
+    "ForecastAgentMarket",
+    "get_forecast_market",
+    "AlphaAgentMarket",
+    "get_alpha_market",
+    "StrategyAgentMarket",
+    "get_strategy_market",
+    "CryptoAlphaAgent",
     "AlphaTradeHistoryRecorder",
     "JapanEquityPod",
     "JpMicroAgent",
