@@ -1,0 +1,17 @@
+[Unit]
+Description=Agy Automated ML Training & Distillation Batch
+After=network.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/azureuser/antigravity/venv/bin/python3 /home/azureuser/antigravity/scripts/research/ml_auto_trainer.py
+Nice=19
+CPUQuota=25%
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target

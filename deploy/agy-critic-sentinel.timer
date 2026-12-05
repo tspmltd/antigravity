@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Agy Critic Sentinel Every 30 Minutes
+After=network.target
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

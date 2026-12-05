@@ -31,6 +31,10 @@ if [[ ! -f "$GO2_MARK" ]]; then
   echo "[$(ts)] REFUSE: missing $GO2_MARK" | tee -a "$LOG"
   exit 2
 fi
+if ! grep -qx 'status=ACTIVE' "$GO2_MARK"; then
+  echo "[$(ts)] REFUSE: $GO2_MARK is not status=ACTIVE (stale/expired GO2)" | tee -a "$LOG"
+  exit 2
+fi
 if [[ "${CONFIRM_GO2:-}" != "TF2BP" ]]; then
   echo "[$(ts)] REFUSE: CONFIRM_GO2 != TF2BP" | tee -a "$LOG"
   exit 2
@@ -55,6 +59,11 @@ runners=$(ps -eo args | awk '/antigravity\.quant_pipeline\.run_micro_live_soak_c
 if [[ "$runners" != "0" ]]; then
   echo "[$(ts)] REFUSE: soak runner already active count=$runners (flock is not sufficient)" | tee -a "$LOG"
   exit 0
+fi
+peg2b=$(ps -eo args | awk '/antigravity\.quant_pipeline\.run_peg2b_live_trial/ && !/awk/ {c++} END{print c+0}')
+if [[ "$peg2b" != "0" ]]; then
+  echo "[$(ts)] REFUSE: PEG2-B maker lane active count=$peg2b" | tee -a "$LOG"
+  exit 2
 fi
 
 # This cutover's live test is 0.001 BTC x at most 20 closed trades.

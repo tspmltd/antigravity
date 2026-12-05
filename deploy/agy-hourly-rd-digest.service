@@ -1,0 +1,17 @@
+[Unit]
+Description=CURSOR x AGY Hourly R&D and Operations Digest
+After=network.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/azureuser/antigravity/venv/bin/python3 /home/azureuser/antigravity/scripts/research/hourly_rd_digest.py
+Nice=19
+CPUQuota=20%
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

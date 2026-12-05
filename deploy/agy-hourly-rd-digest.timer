@@ -1,0 +1,10 @@
+[Unit]
+Description=Run CURSOR x AGY Hourly R&D Digest Every Hour
+After=network.target
+
+[Timer]
+OnCalendar=*:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

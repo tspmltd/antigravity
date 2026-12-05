@@ -1,0 +1,12 @@
+[Unit]
+Description=Optional timer alternative for APEX evolution (oneshot every 15m)
+# Prefer the .service --loop; this timer is an alternate deployment mode.
+
+[Timer]
+OnBootSec=5m
+OnUnitActiveSec=15m
+AccuracySec=1m
+Unit=apex-evolution-oneshot.service
+
+[Install]
+WantedBy=timers.target

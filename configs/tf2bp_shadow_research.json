@@ -1,0 +1,45 @@
+{
+  "version": "tf2bp_shadow_v1",
+  "mode": "SHADOW_ONLY",
+  "wire": "NO",
+  "symbol": "FX_BTC_JPY",
+  "feed_mode": "websocket",
+  "dual_view_observe": true,
+  "dual_view_form": true,
+  "dual_view_legacy_interval_sec": 1.0,
+  "market_primary": "shared_feeder",
+  "ws_standby": false,
+  "rest_fallback": false,
+  "dual_view_note": "D4-D: Shared Feeder ONLY. No ShadowWsMarket. No REST /v1/board|/v1/executions. Feeder STALE → SHADOW STALE / suppress. Legacy 1s + Latest retained. Feeder not 1s-throttled.",
+  "poll_interval_sec": 2.0,
+  "rest_min_interval_sec": 1.5,
+  "ws_stale_sec": 5.0,
+  "bar_sec": 10.0,
+  "estimated_cost_bp": 1.5,
+  "cost_note": "estimated: spread/2 + 0.25 accounting + buffer; not live slippage",
+  "classification": {
+    "confirmed_mid_bp": 0.5,
+    "no_response_abs_bp": 0.5,
+    "absorbed_flow_delta_min": 0.05,
+    "absorbed_mid_bp": -0.5,
+    "exhausting_accel_max": 0.0,
+    "strong_flow_delta_min": 0.05
+  },
+  "failure": {
+    "entry_failure_mfe_max_bp": 1.0,
+    "exit_failure_mfe_min_bp": 5.0
+  },
+  "horizons_sec": [10, 20, 30, 60, 120, 180, 300],
+  "large_trade_btc": 0.05,
+  "paths": {
+    "out_dir": "data/tf2bp_shadow",
+    "log": "logs/tf2bp_shadow_research.log"
+  },
+  "notes": [
+    "Primary feed is WebSocket (lightstream); REST is gated fallback only",
+    "Never calls order API",
+    "Never mutates LIVE flags or services",
+    "Past mid returns are features only — not entry gates",
+    "0.55 threshold is observed, not changed"
+  ]
+}

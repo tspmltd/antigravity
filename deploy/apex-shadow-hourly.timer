@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly timer for APEX_MICRO SHADOW observer
+
+[Timer]
+OnBootSec=2m
+OnUnitActiveSec=1h
+AccuracySec=1m
+Unit=apex-shadow-hourly.service
+
+[Install]
+WantedBy=timers.target

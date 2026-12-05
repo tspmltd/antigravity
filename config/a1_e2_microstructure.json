@@ -1,0 +1,55 @@
+{
+  "schema_version": "a1_e2_microstructure.v1",
+  "updated_at_jst": "2026-12-02T23:45:14.788995+09:00",
+  "window_hours": 48.0,
+  "entry_samples_n": 807,
+  "shadow_entries_n": 46,
+  "quantiles": {
+    "cancel_spike_no_taker": {
+      "n": 807.0,
+      "p50": 0.04086745282763012,
+      "p75": 0.47628228987822796,
+      "p90": 0.999999989542387,
+      "p95": 0.9999999950180474,
+      "p99": 0.9999999976875226,
+      "mean": 0.2871247870193785
+    },
+    "book_replenish_ratio": {
+      "n": 807.0,
+      "p50": 0.6583847984973338,
+      "p75": 5.0,
+      "p90": 5.0,
+      "p95": 5.0,
+      "p99": 5.0,
+      "mean": 1.8393267933665542
+    },
+    "queue_depletion_rate": {
+      "n": 807.0,
+      "p50": 0.2566461662065455,
+      "p75": 0.5937491090324987,
+      "p90": 0.8169802556683585,
+      "p95": 0.9310047740392553,
+      "p99": 2.0,
+      "mean": 0.355604116272447
+    }
+  },
+  "thresholds": {
+    "cancel_spike_veto": 1.0,
+    "depletion_veto": 0.5937,
+    "replenish_vacuum": 0.2198,
+    "violent_wall_depletion": 0.55,
+    "hard_p_hardstop": 0.65,
+    "catastrophic_sl_bp": -90.0
+  },
+  "calibration": {
+    "veto_rate": 0.1958,
+    "shadow_entry_veto_rate": null,
+    "shadow_entry_n": null,
+    "mean_fwd_bp_kept": 0.8852,
+    "mean_fwd_bp_vetoed": 0.6085,
+    "delta_fwd_bp": 0.2768,
+    "candidates_n": 9,
+    "note": null
+  },
+  "elapsed_s": 53.37
+}

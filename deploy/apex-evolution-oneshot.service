@@ -1,0 +1,13 @@
+[Unit]
+Description=APEX_MICRO Evolution oneshot cycle (LIVE=OFF)
+After=network.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+Environment=OMP_NUM_THREADS=1
+ExecStart=/usr/bin/nice -n 19 /usr/bin/ionice -c 3 /home/azureuser/antigravity/venv/bin/python -u bots/apex_micro/evolution_controller.py --once --recal
+Nice=19
+IOSchedulingClass=idle
+NoNewPrivileges=true

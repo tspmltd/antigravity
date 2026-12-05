@@ -1,0 +1,39 @@
+{
+  "version": "entry_v2_shadow_lock_v1",
+  "locked_at_jst": "2026-10-07T18:15:58+09:00",
+  "baseline_key": "TF2BP_v1_Baseline",
+  "baseline_frozen_exec60_bp": -1.67,
+  "cost_haircut_bp": 1.84,
+  "promote_rule": "After N growth, require absolute exec60 > 0bp on held-out window. N alone never promotes.",
+  "p2": "frozen_untouched",
+  "live_restart": "FORBIDDEN",
+  "exit_phase2": "FORBIDDEN_until_shadow_promote",
+  "priority_order": [
+    "A2_buy_aggr_x_micro_x_refill",
+    "C3_score_v2_liq_transition",
+    "B1_transition_core"
+  ],
+  "roles": {
+    "A2_buy_aggr_x_micro_x_refill": "high_selectivity_priority",
+    "C3_score_v2_liq_transition": "selective_second",
+    "B1_transition_core": "broad_control"
+  },
+  "discovery_n": 2250,
+  "discovery_thresholds_frozen": {
+    "micro_dev_bp_p50": 0.0,
+    "micro_dev_bp_p60": 0.15369183238810477,
+    "ask_deplete_ratio_p40": 0.4304973422940971,
+    "ask_deplete_ratio_p50": 0.4467504148383863,
+    "buy_aggr60_p50": 0.4779487447481976,
+    "score_v2_liq_p80": 0.20292567232926514
+  },
+  "gates": {
+    "A2_buy_aggr_x_micro_x_refill": "buy_aggr60>=p50 & micro_dev_bp>=p60 & ask_refill>=ask_cancel & ask_deplete<=p40",
+    "C3_score_v2_liq_transition": "score_v2_liq>=p80 & mid_improve & buy_confirm10",
+    "B1_transition_core": "bg_weak_sell & mid_improve & buy_confirm10 & not broken & micro_dev_bp>=p50"
+  },
+  "tracks": {
+    "A_trading_research": "Shadow-observe A2→C3→B1; C3 loser decomposition via board features; no new gate sprawl",
+    "B_infrastructure": "Complete LIVE latency baseline report from existing soak JSONL; Market Core parallel; LIVE restart still forbidden"
+  }
+}
