@@ -1737,8 +1737,24 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"[digest] {check_live_instant_notify()}", flush=True)
 
     reports: List[Tuple[str, str, Optional[str]]] = []
+    # LIVE Discord digest is OFF unless explicitly re-enabled (default 0).
+    live_ch_on = os.environ.get("RUNTIME100_DIGEST_LIVE_CHANNEL", "0").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
     if args.channel in ("live", "all"):
-        reports.append(("live", build_live_report(), live_url))
+        if live_ch_on:
+            reports.append(("live", build_live_report(), live_url))
+        else:
+            print(
+                "[digest] LIVE channel suppressed "
+                "(RUNTIME100_DIGEST_LIVE_CHANNEL!=1; Shadow-only policy)",
+                flush=True,
+            )
+            if args.channel == "live":
+                return 0
     if args.channel in ("shadow", "all"):
         reports.append(("shadow", build_shadow_report(window_h=float(args.window_h)), shadow_url))
 
