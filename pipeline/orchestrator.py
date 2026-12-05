@@ -12,6 +12,12 @@ from core.dataloader import DataLoader
 from core.engine import BacktestEngine
 from core.notifier import DiscordNotifier
 from pipeline.state_manager import PipelineStateManager, StrategyStatus
+from pipeline.experiment_schema import (
+    ExperimentLedger,
+    STAGE_SANITY_BT,
+    build_experiment_record,
+    dataset_hash,
+)
 from antigravity.risk_guard.git_sync import GitAutoSync
 
 
@@ -36,6 +42,8 @@ class AutonomousPipeline:
         bt_conf = self.config.get("backtest", {})
         comm = commission_rate if commission_rate is not None else bt_conf.get("commission_rate", 0.0005)
         slip = slippage_rate if slippage_rate is not None else bt_conf.get("slippage_rate", 0.0002)
+        self.commission_rate = float(comm)
+        self.slippage_rate = float(slip)
 
         self.engine = BacktestEngine(
             initial_capital=bt_conf.get("initial_capital", 1000000.0),
@@ -54,6 +62,10 @@ class AutonomousPipeline:
 
         # Git自動同期エンジン
         self.git_sync = GitAutoSync(notifier=self.notifier)
+        self.ledger = ExperimentLedger()
+        self._cycle: Optional[int] = None
+        self._symbol: str = "FX_BTC_JPY"
+        self._dataset_fp: str = ""
 
 
     def _load_config(self, path: str) -> Dict[str, Any]:
@@ -62,12 +74,74 @@ class AutonomousPipeline:
                 return yaml.safe_load(f)
         return {}
 
+    def _finalize_result(
+        self,
+        *,
+        strat_info: Dict[str, Any],
+        theme: str,
+        final_status: str,
+        metrics: Optional[Dict[str, Any]],
+        reason: str = "",
+        trades: Optional[List[Dict[str, Any]]] = None,
+        timeframe: str = "1m",
+        retry_reason: Optional[str] = None,
+        skip_novelty: bool = False,
+    ) -> Dict[str, Any]:
+        name = strat_info.get("name") or strat_info.get("strategy_name") or strat_info.get("strategy_id") or "UNNAMED"
+        reasons = [reason] if reason else []
+        rec = build_experiment_record(
+            strategy_id=strat_info.get("strategy_id", ""),
+            strategy_name=name,
+            theme=theme,
+            cycle=self._cycle,
+            final_status=final_status,
+            metrics_raw=metrics,
+            reject_reasons=reasons,
+            code=strat_info.get("code", ""),
+            parameters=strat_info.get("parameters") or {},
+            dataset_fp=self._dataset_fp,
+            trades=trades,
+            experiment_type="FULL_STRATEGY",
+            stage=STAGE_SANITY_BT,
+            retry_reason=retry_reason,
+            commission_rate=self.commission_rate,
+            slippage_rate=self.slippage_rate,
+            timeframe=timeframe,
+            symbol=self._symbol,
+        )
+        # Duplicate trade-stream diagnosis (MM vs Micro Trend historical bug)
+        dups = self.ledger.find_duplicate_trade_streams(rec["trade_sequence_hash"])
+        dup_names = [
+            d.get("strategy_name")
+            for d in dups
+            if d.get("strategy_id") != rec["strategy_id"]
+        ]
+        if dup_names and rec["trades"] > 0:
+            msg = f"SAME_TRADE_STREAM_AS:{','.join(sorted(set(dup_names))[:3])}"
+            rec["reject_reason"] = list(rec.get("reject_reason") or []) + [msg]
+            print(f"[Pipeline] [AUDIT] {rec['strategy_name']}: {msg}")
+
+        if not skip_novelty:
+            self.ledger.append(rec)
+
+        return {
+            "strategy_id": rec["strategy_id"],
+            "name": rec["strategy_name"],
+            "strategy_name": rec["strategy_name"],
+            "theme": theme,
+            "final_status": final_status,
+            "reason": reason,
+            "metrics": metrics or {},
+            "experiment": rec,
+        }
+
     async def run_single_theme_lifecycle(
         self,
         theme: str,
         train_df: pd.DataFrame,
         test_df: Optional[pd.DataFrame] = None,
-        timeframe: str = "1h"
+        timeframe: str = "1h",
+        retry_reason: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         単一のテーマ/仮説に対する自律改善サイクルを実行する。
@@ -80,6 +154,43 @@ class AutonomousPipeline:
         # 1. 【提案 (Strategy Proposer)】
         strat_info = self.proposer.propose_strategy(theme=theme)
         strat_id = strat_info["strategy_id"]
+        # Novelty: same code+param+dataset without retry_reason → skip budget
+        pre_rec = build_experiment_record(
+            strategy_id=strat_id,
+            strategy_name=strat_info.get("name", strat_id),
+            theme=theme,
+            cycle=self._cycle,
+            final_status="PROPOSED",
+            metrics_raw=None,
+            code=strat_info.get("code", ""),
+            parameters=strat_info.get("parameters") or {},
+            dataset_fp=self._dataset_fp or train_df,
+            retry_reason=retry_reason,
+            commission_rate=self.commission_rate,
+            slippage_rate=self.slippage_rate,
+            timeframe=timeframe,
+            symbol=self._symbol,
+        )
+        novelty = self.ledger.should_skip_novelty(
+            pre_rec["strategy_fingerprint"],
+            retry_reason,
+            dataset_hash_now=pre_rec.get("dataset_hash"),
+        )
+        if novelty.get("auto_retry_reason") and not retry_reason:
+            retry_reason = novelty["auto_retry_reason"]
+            print(f"[Pipeline] [NOVELTY] auto retry_reason={retry_reason} theme='{theme}' prior={novelty.get('prior')}")
+        if novelty.get("skip"):
+            print(f"[Pipeline] [NOVELTY] skip theme='{theme}' reason={novelty.get('reason')} prior={novelty.get('prior')}")
+            return self._finalize_result(
+                strat_info=strat_info,
+                theme=theme,
+                final_status="SKIPPED_NOVELTY",
+                metrics=None,
+                reason=str(novelty.get("reason")),
+                timeframe=timeframe,
+                retry_reason=retry_reason,
+            )
+
         self.state_manager.record_transition(
             strat_id,
             StrategyStatus.PROPOSED,
@@ -110,9 +221,23 @@ class AutonomousPipeline:
                     StrategyStatus.REJECTED,
                     {"reason": "Backtest execution failure", "error": bt_result.get("error")}
                 )
-                return {"strategy_id": strat_id, "final_status": "REJECTED", "reason": bt_result.get("error")}
+                return self._finalize_result(
+                    strat_info=current_strat_info,
+                    theme=theme,
+                    final_status="REJECTED",
+                    metrics=None,
+                    reason=str(bt_result.get("error") or "Backtest execution failure"),
+                    timeframe=timeframe,
+                    retry_reason=retry_reason,
+                )
 
             is_metrics = bt_result["in_sample_metrics"]
+            # Capture runtime parameters when possible
+            try:
+                strat_obj = self.runner.load_strategy_from_file(current_strat_info["file_path"])
+                current_strat_info["parameters"] = getattr(strat_obj, "parameters", {}) or {}
+            except Exception:
+                pass
             print(f"[Runner] [SUCCESS] バックテスト成功! メトリクス:")
             print(f"         Sharpe: {is_metrics.get('sharpe_ratio')} | MDD: {is_metrics.get('max_drawdown_pct')}% | "
                   f"Trades: {is_metrics.get('total_trades')} | WinRate: {is_metrics.get('win_rate_pct')}% | PF: {is_metrics.get('profit_factor')}")
@@ -155,14 +280,19 @@ class AutonomousPipeline:
                 except Exception as ex:
                     print(f"[Pipeline] GitAutoSync 例外 (スキップ): {ex}", flush=True)
 
-                return {
-
-                    "strategy_id": strat_id,
-                    "final_status": "APPROVED",
-                    "report_path": decision["report_path"],
-                    "approved_file": decision["approved_file"],
-                    "metrics": is_metrics
-                }
+                out = self._finalize_result(
+                    strat_info=current_strat_info,
+                    theme=theme,
+                    final_status="APPROVED",
+                    metrics=is_metrics,
+                    reason="",
+                    trades=bt_result.get("trades") or [],
+                    timeframe=timeframe,
+                    retry_reason=retry_reason,
+                )
+                out["report_path"] = decision["report_path"]
+                out["approved_file"] = decision["approved_file"]
+                return out
 
             elif decision["status"] == "REJECT":
                 self.state_manager.record_transition(
@@ -171,12 +301,16 @@ class AutonomousPipeline:
                     {"failed_criteria": decision.get("failed_criteria"), "archive_file": decision.get("rejected_file")}
                 )
                 print(f"[Pipeline] [ARCHIVED] 戦略 '{strat_id}' は基準未達のためアーカイブされました。")
-                return {
-                    "strategy_id": strat_id,
-                    "final_status": "REJECTED",
-                    "reason": decision["reason"],
-                    "metrics": is_metrics
-                }
+                return self._finalize_result(
+                    strat_info=current_strat_info,
+                    theme=theme,
+                    final_status="REJECTED",
+                    metrics=is_metrics,
+                    reason=decision.get("reason", "REJECT"),
+                    trades=bt_result.get("trades") or [],
+                    timeframe=timeframe,
+                    retry_reason=retry_reason,
+                )
 
             # 3. 【改善 (Optimizer)】 -> 再度検証へ
             print(f"\n--- [Iteration {iteration}] 改善フェーズ (Optimizer) ---")
@@ -200,7 +334,15 @@ class AutonomousPipeline:
             )
             iteration += 1
 
-        return {"strategy_id": strat_id, "final_status": "REJECTED", "reason": "Max iterations reached"}
+        return self._finalize_result(
+            strat_info=current_strat_info,
+            theme=theme,
+            final_status="REJECTED",
+            metrics=None,
+            reason="Max iterations reached",
+            timeframe=timeframe,
+            retry_reason=retry_reason,
+        )
 
     async def run_parallel_pipeline(
         self,
@@ -209,11 +351,14 @@ class AutonomousPipeline:
         source: Optional[str] = None,
         symbol: str = "BTCUSDT",
         timeframe: str = "1h",
-        force_refresh: bool = False
+        force_refresh: bool = False,
+        cycle: Optional[int] = None,
     ):
         """
         複数のテーマ仮説を並行（Semaphore制御）で投入・実行する。
         """
+        self._cycle = cycle
+        self._symbol = symbol
         print(f"[Pipeline] データセット準備中...")
         full_df = DataLoader.load_or_generate_data(
             file_path=data_file,
@@ -224,7 +369,9 @@ class AutonomousPipeline:
             n_bars=4000
         )
         train_df, test_df = DataLoader.split_train_test(full_df, train_ratio=0.7)
-        print(f"[Pipeline] データ準備完了 (訓練バー数: {len(train_df)}, テストバー数: {len(test_df)})")
+        self._dataset_fp = dataset_hash(train_df)
+        print(f"[Pipeline] データ準備完了 (訓練バー数: {len(train_df)}, テストバー数: {len(test_df)}) dataset_hash={self._dataset_fp}")
+        print(f"[Pipeline] cost model: commission={self.commission_rate} slippage={self.slippage_rate} (Stage1 sanity; Stage2+ cost-aware Micro TBD)")
 
         sem = asyncio.Semaphore(self.max_parallel)
 
@@ -243,24 +390,32 @@ class AutonomousPipeline:
         for k, v in summary.items():
             print(f"  {k:15}: {v} 件")
 
-        # Discordへ全戦略検証結果サマリーを一括送信
+        # Discordへ全戦略検証結果サマリーを一括送信（CSR-540 schema）
         discord_summary = []
         for theme, res in zip(themes, results):
-            m = res.get("metrics", {})
+            exp = res.get("experiment") or {}
+            m = res.get("metrics", {}) or {}
             discord_summary.append({
                 "theme": theme,
-                "name": res.get("strategy_id", "Strategy"),
+                "name": res.get("strategy_name") or res.get("name") or res.get("strategy_id") or "UNNAMED",
+                "strategy_id": res.get("strategy_id", ""),
                 "status": res.get("final_status", "REJECT"),
-                "trades": m.get("total_trades", 0),
-                "win_rate": m.get("win_rate_pct", 0.0),
-                "pf": m.get("profit_factor", 0.0),
-                "mdd": m.get("max_drawdown_pct", 0.0),
-                "sharpe": m.get("sharpe_ratio", 0.0),
-                "reason": res.get("reason", "")
+                "trades": exp.get("trades", m.get("total_trades", 0)),
+                "win_rate": exp.get("win_rate", m.get("win_rate_pct", 0.0)),
+                "pf": exp.get("pf", m.get("profit_factor", 0.0)),
+                "mdd": exp.get("mdd", m.get("max_drawdown_pct", 0.0)),
+                "sharpe": exp.get("sharpe", m.get("sharpe_ratio", 0.0)),
+                "reason": res.get("reason", ""),
+                "code_hash": exp.get("code_hash", ""),
+                "trade_sequence_hash": exp.get("trade_sequence_hash", ""),
+                "retry_reason": exp.get("retry_reason"),
+                "reject_reason": exp.get("reject_reason", []),
             })
         self.notifier.send_pipeline_discovery_summary(
             results_summary=discord_summary,
             symbol=symbol,
-            timeframe=timeframe
+            timeframe=timeframe,
+            commission_rate=self.commission_rate,
+            slippage_rate=self.slippage_rate,
         )
         return results

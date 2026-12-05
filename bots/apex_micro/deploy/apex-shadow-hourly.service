@@ -1,0 +1,13 @@
+[Unit]
+Description=APEX_MICRO SHADOW hourly observer (P8_PASS, LIVE=OFF, read-only parquet)
+After=network.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+Environment=OMP_NUM_THREADS=1
+ExecStart=/usr/bin/nice -n 19 /usr/bin/ionice -c 3 /home/azureuser/antigravity/venv/bin/python -u bots/apex_micro/run_shadow_hourly.py --window-ms 3600000
+Nice=19
+IOSchedulingClass=idle
+NoNewPrivileges=true

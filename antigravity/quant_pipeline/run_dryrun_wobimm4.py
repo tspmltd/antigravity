@@ -290,6 +290,8 @@ class WOBIMM4DryRun:
         self.pending_exit_why = ""
         self.entry_src = ""
         self.entry_ts = 0.0
+        self._adverse_trigger_bp: Optional[float] = None
+        self._adverse_trigger_ts = 0.0
         self._pending_fill: Optional[Dict[str, Any]] = None
         self._tape: Dict[str, Any] = {}
         self._cover_waiting = False
@@ -418,6 +420,34 @@ class WOBIMM4DryRun:
         self.working_px = 0.0
         self.working_id = ""
 
+    def _flatten_hit_touch(self, why: str) -> bool:
+        """Aggressive touch fill when edge is gone or adverse (MM5 / MM4 Phase2)."""
+        if not bool(getattr(self, "ADVERSE_HIT_TOUCH", False)):
+            return False
+        w = str(why)
+        return (
+            w.startswith("adverse_cut")
+            or w.startswith("ev_gone")
+            or w.startswith("adverse_fast")
+            or w.startswith("hard_stop")
+        )
+
+    def _hit_touch_force_src(self, why: str) -> str:
+        """Fill source label for same-tick force flatten."""
+        w = str(why)
+        if w.startswith("hard_stop"):
+            return "HIT_BID_FORCE"
+        return "HIT_TOUCH_FORCE"
+
+    def _exit_px(self, side: str, bid: float, ask: float, why: str) -> float:
+        """EXIT price. Hit touch on adverse/ev_gone when ADVERSE_HIT_TOUCH."""
+        if self._flatten_hit_touch(why):
+            if side == "SELL" and bid > 0:
+                return float(bid)
+            if side == "BUY" and ask > 0:
+                return float(ask)
+        return exit_limit_px(side, bid, ask)
+
     def _close_ledger(self, exit_px: float, src: str, why: str) -> None:
         if self.entry_px <= 0 or self.net == 0:
             return
@@ -431,23 +461,40 @@ class WOBIMM4DryRun:
         self.trades += 1
         if pnl_bp > 0:
             self.wins += 1
-        _append(
-            self.ledger_path,
-            {
-                "ts": time.time(),
-                "lane": self.lane_name,
-                "action": "CLOSE_LONG" if self.net > 0 else "COVER_SHORT",
-                "price": exit_px,
-                "size": SIZE_BTC,
-                "pnl_bp": round(pnl_bp, 2),
-                "pnl_jpy": round(pnl_j, 1),
-                "is_win": pnl_bp > 0,
-                "source": src,
-                "exit_reason": why,
-                "entry_src": self.entry_src or "",
-                "hold_s": round(time.time() - self.entry_ts, 1) if self.entry_ts else None,
-            },
-        )
+        row: Dict[str, Any] = {
+            "ts": time.time(),
+            "lane": self.lane_name,
+            "action": "CLOSE_LONG" if self.net > 0 else "COVER_SHORT",
+            "price": exit_px,
+            "size": SIZE_BTC,
+            "pnl_bp": round(pnl_bp, 2),
+            "pnl_jpy": round(pnl_j, 1),
+            "is_win": pnl_bp > 0,
+            "source": src,
+            "exit_reason": why,
+            "entry_src": self.entry_src or "",
+            "hold_s": round(time.time() - self.entry_ts, 1) if self.entry_ts else None,
+        }
+        trig = getattr(self, "_adverse_trigger_bp", None)
+        t_ts = float(getattr(self, "_adverse_trigger_ts", 0.0) or 0.0)
+        if trig is not None and (
+            str(why).startswith("adverse_cut")
+            or str(why).startswith("adverse_fast")
+            or str(why).startswith("hard_stop")
+        ):
+            row["adverse_trigger_bp"] = round(float(trig), 3)
+            row["adverse_fill_bp"] = round(pnl_bp, 3)
+            row["adverse_overrun_bp"] = round(pnl_bp - float(trig), 3)
+            if t_ts > 0:
+                row["adverse_lag_s"] = round(time.time() - t_ts, 3)
+        # Optional AE path fields from HonestAdverseKit (MM5).
+        ae_path = getattr(self, "_ae_close_path", None)
+        if callable(ae_path):
+            try:
+                row.update(ae_path(exit_px=exit_px, pnl_bp=pnl_bp, why=why) or {})
+            except Exception:
+                pass
+        _append(self.ledger_path, row)
         _log(f"[{self.lane_name}] CLOSE pnl={pnl_bp:+.2f}bp src={src} ({why})")
         if why.startswith("adverse_cut"):
             self.adverse_cuts += 1
@@ -465,6 +512,8 @@ class WOBIMM4DryRun:
         self.entry_ts = 0.0
         self._cover_waiting = False
         self._flatten_waiting = False
+        self._adverse_trigger_bp = None
+        self._adverse_trigger_ts = 0.0
 
     def _maybe_fill(self, execs: List[Dict[str, Any]], bid: float, ask: float) -> None:
         if self._confirm_predicted_fill(execs, bid, ask):
@@ -530,7 +579,11 @@ class WOBIMM4DryRun:
 
     def _maybe_fill_honest(self, execs: List[Dict[str, Any]], bid: float, ask: float) -> None:
         if self.paper is None:
-            self.paper = HonestPaperBook()
+            self.paper = HonestPaperBook(
+                strict_own_size=bool(
+                    getattr(self, "HONEST_STRICT_OWN_SIZE", False)
+                )
+            )
         now = time.time()
         bids, asks = self._depth()
         self.paper.sync_quote(
@@ -741,8 +794,22 @@ class WOBIMM4DryRun:
             honest_fill=self.fill_model == "HONEST",
             long_tight=bool(getattr(self, "LONG_TIGHT", False)),
             instant_harvest=bool(getattr(self, "INSTANT_HARVEST", False)),
+            rest_exit_on_ev_hold=bool(getattr(self, "REST_EXIT_ON_EV_HOLD", False)),
+            scale_in=bool(getattr(self, "SCALE_IN", False)),
+            max_lots=int(getattr(self, "MAX_LOTS", 1) or 1),
         )
-        action, side, why = decide(st)
+        # MM5: AE path tick + early toxic override before policy decide.
+        override = None
+        hook = getattr(self, "_ae_path_override", None)
+        if callable(hook):
+            try:
+                override = hook(snap=snap, now=now, bid=bid, ask=ask, mid=mid)
+            except Exception as exc:
+                _log(f"[{self.lane_name}] ae path override err: {exc}")
+        if override:
+            action, side, why = override
+        else:
+            action, side, why = decide(st)
         if (
             self.fill_model == "HONEST"
             and action == PULL
@@ -777,13 +844,21 @@ class WOBIMM4DryRun:
                 self._pull("replace")
             if self.working_side:
                 if action == EXIT and self.working_side == side:
-                    if exit_quote_fillable(self.working_side, self.working_px, bid, ask):
+                    want_px = self._exit_px(side, bid, ask, why)
+                    # Reprice when fill mode changes (ev_hold rest → ev_gone/adverse HIT).
+                    if (
+                        want_px > 0
+                        and abs(float(self.working_px) - float(want_px)) > 1e-9
+                    ):
+                        self._pull("exit_reprice")
+                    elif exit_quote_fillable(self.working_side, self.working_px, bid, ask):
                         return
-                    self._pull("exit_unfillable")
+                    else:
+                        self._pull("exit_unfillable")
                 else:
                     return
             if action == EXIT:
-                px = exit_limit_px(side, bid, ask)
+                px = self._exit_px(side, bid, ask, why)
             else:
                 px = maker_px(side, frontier_px(side, bid, ask), bid, ask)
             if px <= 0:
@@ -801,12 +876,26 @@ class WOBIMM4DryRun:
                     _log(f"[{self.lane_name}] VETO {side} {qwhy}")
                     return
                 why = f"{why} {qwhy}"
+            if action == EXIT and str(why).startswith("adverse_cut"):
+                self._adverse_trigger_bp = float(unrealized_bp)
+                self._adverse_trigger_ts = float(now)
             self._post(side, px, f"{action} {why}")
             self._live_disagreeing = False
             if action == EXIT:
                 self.pending_exit_why = why
                 self._cover_waiting = False
                 self._flatten_waiting = False
+                # MM5 / MM4 Phase2: adverse/ev_gone/hard_stop HIT_TOUCH — same-tick
+                # board try, else force (no BOOK_CROSS wait → no -7〜-8bp lag death).
+                if self._flatten_hit_touch(why) and self.net != 0:
+                    self._maybe_fill(execs, bid, ask)
+                    if self.net != 0 and self.working_side == side and self.working_px > 0:
+                        force_src = self._hit_touch_force_src(why)
+                        _log(
+                            f"[{self.lane_name}] {force_src} {side} @ {self.working_px:,.0f} "
+                            f"({why})"
+                        )
+                        self._apply_fill(side, float(self.working_px), force_src)
 
     def run(self) -> int:
         _log(

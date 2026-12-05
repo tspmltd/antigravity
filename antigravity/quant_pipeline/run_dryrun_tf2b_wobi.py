@@ -54,10 +54,7 @@ FEEDER_LATEST = AG / "data" / "market_feeder" / "latest.json"
 LEDGER_PATH = OUT_DIR / "paired_ledger.jsonl"
 AUDIT_PATH = OUT_DIR / "audit_events.jsonl"
 
-DISCORD_WEBHOOK_URL = (
-    "https://discord.com/api/webhooks/1562675909276991543/"
-    "MqAEMhpxo0xJmQXsM6dVTjM_5wYcket-l0LGRLHAZRD8P_OV-IbW6b8kvg6q-azVl18D"
-)
+from antigravity.quant_pipeline.tf2b_discord import TF2B_DISCORD_WEBHOOK_URL as DISCORD_WEBHOOK_URL  # noqa: E402
 
 
 def _now() -> float:

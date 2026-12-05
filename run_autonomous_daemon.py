@@ -1,16 +1,42 @@
 import os
 import sys
+import json
 import time
 import asyncio
 import argparse
 from datetime import datetime
+from pathlib import Path
 
 if sys.platform == "win32":
     sys.stdout.reconfigure(encoding="utf-8")
 
 from pipeline.orchestrator import AutonomousPipeline
+from pipeline.experiment_schema import format_evolution_line
 from antigravity.risk_guard.notifier import DiscordNotifier
 from antigravity.risk_guard.git_sync import GitAutoSync
+
+CYCLE_STATE_PATH = Path("logs/discovery_cycle_state.json")
+
+
+def _load_cycle() -> int:
+    try:
+        if CYCLE_STATE_PATH.exists():
+            data = json.loads(CYCLE_STATE_PATH.read_text(encoding="utf-8"))
+            return int(data.get("cycle", 0))
+    except Exception:
+        pass
+    return 0
+
+
+def _save_cycle(cycle: int) -> None:
+    try:
+        CYCLE_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        CYCLE_STATE_PATH.write_text(
+            json.dumps({"cycle": cycle, "updated": datetime.now().isoformat()}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
 
 
 
@@ -58,11 +84,16 @@ async def discovery_loop(
         target="system"
     )
 
-    cycle = 0
+    # CSR-540: persist cycle across restarts (125–129 continuity)
+    cycle = _load_cycle()
+    if cycle < 129:
+        # Last known completed cycle from pre-CSR540 daemon was 129
+        cycle = 129
     theme_idx = 0
 
     while True:
         cycle += 1
+        _save_cycle(cycle)
         print(f"\n[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] 🔄 [Cycle {cycle}] 新規戦略の自律探索サイクルを開始します...")
 
         # 探索するテーマをローテーション選択 (毎回2〜3テーマを探索)
@@ -82,22 +113,33 @@ async def discovery_loop(
                 source="bitflyer",
                 symbol=symbol,
                 timeframe=timeframe,
-                force_refresh=True
+                force_refresh=True,
+                cycle=cycle,
             )
 
             approved = [r for r in results if r.get("final_status") == "APPROVED"]
             rejected = [r for r in results if r.get("final_status") != "APPROVED"]
 
+            # CSR-540: Evolution uses experiment schema (Unknown / WR0 / +0円 禁止)
             summary_lines = []
             for r in results:
-                name = r.get("name", "Unknown")
-                status = r.get("final_status", "UNKNOWN")
-                metrics = r.get("metrics", {})
-                sr = metrics.get("sharpe_ratio", 0.0) if isinstance(metrics, dict) else 0.0
-                wr = (metrics.get("win_rate", 0.0) * 100) if isinstance(metrics, dict) else 0.0
-                pnl = metrics.get("total_pnl", 0.0) if isinstance(metrics, dict) else 0.0
-                status_badge = "✅ 合格 (採用)" if status == "APPROVED" else f"🛡️ 不合格 (安全ブロック)"
-                summary_lines.append(f"• **{name}**: {status_badge} | SR: `{sr:.2f}` | 勝率: `{wr:.1f}%` | 損益: `{pnl:+,.0f}円`")
+                exp = r.get("experiment")
+                if isinstance(exp, dict) and exp.get("strategy_name"):
+                    summary_lines.append(format_evolution_line(exp))
+                else:
+                    # Fallback should still never emit "Unknown"
+                    name = r.get("strategy_name") or r.get("name") or r.get("strategy_id") or "UNNAMED"
+                    status = r.get("final_status", "UNKNOWN")
+                    metrics = r.get("metrics", {}) if isinstance(r.get("metrics"), dict) else {}
+                    sr = float(metrics.get("sharpe_ratio", 0.0) or 0.0)
+                    wr = float(metrics.get("win_rate_pct", metrics.get("win_rate", 0.0)) or 0.0)
+                    if wr <= 1.0 and "win_rate_pct" not in metrics and "win_rate" in metrics:
+                        wr *= 100.0
+                    pnl = float(metrics.get("total_pnl_jpy", metrics.get("total_pnl", 0.0)) or 0.0)
+                    badge = "✅ 合格 (採用)" if status == "APPROVED" else "🛡️ 不合格 (安全ブロック)"
+                    summary_lines.append(
+                        f"• **{name}**: {badge} | SR: `{sr:.2f}` | 勝率: `{wr:.1f}%` | 損益: `{pnl:+,.0f}円`"
+                    )
             summary_text = "\n".join(summary_lines) if summary_lines else "検証対象なし"
 
             notifier.send_evolution_cycle_report(

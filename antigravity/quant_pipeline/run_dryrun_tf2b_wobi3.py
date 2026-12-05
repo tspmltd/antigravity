@@ -45,6 +45,15 @@ from antigravity.quant_pipeline.liquidity_vacuum_agent import LiquidityVacuumAge
 from antigravity.quant_pipeline.market_shock_sentinel import MarketShockSentinel  # noqa: E402
 from antigravity.quant_pipeline.parquet_logger import ParquetBatchLogger  # noqa: E402
 from antigravity.quant_pipeline.quant_discord_notifier import QuantDiscordNotifier  # noqa: E402
+from antigravity.quant_pipeline.run_wobimm_live import public_maker_fill  # noqa: E402
+from antigravity.quant_pipeline.wobimm3_policy import (  # noqa: E402
+    PULL,
+    Wobi3Market,
+    Wobi3Quote,
+    decide,
+    entry_gate,
+    pressure_flip,
+)
 from antigravity.strategies.tf2bp_strategy import TF2BPStrategy  # noqa: E402
 
 JST = timezone(timedelta(hours=9))
@@ -54,13 +63,11 @@ STATE_PATH = AG / "data" / "dryrun_tf2b_wobi3_state.json"
 PID_PATH = AG / "data" / "dryrun_tf2b_wobi3.pid"
 LOG_PATH = AG / "logs" / "dryrun_tf2b_wobi3.log"
 FEEDER_LATEST = AG / "data" / "market_feeder" / "latest.json"
+FEEDER_EXECS = AG / "data" / "market_feeder" / "executions.jsonl"
 LEDGER_PATH = OUT_DIR / "paired_ledger.jsonl"
 AUDIT_PATH = OUT_DIR / "audit_events.jsonl"
 
-DISCORD_WEBHOOK_URL = (
-    "https://discord.com/api/webhooks/1562675909276991543/"
-    "MqAEMhpxo0xJmQXsM6dVTjM_5wYcket-l0LGRLHAZRD8P_OV-IbW6b8kvg6q-azVl18D"
-)
+from antigravity.quant_pipeline.tf2b_discord import TF2B_DISCORD_WEBHOOK_URL as DISCORD_WEBHOOK_URL  # noqa: E402
 
 
 def _now() -> float:
@@ -464,6 +471,13 @@ class TF2BWobi3DryRun:
         self.last_report = time.time()
         self.last_reported_hour = datetime.now(JST).hour
         self.last_state_save = 0.0
+        self.entry_policy = getattr(self, "ENTRY_POLICY", "wobi3")
+        self.lane_name = getattr(self, "LANE_NAME", "TF2B_WOBI3")
+        self.state_path = Path(getattr(self, "STATE_FILE", STATE_PATH))
+        self.pid_path = Path(getattr(self, "PID_FILE", PID_PATH))
+        self.ledger_path = Path(getattr(self, "LEDGER_FILE", LEDGER_PATH))
+        self.audit_path = Path(getattr(self, "AUDIT_FILE", AUDIT_PATH))
+        self.report_minute = int(getattr(self, "REPORT_MINUTE", 6))
 
         cfg = _load_tf2bp_cfg()
         self.ctrl = TF2BPStrategy(cfg)
@@ -528,6 +542,15 @@ class TF2BWobi3DryRun:
             "wobi2_normal_exits": 0,
         }
         self._last_wobi3_verdict: Optional[Dict[str, Any]] = None
+        self.quote_side: Optional[str] = None
+        self.quote_px = 0.0
+        self.working_id = ""
+        self.pending_exit_tag = ""
+        self.pending_exit_reason = ""
+        self.board_posts = 0
+        self.board_cancels = 0
+        self.board_fills = 0
+        self.exec_fp: Optional[Any] = None
         self._restore_ledger()
 
     def stop(self, *_a) -> None:
@@ -535,11 +558,14 @@ class TF2BWobi3DryRun:
 
     def _restore_ledger(self) -> None:
         cutoff = time.time() - 72 * 3600.0
-        candidate_paths = [
-            LEDGER_PATH,
-            AG / "data" / "mm_research" / "tf2b_wobi2_dryrun" / "paired_ledger.jsonl",
-            AG / "data" / "mm_research" / "tf2b_wobi_dryrun" / "paired_ledger.jsonl",
-        ]
+        candidate_paths = [self.ledger_path]
+        if self.entry_policy == "wobi3":
+            candidate_paths.extend(
+                [
+                    AG / "data" / "mm_research" / "tf2b_wobi2_dryrun" / "paired_ledger.jsonl",
+                    AG / "data" / "mm_research" / "tf2b_wobi_dryrun" / "paired_ledger.jsonl",
+                ]
+            )
         seen_keys = set()
         for p in candidate_paths:
             if not p.exists():
@@ -567,7 +593,7 @@ class TF2BWobi3DryRun:
                     continue
                 seen_keys.add(dedup_key)
 
-                if lane == "TF2B_WOBI3":
+                if lane == self.lane_name:
                     self.hist_wobi3.append(row)
                     self.wobi3.total_trades += 1
                     if is_win:
@@ -684,6 +710,13 @@ class TF2BWobi3DryRun:
         # Tier 1: 限界損切り (Adverse Cut)
         if unrealized_bp <= -1.8:
             return True, "ADVERSE_CUT", current_mid, f"FRONTIER_LIMIT_BREACH (unrealized={unrealized_bp:+.1f}bp <= -1.8bp)"
+        if self.entry_policy == "wobi5" and pressure_flip(
+            unrealized_bp, float(m.get("wobi") or 0.0), float(m.get("recent_ofi") or 0.0)
+        ):
+            return True, "ADVERSE_CUT", current_mid, (
+                f"PRESSURE_FLIP (unrealized={unrealized_bp:+.1f}bp "
+                f"wobi={m.get('wobi', 0):+.2f} ofi={m.get('recent_ofi', 0):+.2f})"
+            )
         if unrealized_bp <= -0.8 and (m["wobi"] <= -0.25 and m["z_score"] <= -1.0):
             return True, "ADVERSE_CUT", current_mid, f"OPPOSING_FLOW_CUT (unrealized={unrealized_bp:+.1f}bp wobi={m['wobi']:+.2f})"
 
@@ -808,6 +841,193 @@ class TF2BWobi3DryRun:
         else:
             self.stats["wobi3_normal_exits"] += 1
 
+    def _poll_board_execs(self) -> List[Dict[str, Any]]:
+        out: List[Dict[str, Any]] = []
+        if not self.exec_fp:
+            if not FEEDER_EXECS.exists():
+                return out
+            try:
+                self.exec_fp = open(FEEDER_EXECS, "r", encoding="utf-8")
+                self.exec_fp.seek(0, 2)
+            except Exception as exc:
+                _log(f"exec stream: {exc}")
+                return out
+        try:
+            while True:
+                line = self.exec_fp.readline()
+                if not line:
+                    break
+                row = json.loads(line)
+                out.extend(row.get("rows") or [])
+        except Exception:
+            pass
+        return out
+
+    def _post_wobi3_quote(self, side: str, px: float, why: str) -> None:
+        side = str(side or "").lower()
+        if px <= 0:
+            return
+        if self.quote_side == side and abs(self.quote_px - px) <= 1e-9:
+            return
+        if self.quote_side and self.quote_side != side:
+            self.board_cancels += 1
+        self.quote_side = side
+        self.quote_px = float(px)
+        self.working_id = f"SIM-{side.upper()}-{int(time.time() * 1000)}"
+        self.board_posts += 1
+        _log(f"[{self.lane_name}] POST {side.upper()} @ {px:,.0f} ({why})")
+
+    def _cancel_wobi3_quote(self, why: str) -> None:
+        if not self.quote_side:
+            return
+        _log(f"[{self.lane_name}] CANCEL {self.quote_side.upper()} ({why})")
+        self.board_cancels += 1
+        self.quote_side = None
+        self.quote_px = 0.0
+        self.working_id = ""
+        self.pending_exit_tag = ""
+        self.pending_exit_reason = ""
+
+    def _on_wobi3_board_fill(
+        self,
+        side: str,
+        px: float,
+        src: str,
+        snap: Any,
+        now: float,
+        m: Dict[str, Any],
+        depth_asks: List[Dict[str, float]],
+    ) -> None:
+        self.board_fills += 1
+        side = str(side or "").lower()
+        self.quote_side = None
+        self.quote_px = 0.0
+        self.working_id = ""
+        _log(f"[{self.lane_name}] FILL {side.upper()} @ {px:,.0f} src={src}")
+        if side == "buy" and not self.wobi3.position_side:
+            armed = self.apply_wobi3_entry_state(
+                "buy", px, now, depth_asks, mid_price=float(getattr(snap, "mid_price", px) or px)
+            )
+            _append(
+                self.audit_path,
+                {
+                    "event": "ENTRY",
+                    "ts": _iso(),
+                    "data": {
+                        "lane": self.lane_name,
+                        "side": "buy",
+                        "price": px,
+                        "src": src,
+                        "target_tp1": float(armed["target_tp1"]),
+                        "reason": f"BOARD_IMITATION {src}",
+                        "metrics": {k: v for k, v in m.items() if not isinstance(v, list)},
+                    },
+                },
+            )
+            return
+        if side == "sell" and self.wobi3.position_side:
+            entry = float(self.wobi3.entry_price or px)
+            pnl_bp = (px / entry - 1.0) * 1e4 if entry > 0 else 0.0
+            pnl_j = self.wobi3._yen(pnl_bp)
+            tag = self.pending_exit_tag or "BOARD_EXIT"
+            reason = self.pending_exit_reason or src
+            self.pending_exit_tag = ""
+            self.pending_exit_reason = ""
+            self._execute_exit_wobi3(px, pnl_bp, pnl_j, reason, tag, now)
+
+    def _maybe_fill_wobi3(
+        self,
+        execs: List[Dict[str, Any]],
+        bid: float,
+        ask: float,
+        snap: Any,
+        now: float,
+        m: Dict[str, Any],
+        depth_asks: List[Dict[str, float]],
+    ) -> None:
+        if not self.quote_side or self.quote_px <= 0:
+            return
+        hit = public_maker_fill(
+            side=self.quote_side.upper(),
+            price=self.quote_px,
+            acceptance_id=self.working_id,
+            public_execs=execs,
+            best_bid=bid,
+            best_ask=ask,
+        )
+        if not hit:
+            return
+        src, _sz = hit
+        self._on_wobi3_board_fill(self.quote_side, self.quote_px, src, snap, now, m, depth_asks)
+
+    def _maybe_pull_wobi3_entry(self, m: Dict[str, Any], bid: float, plan_intent: str, plan_reason: str) -> None:
+        if self.quote_side != "buy" or self.wobi3.position_side:
+            return
+        drift_bp = 0.0
+        if self.quote_px > 0 and bid > 0:
+            drift_bp = ((bid - self.quote_px) / self.quote_px) * 1e4
+        action, why = decide(
+            Wobi3Quote(
+                working_side="BUY",
+                is_long=False,
+                plan_intent=plan_intent,
+                plan_reason=plan_reason,
+                drift_bp=drift_bp,
+                wobi=float(m.get("wobi") or 0.0),
+                recent_ofi=float(m.get("recent_ofi") or 0.0),
+            )
+        )
+        if action == PULL:
+            self._cancel_wobi3_quote(why)
+
+    def _tick_wobi3_maker(
+        self,
+        snap: Any,
+        now: float,
+        m: Dict[str, Any],
+        depth_bids: List[Dict[str, float]],
+        depth_asks: List[Dict[str, float]],
+        common: Dict[str, Any],
+    ) -> None:
+        """WOBI3 lane: wall-anchor POST, then public_maker_fill. Same as LIVE."""
+        bid = float(getattr(snap, "best_bid", 0.0) or m.get("best_bid") or 0.0)
+        ask = float(getattr(snap, "best_ask", 0.0) or m.get("best_ask") or 0.0)
+        mid = float(getattr(snap, "mid_price", 0.0) or m.get("mid_price") or 0.0)
+        execs = self._poll_board_execs()
+        self._maybe_fill_wobi3(execs, bid, ask, snap, now, m, depth_asks)
+
+        pre = self.plan_wobi3_pre_tick(snap, now, m, depth_bids, depth_asks)
+        if self.wobi3.position_side:
+            if pre.get("intent") == "EXIT":
+                side = str(pre.get("side") or "sell")
+                px, desc = calculate_optimal_order_price(
+                    depth_bids, depth_asks, side, 5, 0.05, 1.0, mid
+                )
+                self.pending_exit_tag = str(pre.get("tag") or "EXIT")
+                self.pending_exit_reason = str(pre.get("reason") or desc)
+                self._post_wobi3_quote(
+                    side, px, f"EXIT {self.pending_exit_tag} {self.pending_exit_reason} [{desc}]"
+                )
+            elif self.quote_side == "buy":
+                self._cancel_wobi3_quote("now_long")
+            return
+
+        if self.quote_side == "sell":
+            self._cancel_wobi3_quote("flat_drop_exit")
+
+        if pre.get("intent") == "ENTER":
+            self._execute_entry_wobi3(str(pre["side"]), snap, now, str(pre["reason"]), m, depth_bids, depth_asks)
+            return
+
+        res = self.wobi3.on_tick(**common)
+        post = self.plan_wobi3_post_tick(res, now, m)
+        if post.get("intent") == "ENTER":
+            self._execute_entry_wobi3(str(post["side"]), snap, now, str(post["reason"]), m, depth_bids, depth_asks)
+            return
+        self._maybe_pull_wobi3_entry(
+            m, bid, str(post.get("intent") or "HOLD"), str(post.get("reason") or "NO_TF2BP")
+        )
+
     def _execute_entry_wobi3(
         self, side: str, snap: Any, now: float, reason_desc: str, m: Dict[str, Any], depth_bids: List[Dict[str, float]], depth_asks: List[Dict[str, float]]
     ) -> None:
@@ -818,29 +1038,11 @@ class TF2BWobi3DryRun:
             scan_depth=5,
             min_wall_vol=0.05,
             tick_size=1.0,
-            fallback_price=float(snap.mid_price),
+            fallback_price=float(snap.mid_price or 0.0),
         )
-        fill = opt_price
-        armed = self.apply_wobi3_entry_state(side, fill, now, depth_asks, mid_price=float(snap.mid_price or fill))
-        target_tp1 = float(armed["target_tp1"])
-        target_vol_init = float(armed["target_vol_init"])
-        full_reason = f"{reason_desc} [{quote_desc}] [TP1={target_tp1:,.0f} wall={target_vol_init:.3f}btc]"
-        _append(
-            AUDIT_PATH,
-            {
-                "event": "ENTRY",
-                "ts": _iso(),
-                "data": {
-                    "lane": "TF2B_WOBI3",
-                    "side": side,
-                    "price": fill,
-                    "target_tp1": target_tp1,
-                    "reason": full_reason,
-                    "metrics": {k: v for k, v in m.items() if not isinstance(v, list)},
-                },
-            },
-        )
-        _log(f"[TF2B_WOBI3] ENTRY {side.upper()} @ {fill:,.0f} ({full_reason})")
+        if opt_price <= 0:
+            return
+        self._post_wobi3_quote(side, opt_price, f"ENTER {reason_desc} [{quote_desc}]")
 
     def _execute_exit_wobi3(
         self, fill_price: float, pnl_bp: float, pnl_jpy: float, reason: str, exit_tag: str, now: float
@@ -849,7 +1051,7 @@ class TF2BWobi3DryRun:
 
         row = {
             "ts": now,
-            "lane": "TF2B_WOBI3",
+            "lane": self.lane_name,
             "side": "buy",
             "exit_side": exit_tag.lower(),
             "fill_price": fill_price,
@@ -858,9 +1060,9 @@ class TF2BWobi3DryRun:
             "is_win": (pnl_bp > 0),
             "exit_reason": f"{exit_tag} ({reason})",
         }
-        _append(LEDGER_PATH, row)
+        _append(self.ledger_path, row)
         self.hist_wobi3.append(row)
-        _append(AUDIT_PATH, {"event": "EXIT", "ts": _iso(), "data": row})
+        _append(self.audit_path, {"event": "EXIT", "ts": _iso(), "data": row})
         icon = "🌟" if exit_tag == "TAKE_PROFIT_EXTENDED" else ("💰" if pnl_bp > 0 else "⚡")
         _log(f"[TF2B_WOBI3] {icon} EXIT [{exit_tag}] pnl={pnl_bp:+.2f}bp ({pnl_jpy:+.1f}円) ({reason})")
 
@@ -891,9 +1093,9 @@ class TF2BWobi3DryRun:
             "is_win": (pnl_bp > 0),
             "exit_reason": reason,
         }
-        _append(LEDGER_PATH, row)
+        _append(self.ledger_path, row)
         hist.append(row)
-        _append(AUDIT_PATH, {"event": "EXIT", "ts": _iso(), "data": row})
+        _append(self.audit_path, {"event": "EXIT", "ts": _iso(), "data": row})
 
     def _tf2bp_common(self, snap: Any, m: Dict[str, Any], now: float) -> Dict[str, Any]:
         mid = float(getattr(snap, "mid_price", 0.0) or m.get("mid_price") or 0.0)
@@ -961,20 +1163,17 @@ class TF2BWobi3DryRun:
         self.stats["signals_wobi3"] += 1
         if is_new_cluster:
             self.stats["clusters_wobi3"] += 1
-        w3_ok = False
-        w3_reason = ""
-        if m["spread_bp"] > 2.8:
-            w3_ok = False
-            w3_reason = f"SPREAD_TOO_WIDE ({m['spread_bp']:.1f}bp)"
-        elif m["ask_depletion_vel"] >= 0.25 and m["recent_ofi"] > 0.0:
-            w3_ok = True
-            w3_reason = f"QUEUE_DEPLETION_BREAKOUT (depletion={m['ask_depletion_vel']:.2f}/s ofi={m['recent_ofi']:+.2f})"
-        elif m["wobi"] >= -0.22 and m["z_score"] >= -0.70 and m["micro_dev_bp"] >= -0.30 and m["d_wobi_dt"] >= -0.08:
-            w3_ok = True
-            w3_reason = f"WOBI3_FAVORABLE (wobi={m['wobi']:+.2f} z={m['z_score']:+.2f} ofi={m['recent_ofi']:+.2f})"
-        else:
-            w3_ok = False
-            w3_reason = f"ADVERSE_FLOW (wobi={m['wobi']:+.2f} z={m['z_score']:+.2f})"
+        w3_ok, w3_reason = entry_gate(
+            Wobi3Market(
+                spread_bp=float(m.get("spread_bp") or 0.0),
+                wobi=float(m.get("wobi") or 0.0),
+                z_score=float(m.get("z_score") or 0.0),
+                micro_dev_bp=float(m.get("micro_dev_bp") or 0.0),
+                d_wobi_dt=float(m.get("d_wobi_dt") or 0.0),
+                recent_ofi=float(m.get("recent_ofi") or 0.0),
+                ask_depletion_vel=float(m.get("ask_depletion_vel") or 0.0),
+            )
+        )
         self._last_wobi3_verdict = {
             "allowed": w3_ok,
             "reason": w3_reason,
@@ -989,7 +1188,7 @@ class TF2BWobi3DryRun:
                 "intent": "ENTER",
                 "side": act_w3,
                 "tag": "TF2BP",
-                "reason": f"TF2BP [WOBI3: {w3_reason}]",
+                "reason": f"TF2BP [{self.lane_name}: {w3_reason}]",
                 "metrics": m,
             }
         self.stats["wobi3_rejected"] += 1
@@ -1005,24 +1204,16 @@ class TF2BWobi3DryRun:
         common = self._tf2bp_common(snap, m, now)
 
         # -------------------------------------------------------------
-        # 1. LANE 4: TF2B_WOBI3 (Trend-Extending Pure Maker)
+        # 1. LANE 4: TF2B_WOBI3 (wall-anchor POST + public_maker_fill)
         # -------------------------------------------------------------
-        pre = self.plan_wobi3_pre_tick(snap, now, m, depth_bids, depth_asks)
-        if pre.get("intent") == "EXIT":
-            fill = float(pre["price"] or mid)
-            gross_bp = (fill / self.wobi3.entry_price - 1.0) * 1e4
-            pnl_j = self.wobi3._yen(gross_bp)
-            self._execute_exit_wobi3(fill, gross_bp, pnl_j, str(pre.get("reason") or ""), str(pre.get("tag") or ""), now)
-        elif pre.get("intent") == "ENTER":
-            self._execute_entry_wobi3(str(pre["side"]), snap, now, str(pre["reason"]), m, depth_bids, depth_asks)
+        self._tick_wobi3_maker(snap, now, m, depth_bids, depth_asks, common)
 
         # -------------------------------------------------------------
-        # 2. RUN BASE STRATEGY TICKS
+        # 2. RUN BASE STRATEGY TICKS (WOBI3 on_tick lives in _tick_wobi3_maker)
         # -------------------------------------------------------------
         res_ctrl = self.ctrl.on_tick(**common)
         res_wobi1 = self.wobi1.on_tick(**common)
         res_wobi2 = self.wobi2.on_tick(**common)
-        res_wobi3 = self.wobi3.on_tick(**common)
 
         # -------------------------------------------------------------
         # 3. CTRL EXECUTION
@@ -1079,13 +1270,6 @@ class TF2BWobi3DryRun:
                 else:
                     self.wobi2_rejection_cooldown_until = now + 8.0
 
-        # -------------------------------------------------------------
-        # 6. TF2B_WOBI3 ENTRY EVALUATION
-        # -------------------------------------------------------------
-        post = self.plan_wobi3_post_tick(res_wobi3, now, m)
-        if post.get("intent") == "ENTER":
-            self._execute_entry_wobi3(str(post["side"]), snap, now, str(post["reason"]), m, depth_bids, depth_asks)
-
     def _lane_block(self, name: str, strat: TF2BPStrategy, hist: List[Dict[str, Any]]) -> Dict[str, Any]:
         n = int(strat.total_trades)
         wr = (strat.win_trades / n) if n else 0.0
@@ -1139,7 +1323,15 @@ class TF2BWobi3DryRun:
             "elapsed_hours": round((time.time() - self.t0) / 3600.0, 3),
             "market_source": self.market_source,
             "wire": "NO",
-            "stack": "TF2BP × WOBI3 Pure Maker Trend-Extender (OFI Wall Depletion + Micro-Trailing + Pure Maker Anchoring)",
+            "fill": "BOARD_IMITATION",
+            "board": {
+                "posts": self.board_posts,
+                "cancels": self.board_cancels,
+                "fills": self.board_fills,
+                "working": self.quote_side,
+                "px": self.quote_px,
+            },
+            "stack": "TF2BP × WOBI3 Pure Maker Trend-Extender (wall-anchor + public_maker_fill)",
             "TF2B_WOBI3": w3,
             "TF2B_WOBI2": w2,
             "TF2B_WOBI_v1": w1,
@@ -1167,9 +1359,9 @@ class TF2BWobi3DryRun:
 
     def save_state(self) -> None:
         m = self.metrics()
-        tmp = STATE_PATH.with_suffix(".tmp")
+        tmp = self.state_path.with_suffix(".tmp")
         tmp.write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        tmp.replace(STATE_PATH)
+        tmp.replace(self.state_path)
         self.last_state_save = time.time()
 
     def send_discord_report(self, kind: str = "hourly") -> None:
@@ -1274,9 +1466,9 @@ class TF2BWobi3DryRun:
             _log(f"[DISCORD] Multicast warning: {exc}")
 
     def run(self) -> int:
-        _log("=== TF2B_WOBI3 DryRun START (WIRE=NO) ===")
+        _log(f"=== {self.lane_name} DryRun START (WIRE=NO) ===")
         _log(f"Market source: {self.market_source} | Report interval: {self.report_interval_sec:.0f}s")
-        PID_PATH.write_text(f"{os.getpid()}\n", encoding="utf-8")
+        self.pid_path.write_text(f"{os.getpid()}\n", encoding="utf-8")
 
         self.feed.start()
         self.save_state()
@@ -1313,7 +1505,7 @@ class TF2BWobi3DryRun:
                 # Hourly report: synchronized with WOBI1 (:04) and WOBI2 (:06) window
                 jst_now = datetime.now(JST)
                 current_hour = jst_now.hour
-                if current_hour != self.last_reported_hour and jst_now.minute >= 6:
+                if current_hour != self.last_reported_hour and jst_now.minute >= self.report_minute:
                     self.send_discord_report("hourly")
                     self.last_reported_hour = current_hour
                     self.last_report = now
@@ -1338,9 +1530,9 @@ class TF2BWobi3DryRun:
                 self.feed.stop()
             except Exception:
                 pass
-            if PID_PATH.exists():
-                PID_PATH.unlink(missing_ok=True)
-            _log("=== TF2B_WOBI3 DryRun STOPPED ===")
+            if self.pid_path.exists():
+                self.pid_path.unlink(missing_ok=True)
+            _log(f"=== {self.lane_name} DryRun STOPPED ===")
         return 0
 
 

@@ -17,7 +17,7 @@ Environment=MKL_NUM_THREADS=1
 Environment=DISABLE_STRATEGY_FACTORY=1
 Environment=AGY_MAX_ARENA_SLOTS=0
 # flock prevents overlap with another lab run / heavy research jobs
-ExecStart=/usr/bin/flock -n /tmp/agy-tape-feature-lab.lock /usr/bin/nice -n 19 /usr/bin/ionice -c 3 /home/azureuser/antigravity/venv/bin/python3 -u /home/azureuser/antigravity/scripts/research/tape_feature_lab/runner.py --stage all --hours 12
+ExecStart=/usr/bin/flock -n /tmp/agy-tape-feature-lab.lock /usr/bin/nice -n 19 /usr/bin/ionice -c 3 /home/azureuser/antigravity/venv/bin/python3 -u /home/azureuser/antigravity/scripts/research/tape_feature_lab/runner.py --stage all --hours 72 --discover --max-new-specs 5
 Nice=19
 IOSchedulingClass=idle
 CPUQuota=40%

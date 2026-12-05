@@ -57,7 +57,10 @@ from antigravity.quant_pipeline.run_dryrun_tf2b_wobi3 import (  # noqa: E402
     calculate_optimal_order_price,
     _log,
 )
-from scripts.unified.rule_hot_reloader import RuleHotReloader  # noqa: E402
+from scripts.unified.rule_hot_reloader import (  # noqa: E402
+    RuleHotReloader,
+    append_shadow_eval_event,
+)
 from scripts.unified.challenger_arena import (  # noqa: E402
     ChallengerArenaReloader,
     feature_snapshot,
@@ -66,6 +69,13 @@ from scripts.unified.challenger_arena import (  # noqa: E402
 from antigravity.quant_pipeline.distilled_policy import (  # noqa: E402
     apply_entry_skew,
     get_policy_lut,
+)
+from scripts.research.entry_ev_observer import (  # noqa: E402
+    extract_unified_post_features,
+    get_observer as _get_entry_ev_observer,
+)
+from scripts.research.position_ev_evaluator import (  # noqa: E402
+    get_position_ev_evaluator as _get_pos_ev,
 )
 
 ARENA_REGISTRY_PATH = AG / "data" / "strategies" / "challengers" / "arena_registry.json"
@@ -92,10 +102,12 @@ ML_AB_BASE_MAP = {
     "MS1x2_PROT_MLB": "MS1x2_PROT",
 }
 
-# GO 2026-11-22: elite 8 (MS1x2 LaneA/B kept for UNIFIED A/B; WOBIMM near-dup removed)
+# GO 2026-11-22: elite set (MS1x2 LaneA/B kept for UNIFIED A/B; WOBIMM near-dup removed)
+# GO 2026-12-01: pure-add MS1x2_PROT_MODEL_D (Model D Quote Skew + IH) — baseline untouched
 ELITE_ACTIVE_STRATEGIES: Tuple[str, ...] = (
     "MS1x2_PROT",
     "MS1x2_PROT_MLB",
+    "MS1x2_PROT_MODEL_D",
     "VR1_PROT",
     "VR1",
     "MS1_D1xS10_PROT",
@@ -237,15 +249,59 @@ def decide_strategy(
 ) -> Tuple[Optional[str], Optional[float], str]:
     """Decide (side, price, reason) for given strategy.
     
-    Supports Normal (`BASE`), Protected (`BASE_PROT`), and Lane-B (`BASE_PROT_MLB`).
-    Lane A (`*_PROT`) parameters are never mutated; MLB applies distilled LUT only.
+    Supports Normal (`BASE`), Protected (`BASE_PROT`), Lane-B (`BASE_PROT_MLB`),
+    and Model-D (`MS1x2_PROT_MODEL_D`).
+    Lane A (`MS1x2_PROT`) parameters are never mutated; MLB/MODEL_D are overlays only.
     """
+    is_model_d = strat_name.endswith("_MODEL_D") or strat_name == "MS1x2_PROT_MODEL_D"
     is_mlb = strat_name.endswith("_MLB")
-    core_name = ML_AB_BASE_MAP.get(strat_name, strat_name[:-4] if is_mlb else strat_name)
+    if is_model_d:
+        core_name = strat_name[: -len("_MODEL_D")] if strat_name.endswith("_MODEL_D") else "MS1x2_PROT"
+    else:
+        core_name = ML_AB_BASE_MAP.get(strat_name, strat_name[:-4] if is_mlb else strat_name)
     is_prot = core_name.endswith("_PROT")
     base_name = core_name[:-5] if is_prot else core_name
 
-    # Lane B: InventoryHazard exit before frozen PROT body
+    # Model D: InventoryHazard exit overlay (baseline PROT path unchanged for others)
+    if is_model_d and pos is not None:
+        age = now - pos.entry_time
+        ret_bp = (
+            ((mid - pos.entry_price) / pos.entry_price * 1e4)
+            if pos.side == "BUY"
+            else ((pos.entry_price - mid) / pos.entry_price * 1e4)
+        )
+        drawdown_bp = max(0.0, -ret_bp)
+        mfe_recovery_bp = max(0.0, float(pos.mfe_bp) + min(0.0, ret_bp))
+        try:
+            from antigravity.quant_pipeline.mm_model_d_policy import ModelDPolicy
+
+            # stateless thr check via module-level helper path — platform injects later
+            # for decide_strategy we evaluate IH with a throwaway policy (LUT only)
+            _pol = ModelDPolicy()
+            mode, p_h, cev = _pol.decide_ih_exit(
+                hold_sec=age,
+                drawdown_bp=drawdown_bp,
+                mfe_recovery_bp=mfe_recovery_bp,
+                mae_bp=float(getattr(pos, "mae_bp", 0.0) or 0.0),
+            )
+        except Exception:
+            mode, p_h, cev = None, 0.0, 0.0
+        if mode in ("CROSS", "MAKER"):
+            exit_side = "SELL" if pos.side == "BUY" else "BUY"
+            if mode == "CROSS":
+                exit_px = bb if exit_side == "SELL" else ba
+                tag = "MODEL_D_IH_EXIT_CROSS"
+            else:
+                exit_px = ba if exit_side == "SELL" else bb
+                tag = "MODEL_D_IH_EXIT_MAKER"
+            return (
+                exit_side,
+                exit_px,
+                f"{tag} (p={p_h:.3f} cev={cev:+.2f} ret={ret_bp:+.2f}bp)",
+            )
+
+    # Lane B: InventoryHazard ContEV OR p exit (EXIT_HAZARD only; never entry veto)
+    # CROSS: p>=0.65 emergency cross LIMIT; MAKER: ContEV<0 & p<0.65 passive LIMIT
     if is_mlb and pos is not None:
         age = now - pos.entry_time
         ret_bp = (
@@ -256,14 +312,48 @@ def decide_strategy(
         drawdown_bp = max(0.0, -ret_bp)
         mfe_recovery_bp = max(0.0, float(pos.mfe_bp) + min(0.0, ret_bp))
         try:
-            lut = get_policy_lut()
-            hit, p_h = lut.should_hazard_exit(age, drawdown_bp, mfe_recovery_bp)
+            from antigravity.quant_pipeline.distilled_policy import decide_ih_exit_mode
+
+            mode, p_h, cev = decide_ih_exit_mode(
+                age, drawdown_bp, mfe_recovery_bp, lut=get_policy_lut()
+            )
         except Exception:
-            hit, p_h = False, 0.0
-        if hit:
+            mode, p_h, cev = None, 0.0, 0.0
+        if mode in ("CROSS", "MAKER"):
             exit_side = "SELL" if pos.side == "BUY" else "BUY"
-            exit_px = bb if exit_side == "SELL" else ba
-            return exit_side, exit_px, f"ML_INVENTORY_HAZARD_EXIT (p={p_h:.3f} ret={ret_bp:+.2f}bp)"
+            if mode == "CROSS":
+                # Unfavorable touch → taker/cross LIMIT
+                exit_px = bb if exit_side == "SELL" else ba
+                tag = "ML_INVENTORY_HAZARD_EXIT_CROSS"
+            else:
+                # Passiveing maker LIMIT (opposite-side touch; no forced-cross slip path)
+                exit_px = ba if exit_side == "SELL" else bb
+                tag = "ML_INVENTORY_HAZARD_EXIT_MAKER"
+            try:
+                append_shadow_eval_event(
+                    {
+                        "event": "DRYRUN_IH_EXIT",
+                        "rule_id": "ML_INVENTORY_HAZARD_EXIT",
+                        "strategy": strat_name,
+                        "mode": mode,
+                        "p_hardstop": float(p_h),
+                        "continuation_ev_bp": float(cev) if cev == cev else None,
+                        "hold_sec": float(age),
+                        "drawdown_bp": float(drawdown_bp),
+                        "mfe_recovery_bp": float(mfe_recovery_bp),
+                        "ret_bp": float(ret_bp),
+                        "decision": mode,
+                        "ab_epoch": "IH_CONTEV_PHASE_BC_V1",
+                    },
+                    path=SHADOW_EVAL_LOG,
+                )
+            except Exception:
+                pass
+            return (
+                exit_side,
+                exit_px,
+                f"{tag} (p={p_h:.3f} cev={cev:+.2f} ret={ret_bp:+.2f}bp)",
+            )
 
     wobi = float(m.get("wobi") or 0.0)
     ofi = float(m.get("recent_ofi") or 0.0)
@@ -487,6 +577,8 @@ def _apply_mlb_entry_skew(
 def _get_category(name: str) -> str:
     if name.startswith("CH_"):
         return "Challenger [Arena]"
+    if name.endswith("_MODEL_D") or name == "MS1x2_PROT_MODEL_D":
+        return "Legacy [PROT+MODEL_D]"
     if name.endswith("_MLB"):
         return "Legacy [PROT+ML_B]"
     is_prot = name.endswith("_PROT")
@@ -523,7 +615,11 @@ class UnifiedDryrunPlatform:
 
         # Elite-only active set (GO 2026-11-21). decide_strategy still knows full BASE set.
         # Lane A baseline (MS1x2_PROT) remains parameter-frozen.
+        # Model D is a pure-add overlay lane (does not mutate MS1x2_PROT).
         self.strat_names: List[str] = list(ELITE_ACTIVE_STRATEGIES)
+        from antigravity.quant_pipeline.mm_model_d_policy import ModelDPolicy
+
+        self.model_d_policy = ModelDPolicy()
 
         self.positions: Dict[str, Optional[Position]] = {name: None for name in self.strat_names}
         self.working_orders: Dict[str, Optional[WorkingOrder]] = {name: None for name in self.strat_names}
@@ -537,9 +633,13 @@ class UnifiedDryrunPlatform:
                 name=name,
                 category=_get_category(name),
                 description=(
-                    f"{name} (PROT+ML distilled LUT Lane-B)"
-                    if name.endswith("_MLB")
-                    else f"{name} ({'急落回避+CAP' if name.endswith('_PROT') else '通常'})"
+                    f"{name} (PROT+ModelD QuoteSkew+IH)"
+                    if (name.endswith("_MODEL_D") or name == "MS1x2_PROT_MODEL_D")
+                    else (
+                        f"{name} (PROT+ML distilled LUT Lane-B)"
+                        if name.endswith("_MLB")
+                        else f"{name} ({'急落回避+CAP' if name.endswith('_PROT') else '通常'})"
+                    )
                 ),
             )
             for name in self.strat_names
@@ -755,14 +855,16 @@ class UnifiedDryrunPlatform:
                     }
                     is_shadow_veto, veto_rule_id = self.shadow_reloader.evaluate_shadow_veto(shadow_features)
                     if is_shadow_veto:
-                        SHADOW_EVAL_LOG.parent.mkdir(parents=True, exist_ok=True)
-                        with SHADOW_EVAL_LOG.open("a", encoding="utf-8") as _sfp:
-                            _sfp.write(json.dumps({
+                        append_shadow_eval_event(
+                            {
+                                "event": "DRYRUN_SHADOW_VETO",
                                 "time": _format_iso(now_sec),
                                 "is_shadow_veto": True,
                                 "veto_rule_id": veto_rule_id,
                                 "features": shadow_features,
-                            }) + "\n")
+                            },
+                            path=SHADOW_EVAL_LOG,
+                        )
                 except Exception:
                     pass
 
@@ -912,6 +1014,27 @@ class UnifiedDryrunPlatform:
                         entry_fill_src=src,
                     )
                     st.current_pos = SIZE_BTC if fill_side == "BUY" else -SIZE_BTC
+                    # EntryEV observe-only (does not alter fill)
+                    try:
+                        ofi_now = float(m.get("recent_ofi") or 0.0) if isinstance(m, dict) else 0.0
+                        _get_entry_ev_observer().on_fill_result(
+                            source="UNIFIED",
+                            strategy_id=name,
+                            filled=True,
+                            now=now,
+                            entry_px=fill_px,
+                            current_ofi_1s=ofi_now,
+                        )
+                        _get_pos_ev().on_fill(
+                            source="UNIFIED",
+                            strategy_id=name,
+                            side=fill_side,
+                            entry_px=fill_px,
+                            now=now,
+                            group="UNIFIED",
+                        )
+                    except Exception:
+                        pass
                 else:
                     # Exit maker: same ToxicFillBias as entry (refuse keeps position)
                     mom_1s = self._mid_mom_1s_bp(now, mid)
@@ -976,6 +1099,17 @@ class UnifiedDryrunPlatform:
                     self._record_trade(name, pos, exit_wo, ret_bp, pnl_jpy, hold_s, now, exit_fill_src=src)
                     self.positions[name] = None
                     st.current_pos = 0.0
+                    try:
+                        _get_entry_ev_observer().on_path_outcome(
+                            source="UNIFIED",
+                            strategy_id=name,
+                            realized_pnl_bp=ret_bp,
+                            now=now,
+                            mid=mid,
+                        )
+                        _get_pos_ev().on_close(source="UNIFIED", strategy_id=name)
+                    except Exception:
+                        pass
 
                 self.working_orders[name] = None
                 st.working_side = ""
@@ -989,6 +1123,29 @@ class UnifiedDryrunPlatform:
             cur_ret = ((mid - pos.entry_price) / pos.entry_price * 1e4) if pos.side == "BUY" else ((pos.entry_price - mid) / pos.entry_price * 1e4)
             pos.mfe_bp = max(pos.mfe_bp, cur_ret)
             pos.mae_bp = max(pos.mae_bp, -cur_ret)
+            try:
+                _get_entry_ev_observer().on_mark(
+                    source="UNIFIED", strategy_id=name, mid=mid, now=now
+                )
+            except Exception:
+                pass
+            # PositionEV SHADOW-only (never alters exit decision)
+            try:
+                _get_pos_ev().on_tick(
+                    source="UNIFIED",
+                    strategy_id=name,
+                    mid=mid,
+                    now=now,
+                    mfe_bp=float(pos.mfe_bp),
+                    mae_bp=-float(pos.mae_bp),  # platform stores adverse magnitude
+                    group="UNIFIED",
+                    bb=bb,
+                    ba=ba,
+                    m=m if isinstance(m, dict) else {},
+                    flow=flow if isinstance(flow, dict) else {},
+                )
+            except Exception:
+                pass
 
         # Decide new target order / action (challengers clone base + entry gates)
         chal = self.challenger_reloader.get(name) if name.startswith("CH_") else None
@@ -1025,7 +1182,7 @@ class UnifiedDryrunPlatform:
                     or rs.startswith("SL")
                     or "CAP_EXIT" in rs
                     or "TIMEOUT_EXIT" in rs
-                    or "ML_INVENTORY_HAZARD_EXIT" in rs
+                    or "ML_INVENTORY_HAZARD_EXIT_CROSS" in rs
                 )
                 if (
                     not forced
@@ -1043,6 +1200,31 @@ class UnifiedDryrunPlatform:
             target_side, target_px, reason = _apply_mlb_entry_skew(
                 True, target_side, target_px, reason, bb, ba, mid, micro_skew_bp
             )
+        # Model D causal Quote Skew (no veto): deepen quote when danger >= past rolling p75
+        if pos is None and (name.endswith("_MODEL_D") or name == "MS1x2_PROT_MODEL_D"):
+            if target_side is not None and target_px is not None and reason not in ("PULL", "UNKNOWN"):
+                ts2, px2, suffix, _skewed = self.model_d_policy.decide_entry_skew(
+                    side=target_side,
+                    px=float(target_px),
+                    bb=bb,
+                    ba=ba,
+                    mid=mid,
+                    flow=flow if isinstance(flow, dict) else {},
+                    micro_skew_bp=float(micro_skew_bp),
+                )
+                if suffix:
+                    target_side, target_px, reason = ts2, px2, f"{reason}{suffix}"
+            else:
+                # still observe danger causally when flat/no quote
+                self.model_d_policy.decide_entry_skew(
+                    side=None,
+                    px=None,
+                    bb=bb,
+                    ba=ba,
+                    mid=mid,
+                    flow=flow if isinstance(flow, dict) else {},
+                    micro_skew_bp=float(micro_skew_bp),
+                )
 
         # Immediate aggressive TAKER CROSS EXIT (MAX_HOLD, SL, PROT, ML hazard)
         if pos is not None and target_side is not None and target_px is not None:
@@ -1051,10 +1233,19 @@ class UnifiedDryrunPlatform:
                 or "MAX_HOLD" in reason
                 or "CAP_EXIT" in reason
                 or "TIMEOUT_EXIT" in reason
-                or "ML_INVENTORY_HAZARD_EXIT" in reason
+                or "ML_INVENTORY_HAZARD_EXIT_CROSS" in reason
+                or "MODEL_D_IH_EXIT_CROSS" in reason
+                or (
+                    "ML_INVENTORY_HAZARD_EXIT" in reason
+                    and "MAKER" not in reason
+                    and "CROSS" not in reason
+                )  # legacy tag → cross
                 or (pos.side == "BUY" and target_side == "SELL" and target_px <= bb)
                 or (pos.side == "SELL" and target_side == "BUY" and target_px >= ba)
             )
+            # MAKER IH exit: resting LIMIT (no CrossExitSlip)
+            if "ML_INVENTORY_HAZARD_EXIT_MAKER" in reason or "MODEL_D_IH_EXIT_MAKER" in reason:
+                is_cross_exit = False
             # Ensure TP and RESTING limit orders are treated as resting maker orders
             if is_cross_exit and not reason.startswith("TP") and not reason.startswith("RESTING"):
                 fill_px = float(target_px)
@@ -1093,6 +1284,17 @@ class UnifiedDryrunPlatform:
                 if dd > st.max_drawdown_bp:
                     st.max_drawdown_bp = dd
 
+                try:
+                    _get_entry_ev_observer().on_path_outcome(
+                        source="UNIFIED",
+                        strategy_id=name,
+                        realized_pnl_bp=ret_bp,
+                        now=now,
+                        mid=mid,
+                    )
+                    _get_pos_ev().on_close(source="UNIFIED", strategy_id=name)
+                except Exception:
+                    pass
                 exit_wo = WorkingOrder(
                     order_id=f"ORD_EXIT_{name}_{now:.3f}",
                     side=fill_side,
@@ -1126,6 +1328,19 @@ class UnifiedDryrunPlatform:
         if target_side is None or target_px is None:
             # Cancel / Pull working order (RTT window kept inside HonestPaperBook)
             if wo is not None:
+                # EntryEV: unfilled cancel (entry posts only)
+                if pos is None:
+                    try:
+                        ofi_now = float(m.get("recent_ofi") or 0.0) if isinstance(m, dict) else 0.0
+                        _get_entry_ev_observer().on_fill_result(
+                            source="UNIFIED",
+                            strategy_id=name,
+                            filled=False,
+                            now=now,
+                            current_ofi_1s=ofi_now,
+                        )
+                    except Exception:
+                        pass
                 paper.request_cancel(wo.side, now)
                 self.working_orders[name] = None
                 st.working_side = ""
@@ -1149,6 +1364,29 @@ class UnifiedDryrunPlatform:
                 # Join queue immediately so subsequent prints can eat ahead
                 lv = bids_lv if target_side == "BUY" else asks_lv
                 paper.post(target_side, float(target_px), SIZE_BTC, lv, now)
+                # EntryEV POST snapshot (entry only; exit posts excluded)
+                if pos is None:
+                    try:
+                        feats = extract_unified_post_features(
+                            m=m if isinstance(m, dict) else {},
+                            flow=flow if isinstance(flow, dict) else {},
+                            bb=bb,
+                            ba=ba,
+                            mid=mid,
+                            mid_hist=list(self.mid_hist),
+                            now=now,
+                            micro_skew_bp=micro_skew_bp,
+                        )
+                        _get_entry_ev_observer().on_post(
+                            source="UNIFIED",
+                            strategy_id=name,
+                            side=target_side,
+                            features=feats,
+                            posted=True,
+                            now=now,
+                        )
+                    except Exception:
+                        pass
 
     def _fetch_board_snapshot(self, now_sec: float) -> Tuple[float, float, float]:
         latest_file = AG / "data" / "market_feeder" / "latest.json"

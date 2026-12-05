@@ -38,6 +38,8 @@ class LivePaperTrader:
         max_hold_sec: float = 1800.0,
         daily_loss_limit_jpy: float = 300.0,
         max_consecutive_losses: int = 4,
+        max_closed_trades: Optional[int] = None,
+        allow_adaptive: bool = True,
     ):
         self.strategy_path = strategy_path
         self.product_code = product_code
@@ -49,9 +51,12 @@ class LivePaperTrader:
         self.max_hold_sec = max_hold_sec
         self.daily_loss_limit_jpy = daily_loss_limit_jpy
         self.max_consecutive_losses = max_consecutive_losses
+        self.max_closed_trades = max_closed_trades
+        self.allow_adaptive = allow_adaptive
         self.consecutive_losses = 0
         self.is_halted = False
         self.halt_reason = ""
+        self.stop_requested = False
 
         # bitFlyerクライアント初期化
         self.client = BitFlyerClient(enable_real_trading=enable_real_trading)
@@ -364,6 +369,17 @@ class LivePaperTrader:
         self.trades_history.append(trade_record)
         self._save_trade_history()
 
+        # CSR-573/574: hard stop after N closed round-trips (micro soak)
+        if self.max_closed_trades is not None and len(self.trades_history) >= int(self.max_closed_trades):
+            self.is_halted = True
+            self.stop_requested = True
+            self.halt_reason = f"max_closed_trades={self.max_closed_trades}"
+            print(
+                f"[LiveTrader] 🛑 MICRO_SOAK_DONE closed={len(self.trades_history)} "
+                f"limit={self.max_closed_trades}",
+                flush=True,
+            )
+
         # 連続損失（連敗）トラッキング & サーキットブレーカー判定
         if pnl < 0:
             self.consecutive_losses += 1
@@ -388,8 +404,8 @@ class LivePaperTrader:
         self.entry_price = 0.0
         self.entry_time = 0.0
 
-        # 自律適応マネージャーによるリアルタイム成績評価 ＆ 自動改善チェック
-        if self.adaptive_manager.should_evaluate(self.trades_history):
+        # 自律適応マネージャー（micro soak では禁止 — 戦略差し替えで検証対象が変わる）
+        if self.allow_adaptive and self.adaptive_manager.should_evaluate(self.trades_history):
             current_info = {
                 "strategy_id": getattr(self.strategy, "name", "live_strategy"),
                 "name": self.strategy.name,
@@ -456,6 +472,7 @@ class LivePaperTrader:
         print(f"日次損失上限: -{abs(self.daily_loss_limit_jpy):.1f} 円 (サーキットブレーカー)", flush=True)
         print(f"連続損失上限: {self.max_consecutive_losses} 回 (サーキットブレーカー)", flush=True)
         print(f"最大保有時間: {self.max_hold_sec:.0f} 秒 (タイムアウト)", flush=True)
+        print(f"最大決済数  : {self.max_closed_trades if self.max_closed_trades is not None else '無制限'}", flush=True)
         print(f"監視間隔    : {self.poll_interval_sec} 秒", flush=True)
         print(f"仮想初期資金: {self.virtual_cash_jpy:,.0f} 円", flush=True)
         print(f"通知間隔    : {self.hourly_interval_sec / 3600:.1f} 時間ごと", flush=True)
@@ -503,6 +520,10 @@ class LivePaperTrader:
                     )
                     self.last_hourly_report_time = time.time()
 
+                if self.stop_requested or self.is_halted:
+                    print(f"\n[LiveTrader] 停止: {self.halt_reason or 'stop_requested'}", flush=True)
+                    break
+
                 if max_steps and step >= max_steps:
                     print(f"\n[LiveTrader] 指定ステップ数 ({max_steps}) に到達したため終了します。")
                     break
@@ -513,7 +534,22 @@ class LivePaperTrader:
             print("\n[LiveTrader] ユーザーによって中断されました (Ctrl+C)")
 
         finally:
+            self.flatten_if_open(reason="SESSION_END_FLATTEN")
             self._print_summary()
+
+    def flatten_if_open(self, reason: str = "FLATTEN") -> None:
+        """Open position があれば成行決済（micro soak 終了・緊急用）。"""
+        if abs(self.virtual_position_btc) < 1e-12:
+            return
+        try:
+            ticker = self.client.get_ticker(self.product_code) if hasattr(self.client, "get_ticker") else None
+        except Exception:
+            ticker = None
+        price = self.entry_price
+        if ticker and isinstance(ticker, dict):
+            price = float(ticker.get("ltp") or ticker.get("best_bid") or price)
+        print(f"[LiveTrader] flatten_if_open reason={reason} pos={self.virtual_position_btc}", flush=True)
+        self._close_position(price, reason, ticker=ticker if isinstance(ticker, dict) else None)
 
     def _print_summary(self):
         """終了時のサマリーレポート表示"""

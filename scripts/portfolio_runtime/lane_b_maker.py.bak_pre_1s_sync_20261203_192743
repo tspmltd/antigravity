@@ -1,0 +1,1357 @@
+# -*- coding: utf-8 -*-
+"""Lane B — P1 (MS1+CSR-521) + P2 (VR1+3-State) M1 independent slots (SHADOW).
+
+Gate-v2 verified research ports from csr_winners_v2_reaudit / p1_p2_stress_and_parity_v2.
+Legacy Model-D / D2xS10 paths disabled (ENABLE_LEGACY_LANE_B=False).
+
+Shadow only: WIRE=NO LIVE=OFF AUTO_APPLY_LIVE=False ENABLE_REAL_TRADING=False.
+FLATTEN_HARD / soft-60s fallback emit TAKER intents for shadow accounting only —
+they are never applied to a live venue from this module.
+"""
+from __future__ import annotations
+
+WIRE = "NO"
+ENFORCE = 0
+LIVE = "OFF"
+AUTO_APPLY = False
+AUTO_APPLY_LIVE = False
+AUTO_APPLY_LIVE_LANE_B = False
+ENABLE_REAL_TRADING = False
+ENABLE_LEGACY_LANE_B = False  # Model-D / D2 disabled
+assert (
+    WIRE == "NO"
+    and ENFORCE == 0
+    and LIVE == "OFF"
+    and AUTO_APPLY is False
+    and AUTO_APPLY_LIVE is False
+    and AUTO_APPLY_LIVE_LANE_B is False
+    and ENABLE_REAL_TRADING is False
+    and ENABLE_LEGACY_LANE_B is False
+), "GOVERNANCE_VIOLATION"
+
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Any, Deque, Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+
+from scripts.portfolio_runtime import ORDER_SIZE_BTC
+from scripts.portfolio_runtime.contracts import OrderIntentMeta
+
+# ---- Frozen Gate-v2 params ----
+SID_P1 = "P1_MS1_CSR521"
+SID_P2 = "P2_VR1_3STATE"
+LANE_B_STRATEGIES: Tuple[str, ...] = (SID_P1, SID_P2)
+
+LANE_B_UNIT_BTC = float(ORDER_SIZE_BTC)  # 0.001
+LANE_B_MAX_PER_STRAT = 0.001
+LANE_B_MAX_GROSS = 0.002  # M1: ±1 per slot → gross ≤ 0.002
+
+WOBI_TH = 0.20
+SPREAD_MIN_MS1 = 1.25
+CANCEL_SPIKE_MAX = 0.85
+STICKY_S = 5.0
+
+P1_TP_BP = 1.5
+P1_T_UNWIND = 15.0
+P1_U_TH = 2.0
+P1_HS_BP = 10.0
+
+P2_STRETCH = 28.0
+P2_HS_BP = 10.0  # Train-selected compact best
+P2_TP_BP = 2.0
+P2_WOBI_TH = 0.15
+P2_SPREAD_MIN = 2.0
+
+REPEG_MIN_INTERVAL_S = 1.0  # Δtip ≥ 1 JPY + ≥1s
+EXIT_WAIT_S = 60.0
+ENTRY_COOLDOWN_S = 30.0
+LATENCY_BARS = 1
+QUEUE_NEED = 0.011
+SIZE_BTC = LANE_B_UNIT_BTC
+C_TAKER_SHADOW = 1.25  # shadow PnL accounting only
+MAX_HOLD_S = 600.0
+L0_PROTECT_S = 15.0
+
+# Backward-compat aliases for mm_agent_pass_honest_bt / legacy imports
+TP_BP = P1_TP_BP
+SL_BP = -P1_HS_BP  # HardStop magnitude (was -4.0 pre-parity)
+SPREAD_MIN_BP = SPREAD_MIN_MS1
+
+assert ENABLE_LEGACY_LANE_B is False
+
+
+def _pnl_bp(side: str, entry: float, mark: float) -> float:
+    if entry <= 0 or mark <= 0:
+        return 0.0
+    if side == "BUY":
+        return (mark - entry) / entry * 1e4
+    return (entry - mark) / entry * 1e4
+
+
+def _pnl_signed(side: float, entry: float, mark: float) -> float:
+    if entry <= 0 or mark <= 0 or side == 0:
+        return 0.0
+    if side > 0:
+        return (mark - entry) / entry * 1e4
+    return (entry - mark) / entry * 1e4
+
+
+def _post_only_ok(*, side: str, px: float, bb: float, ba: float) -> bool:
+    if px <= 0 or bb <= 0 or ba <= bb:
+        return False
+    if side == "BUY":
+        return px <= bb + 1e-9
+    if side == "SELL":
+        return px >= ba - 1e-9
+    return False
+
+
+def maker_exit_px(side: str, bb: float, ba: float) -> float:
+    """Long exits SELL@ask; short exits BUY@bid."""
+    return float(ba) if side == "BUY" else float(bb)
+
+
+@dataclass
+class LaneBQuote:
+    strategy_id: str
+    side: str
+    price: float
+    size_btc: float
+    post_only: bool = True
+    reason: str = ""
+    posted_ts: float = 0.0
+    kind: str = "ENTRY"  # ENTRY | TP | FLATTEN_SOFT | FLATTEN_HARD
+    q_left: float = QUEUE_NEED - SIZE_BTC
+    entry_bar_i: int = -1
+
+
+@dataclass
+class LaneBLeg:
+    side: str
+    entry_px: float
+    entry_ts: float
+    size_btc: float = LANE_B_UNIT_BTC
+    mfe_bp: float = 0.0
+    mae_bp: float = 0.0
+    flatten: bool = False
+    flatten_reason: str = ""
+    soft_t0: float = -1e18
+    path_min: float = 0.0
+    path_max: float = 0.0
+    entry_cost_bp: float = 0.0
+
+
+@dataclass
+class ReplayTrade:
+    strategy_id: str
+    side: float
+    entry_ts: float
+    exit_ts: float
+    entry_px: float
+    exit_px: float
+    net_bp: float
+    exit_kind: str
+    hold_s: float
+    maker_exit: bool
+
+
+@dataclass
+class LaneBMetrics:
+    lane_b_quotes: int = 0
+    lane_b_entries: int = 0
+    lane_b_maker_exits: int = 0
+    lane_b_taker_exits: int = 0
+    lane_b_repeg_count: int = 0
+    lane_b_taker_orders: int = 0
+    lane_b_net_pnl_bp: float = 0.0
+    lane_b_net_btc: float = 0.0
+    lane_b_gross_btc: float = 0.0
+    lane_b_blocked_cross: int = 0
+    auto_apply_live: bool = False
+    strategy_ids: Tuple[str, ...] = LANE_B_STRATEGIES
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "lane_b_quotes": self.lane_b_quotes,
+            "lane_b_entries": self.lane_b_entries,
+            "lane_b_maker_exits": self.lane_b_maker_exits,
+            "lane_b_taker_exits": self.lane_b_taker_exits,
+            "lane_b_repeg_count": self.lane_b_repeg_count,
+            "lane_b_taker_orders": self.lane_b_taker_orders,
+            "lane_b_net_pnl_bp": self.lane_b_net_pnl_bp,
+            "lane_b_net_btc": self.lane_b_net_btc,
+            "lane_b_gross_btc": self.lane_b_gross_btc,
+            "lane_b_blocked_cross": self.lane_b_blocked_cross,
+            "AUTO_APPLY_LIVE_LANE_B": False,
+            "ENABLE_REAL_TRADING": False,
+            "ENABLE_LEGACY_LANE_B": False,
+            "WIRE": WIRE,
+            "LIVE": LIVE,
+            "strategies": list(self.strategy_ids),
+            "p1": {
+                "t_unwind": P1_T_UNWIND,
+                "hs_bp": P1_HS_BP,
+                "u_th": P1_U_TH,
+                "tp_bp": P1_TP_BP,
+            },
+            "p2": {
+                "stretch": P2_STRETCH,
+                "hs_bp": P2_HS_BP,
+                "tp_bp": P2_TP_BP,
+            },
+        }
+
+
+@dataclass
+class LaneBStepResult:
+    intents: List[OrderIntentMeta] = field(default_factory=list)
+    quotes: List[LaneBQuote] = field(default_factory=list)
+    actions: List[str] = field(default_factory=list)
+    metrics: LaneBMetrics = field(default_factory=LaneBMetrics)
+    per_strategy_net: Dict[str, float] = field(default_factory=dict)
+    trades: List[ReplayTrade] = field(default_factory=list)
+
+
+class PostOnlyMakerRouter:
+    """M1 inventory: each strategy ≤ 0.001; gross ≤ 0.002."""
+
+    def __init__(
+        self,
+        *,
+        unit_btc: float = LANE_B_UNIT_BTC,
+        max_per_strat: float = LANE_B_MAX_PER_STRAT,
+        max_gross: float = LANE_B_MAX_GROSS,
+        strategies: Sequence[str] = LANE_B_STRATEGIES,
+    ) -> None:
+        self.unit_btc = float(unit_btc)
+        self.max_per_strat = float(max_per_strat)
+        self.max_gross = float(max_gross)
+        self.strategies = tuple(strategies)
+        self.legs: Dict[str, Optional[LaneBLeg]] = {s: None for s in self.strategies}
+        self.working: Dict[str, Optional[LaneBQuote]] = {s: None for s in self.strategies}
+        self.last_repeg_ts: Dict[str, float] = {s: 0.0 for s in self.strategies}
+        self.cooldown_until: Dict[str, float] = {s: -1e18 for s in self.strategies}
+
+    @property
+    def lane_b_net_btc(self) -> float:
+        net = 0.0
+        for leg in self.legs.values():
+            if leg is None:
+                continue
+            net += leg.size_btc if leg.side == "BUY" else -leg.size_btc
+        return float(net)
+
+    @property
+    def lane_b_gross_btc(self) -> float:
+        return float(
+            sum(abs(leg.size_btc) for leg in self.legs.values() if leg is not None)
+        )
+
+    def can_open(self, sid: str, now: float) -> bool:
+        if self.legs.get(sid) is not None:
+            return False
+        if now < self.cooldown_until.get(sid, -1e18):
+            return False
+        if self.lane_b_gross_btc + self.unit_btc > self.max_gross + 1e-12:
+            return False
+        return True
+
+    def accept_quote(self, q: LaneBQuote, *, bb: float, ba: float) -> Tuple[bool, str]:
+        if q.kind == "FLATTEN_HARD":
+            # Market cross — not post-only
+            if q.post_only:
+                return False, "hard_must_not_be_post_only"
+            return True, "ok"
+        if not q.post_only:
+            # Soft fallback taker allowed only as FLATTEN_SOFT timeout path
+            if q.kind != "FLATTEN_SOFT" or "SOFT_60S_TAKER" not in q.reason:
+                return False, "post_only_required"
+            return True, "ok"
+        if not _post_only_ok(side=q.side, px=q.price, bb=bb, ba=ba):
+            return False, "would_cross"
+        if q.kind == "ENTRY" and self.legs.get(q.strategy_id) is not None:
+            return False, "inventory_cap"
+        if abs(q.size_btc) > self.max_per_strat + 1e-12:
+            return False, "per_strat_cap"
+        return True, "ok"
+
+
+# ---------------------------------------------------------------------------
+# Causal feature helpers (1s bar / tip)
+# ---------------------------------------------------------------------------
+
+
+def _window_first(ts: np.ndarray, mid: np.ndarray, win_s: float) -> np.ndarray:
+    n = len(ts)
+    out = np.full(n, np.nan)
+    j = 0
+    for i in range(n):
+        tcut = ts[i] - win_s
+        while j < i and ts[j] < tcut:
+            j += 1
+        out[i] = mid[j]
+    return out
+
+
+def _window_sum(ts: np.ndarray, x: np.ndarray, win_s: float) -> np.ndarray:
+    n = len(ts)
+    out = np.zeros(n)
+    c = np.concatenate([[0.0], np.cumsum(x)])
+    j = 0
+    for i in range(n):
+        tcut = ts[i] - win_s
+        while j < i and ts[j] < tcut:
+            j += 1
+        out[i] = c[i + 1] - c[j]
+    return out
+
+
+def build_ms1_edge(
+    *,
+    ofi: np.ndarray,
+    wobi: np.ndarray,
+    spread_bp: np.ndarray,
+    cancel_spike: Optional[np.ndarray] = None,
+    ts: Optional[np.ndarray] = None,
+) -> np.ndarray:
+    """P1 entry: WOBI≥0.20 ∩ OFI aligned ∧ spread≥1.25 ∧ cancel<0.85 ∧ sticky 5s."""
+    n = len(ofi)
+    if cancel_spike is None:
+        cancel_spike = np.zeros(n)
+    raw = np.zeros(n)
+    long_ok = (
+        (ofi > 0)
+        & (wobi >= WOBI_TH)
+        & (spread_bp >= SPREAD_MIN_MS1)
+        & (cancel_spike < CANCEL_SPIKE_MAX)
+    )
+    short_ok = (
+        (ofi < 0)
+        & (wobi <= -WOBI_TH)
+        & (spread_bp >= SPREAD_MIN_MS1)
+        & (cancel_spike < CANCEL_SPIKE_MAX)
+    )
+    raw[long_ok] = 1.0
+    raw[short_ok] = -1.0
+    out = np.zeros(n)
+    last_s = 0.0
+    last_t = -1e18
+    use_ts = ts is not None
+    for i in range(n):
+        if raw[i] != 0:
+            last_s = float(raw[i])
+            last_t = float(ts[i]) if use_ts else float(i)
+        now_t = float(ts[i]) if use_ts else float(i)
+        if now_t - last_t <= STICKY_S and last_s != 0.0 and spread_bp[i] >= SPREAD_MIN_MS1:
+            out[i] = last_s
+    return out
+
+
+def build_vr1_edge(
+    *,
+    stretch_bp: np.ndarray,
+    ofi: np.ndarray,
+    wobi: np.ndarray,
+    spread_bp: np.ndarray,
+    dry10: np.ndarray,
+    stretch_th: float = P2_STRETCH,
+) -> np.ndarray:
+    """P2 VR1: stretch extreme + (join or snap) ∧ sticky 5s."""
+    n = len(stretch_bp)
+    sp = spread_bp >= P2_SPREAD_MIN
+    dry = dry10 > 0.5
+    raw = np.zeros(n)
+    buy_join = sp & (ofi > 0) & (wobi >= P2_WOBI_TH) & (stretch_bp <= -stretch_th)
+    sell_join = sp & (ofi < 0) & (wobi <= -P2_WOBI_TH) & (stretch_bp >= stretch_th)
+    buy_snap = sp & dry & (stretch_bp <= -stretch_th) & (ofi > 0)
+    sell_snap = sp & dry & (stretch_bp >= stretch_th) & (ofi < 0)
+    raw[buy_join | buy_snap] = 1.0
+    raw[sell_join | sell_snap] = -1.0
+    out = np.zeros(n)
+    last_s = 0.0
+    last_i = -10**9
+    for i in range(n):
+        if raw[i] != 0:
+            last_s = float(raw[i])
+            last_i = i
+        if i - last_i <= 5 and last_s != 0.0 and sp[i]:
+            out[i] = last_s
+    return out
+
+
+def build_stretch_and_dry(bar: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
+    ts, mid, buy, sell = bar["ts"], bar["mid"], bar["buy"], bar["sell"]
+    n = len(ts)
+    m1 = _window_first(ts, mid, 60.0)
+    m5 = _window_first(ts, mid, 300.0)
+    m15 = _window_first(ts, mid, 900.0)
+    ret1 = np.zeros(n)
+    ret5 = np.zeros(n)
+    ret15 = np.zeros(n)
+    ok = (mid > 0) & (m1 > 0)
+    ret1[ok] = (mid[ok] - m1[ok]) / m1[ok] * 1e4
+    ok5 = (mid > 0) & (m5 > 0)
+    ret5[ok5] = (mid[ok5] - m5[ok5]) / m5[ok5] * 1e4
+    ok15 = (mid > 0) & (m15 > 0)
+    ret15[ok15] = (mid[ok15] - m15[ok15]) / m15[ok15] * 1e4
+    stretch = np.where(
+        np.abs(ret1) >= np.abs(ret5),
+        np.where(np.abs(ret1) >= np.abs(ret15), ret1, ret15),
+        np.where(np.abs(ret5) >= np.abs(ret15), ret5, ret15),
+    )
+    v10 = _window_sum(ts, buy + sell, 10.0)
+    v300 = _window_sum(ts, buy + sell, 300.0)
+    dry = (v10 <= 0.5 * (v300 / 300.0) * 10.0).astype(np.float64)
+    return stretch, dry
+
+
+def build_ofi_wobi(bar: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray, Any]:
+    """Match mm_agent_pass_honest_bt proxies used by csr build_package_features."""
+    from scripts.research.factor_decomposition_bt import compute_factors
+    from scripts.research.mm_agent_pass_honest_bt import build_mm_features
+
+    fac = compute_factors(bar)
+    mm = build_mm_features(bar, fac)
+    return mm["ofi"], mm["wobi"], fac
+
+
+# ---------------------------------------------------------------------------
+# Research-identical single-slot simulator (parity core)
+# ---------------------------------------------------------------------------
+
+
+def simulate_slot_maker(
+    *,
+    bar: Dict[str, Any],
+    edge: np.ndarray,
+    flow: np.ndarray,
+    i0: int,
+    i1: int,
+    strategy_id: str,
+    hs_bp: float,
+    t_unwind: Optional[float],
+    u_th: float,
+    tp_bp: float,
+    c_taker: float = C_TAKER_SHADOW,
+    latency_bars: int = LATENCY_BARS,
+) -> List[ReplayTrade]:
+    """Faithful port of csr/p1_p2 simulate_maker_package / simulate_stressed (thru=0)."""
+    ts, mid, bb, ba = bar["ts"], bar["mid"], bar["bb"], bar["ba"]
+    buy, sell = bar["buy"], bar["sell"]
+    trades: List[ReplayTrade] = []
+    cool = -1e18
+    pos = 0.0
+    entry_px = 0.0
+    entry_t = -1e18
+    entry_i = -1
+    quote_px = 0.0
+    quoting = False
+    exit_quoting = False
+    exit_px = 0.0
+    exit_t0 = -1e18
+    last_repeg = -1e18
+    q_left = QUEUE_NEED - SIZE_BTC
+    path_min = 0.0
+    path_max = 0.0
+    mfe_seen = 0.0
+    entry_cost = 0.0
+    exit_kind_soft = "FLATTEN_SOFT"
+    n = len(ts)
+    lat = max(1, int(latency_bars))
+
+    def hard_close(j: int, kind: str) -> None:
+        nonlocal pos, exit_quoting, quoting
+        xpx = float(bb[j] if pos > 0 else ba[j])
+        gross = _pnl_signed(pos, entry_px, xpx)
+        net = gross - entry_cost - c_taker
+        trades.append(
+            ReplayTrade(
+                strategy_id=strategy_id,
+                side=pos,
+                entry_ts=float(entry_t),
+                exit_ts=float(ts[j]),
+                entry_px=float(entry_px),
+                exit_px=float(xpx),
+                net_bp=float(net),
+                exit_kind=kind,
+                hold_s=max(0.0, float(ts[j]) - float(entry_t)),
+                maker_exit=False,
+            )
+        )
+        pos = 0.0
+        exit_quoting = False
+        quoting = False
+
+    def maker_close(j: int, fill: float, kind: str) -> None:
+        nonlocal pos, exit_quoting, quoting
+        gross = _pnl_signed(pos, entry_px, fill)
+        net = gross - entry_cost  # maker exit 0 bp
+        trades.append(
+            ReplayTrade(
+                strategy_id=strategy_id,
+                side=pos,
+                entry_ts=float(entry_t),
+                exit_ts=float(ts[j]),
+                entry_px=float(entry_px),
+                exit_px=float(fill),
+                net_bp=float(net),
+                exit_kind=kind,
+                hold_s=max(0.0, float(ts[j]) - float(entry_t)),
+                maker_exit=True,
+            )
+        )
+        pos = 0.0
+        exit_quoting = False
+        quoting = False
+
+    for i in range(i0, i1):
+        if bb[i] <= 0 or ba[i] <= bb[i] or mid[i] <= 0:
+            continue
+        now = float(ts[i])
+
+        if pos != 0.0:
+            path_min = min(path_min, float(mid[i]))
+            path_max = max(path_max, float(mid[i]))
+            unreal = _pnl_signed(pos, entry_px, mid[i])
+            hold = now - entry_t
+            mfe_seen = max(mfe_seen, unreal)
+
+            # FLATTEN_HARD: immediate market (never post-only)
+            if unreal <= -hs_bp:
+                hard_close(i, "FLATTEN_HARD")
+                cool = now + ENTRY_COOLDOWN_S
+                continue
+
+            want_soft = False
+            soft_reason = "FLATTEN_SOFT"
+            if unreal >= tp_bp:
+                want_soft = True
+                soft_reason = "TP"
+            if hold >= L0_PROTECT_S and float(flow[i]) * pos < 0.05:
+                want_soft = True
+                soft_reason = "EDGE_GONE"
+            # CSR-521: L0 never unwind; hold>=max(15,t_unwind) ∧ unreal<=-u_th
+            if (
+                t_unwind is not None
+                and hold >= max(L0_PROTECT_S, float(t_unwind))
+                and unreal <= -u_th
+            ):
+                want_soft = True
+                soft_reason = "CSR521_SOFT"
+            if hold >= MAX_HOLD_S:
+                want_soft = True
+                soft_reason = "MAX_HOLD"
+
+            if want_soft and not exit_quoting:
+                exit_quoting = True
+                exit_t0 = now
+                last_repeg = now
+                exit_kind_soft = soft_reason
+                exit_px = float(ba[i] if pos > 0 else bb[i])
+                q_left = QUEUE_NEED - SIZE_BTC
+
+            if exit_quoting:
+                tip = float(ba[i] if pos > 0 else bb[i])
+                if abs(tip - exit_px) >= 1.0 - 1e-9 and (now - last_repeg) >= REPEG_MIN_INTERVAL_S:
+                    exit_px = tip
+                    last_repeg = now
+                    q_left = QUEUE_NEED - SIZE_BTC
+                filled = False
+                if pos > 0:
+                    if bb[i] >= exit_px - 1e-9:
+                        filled = True
+                    elif buy[i] > 0 and ba[i] + 1e-9 >= exit_px:
+                        eat = float(buy[i])
+                        if q_left > 0:
+                            take = min(q_left, eat)
+                            q_left -= take
+                            eat -= take
+                        if eat > 0 and q_left <= 1e-12:
+                            filled = True
+                else:
+                    if ba[i] <= exit_px + 1e-9:
+                        filled = True
+                    elif sell[i] > 0 and bb[i] - 1e-9 <= exit_px:
+                        eat = float(sell[i])
+                        if q_left > 0:
+                            take = min(q_left, eat)
+                            q_left -= take
+                            eat -= take
+                        if eat > 0 and q_left <= 1e-12:
+                            filled = True
+                if filled:
+                    maker_close(i, exit_px, exit_kind_soft)
+                    cool = now + ENTRY_COOLDOWN_S
+                    continue
+                if (now - exit_t0) >= EXIT_WAIT_S:
+                    hard_close(i, "SOFT_60S_TAKER")
+                    cool = now + ENTRY_COOLDOWN_S
+                    continue
+            continue
+
+        if now < cool:
+            continue
+        side = float(edge[i])
+        if side == 0.0:
+            quoting = False
+            continue
+
+        # Entry path matches p1_p2_stress_and_parity_v2.simulate_stressed (thru=0):
+        # re-peg first, then queue/trade-through fill check.
+        if not quoting:
+            quoting = True
+            quote_px = float(bb[i] if side > 0 else ba[i])
+            q_left = QUEUE_NEED - SIZE_BTC
+            entry_i = i
+            continue
+        if i < entry_i + lat:
+            continue
+        tip = float(bb[i] if side > 0 else ba[i])
+        if abs(tip - quote_px) >= 1.0 - 1e-9:
+            quote_px = tip
+            q_left = QUEUE_NEED - SIZE_BTC
+        if edge[i] != 0 and np.sign(edge[i]) != side:
+            quoting = False
+            continue
+        filled = False
+        if side > 0:
+            if ba[i] <= quote_px + 1e-9:
+                filled = True
+            elif sell[i] > 0 and bb[i] <= quote_px + 1e-9:
+                eat = float(sell[i])
+                if q_left > 0:
+                    take = min(q_left, eat)
+                    q_left -= take
+                    eat -= take
+                if eat > 0 and q_left <= 1e-12:
+                    filled = True
+        else:
+            if bb[i] >= quote_px - 1e-9:
+                filled = True
+            elif buy[i] > 0 and ba[i] >= quote_px - 1e-9:
+                eat = float(buy[i])
+                if q_left > 0:
+                    take = min(q_left, eat)
+                    q_left -= take
+                    eat -= take
+                if eat > 0 and q_left <= 1e-12:
+                    filled = True
+        if filled:
+            pos = side
+            entry_px = quote_px
+            entry_t = now
+            entry_cost = 0.0
+            path_min = path_max = float(mid[i])
+            mfe_seen = 0.0
+            quoting = False
+            exit_quoting = False
+
+    if pos != 0.0:
+        hard_close(i1 - 1, "EOD_TAKER")
+    return trades
+
+
+# ---------------------------------------------------------------------------
+# Engine
+# ---------------------------------------------------------------------------
+
+
+class LaneBMakerEngine:
+    """P1+P2 M1 book — shadow fills with research-parity rules."""
+
+    def __init__(self) -> None:
+        assert AUTO_APPLY_LIVE_LANE_B is False
+        assert ENABLE_REAL_TRADING is False
+        assert ENABLE_LEGACY_LANE_B is False
+        self.router = PostOnlyMakerRouter()
+        self.metrics = LaneBMetrics()
+        self.enabled = True
+        self.replay_trades: List[ReplayTrade] = []
+        # tick sticky state
+        self._p1_last_side = 0.0
+        self._p1_last_t = -1e18
+        self._p2_last_side = 0.0
+        self._p2_last_t = -1e18
+        # mid history for stretch (tick path)
+        self._mid_hist: Deque[Tuple[float, float]] = deque()
+        self._vol_hist: Deque[Tuple[float, float]] = deque()  # ts, buy+sell
+        self._bar_i = 0
+        self._pending_entry_i: Dict[str, int] = {s: -1 for s in LANE_B_STRATEGIES}
+
+    # ----- public replay (parity) -----
+
+    def replay_m1_bars(
+        self,
+        bar: Dict[str, Any],
+        *,
+        i0: int = 0,
+        i1: Optional[int] = None,
+        c_taker: float = C_TAKER_SHADOW,
+    ) -> List[ReplayTrade]:
+        """Replay P1+P2 independent slots on 1s bars (research parity)."""
+        assert WIRE == "NO" and LIVE == "OFF" and AUTO_APPLY_LIVE is False
+        n = len(bar["ts"])
+        if i1 is None:
+            i1 = n
+        ofi, wobi, fac = build_ofi_wobi(bar)
+        stretch, dry = build_stretch_and_dry(bar)
+        cancel = np.zeros(n)  # 1s bars: insufficient cancel_mass → 0 (no CSR-539 veto)
+        ms1 = build_ms1_edge(
+            ofi=ofi,
+            wobi=wobi,
+            spread_bp=bar["spread_bp"],
+            cancel_spike=cancel,
+            ts=bar["ts"],
+        )
+        vr1 = build_vr1_edge(
+            stretch_bp=stretch,
+            ofi=ofi,
+            wobi=wobi,
+            spread_bp=bar["spread_bp"],
+            dry10=dry,
+            stretch_th=P2_STRETCH,
+        )
+        flow = fac.F3_FLOW
+        t1 = simulate_slot_maker(
+            bar=bar,
+            edge=ms1,
+            flow=flow,
+            i0=i0,
+            i1=i1,
+            strategy_id=SID_P1,
+            hs_bp=P1_HS_BP,
+            t_unwind=P1_T_UNWIND,
+            u_th=P1_U_TH,
+            tp_bp=P1_TP_BP,
+            c_taker=c_taker,
+        )
+        t2 = simulate_slot_maker(
+            bar=bar,
+            edge=vr1,
+            flow=flow,
+            i0=i0,
+            i1=i1,
+            strategy_id=SID_P2,
+            hs_bp=P2_HS_BP,
+            t_unwind=None,
+            u_th=P1_U_TH,
+            tp_bp=P2_TP_BP,
+            c_taker=c_taker,
+        )
+        trades = sorted(t1 + t2, key=lambda t: (t.exit_ts, t.strategy_id))
+        self.replay_trades = trades
+        self.metrics.lane_b_entries = len(trades)
+        self.metrics.lane_b_maker_exits = sum(1 for t in trades if t.maker_exit)
+        self.metrics.lane_b_taker_exits = sum(1 for t in trades if not t.maker_exit)
+        self.metrics.lane_b_net_pnl_bp = float(sum(t.net_bp for t in trades))
+        self.metrics.lane_b_taker_orders = self.metrics.lane_b_taker_exits
+        return trades
+
+    # ----- tick path (shadow runtime) -----
+
+    def _update_hist(self, now: float, mid: float, buy: float, sell: float) -> None:
+        self._mid_hist.append((now, mid))
+        self._vol_hist.append((now, buy + sell))
+        cut = now - 920.0
+        while self._mid_hist and self._mid_hist[0][0] < cut:
+            self._mid_hist.popleft()
+        while self._vol_hist and self._vol_hist[0][0] < cut:
+            self._vol_hist.popleft()
+
+    def _mid_ago(self, now: float, win_s: float) -> float:
+        tcut = now - win_s
+        val = self._mid_hist[0][1] if self._mid_hist else 0.0
+        for t, m in self._mid_hist:
+            if t >= tcut:
+                return m
+            val = m
+        return val
+
+    def _vol_sum(self, now: float, win_s: float) -> float:
+        tcut = now - win_s
+        s = 0.0
+        for t, v in self._vol_hist:
+            if t >= tcut:
+                s += v
+        return s
+
+    def _stretch_now(self, now: float, mid: float) -> float:
+        if mid <= 0:
+            return 0.0
+        rets = []
+        for w in (60.0, 300.0, 900.0):
+            m0 = self._mid_ago(now, w)
+            if m0 > 0:
+                rets.append((mid - m0) / m0 * 1e4)
+        if not rets:
+            return 0.0
+        return float(max(rets, key=lambda x: abs(x)))
+
+    def _dry10(self, now: float) -> bool:
+        v10 = self._vol_sum(now, 10.0)
+        v300 = self._vol_sum(now, 300.0)
+        return v10 <= 0.5 * (v300 / 300.0) * 10.0 if v300 > 0 else False
+
+    def _p1_signal(self, *, now: float, ofi: float, wobi: float, spread_bp: float, cancel: float) -> Optional[str]:
+        raw = 0.0
+        if ofi > 0 and wobi >= WOBI_TH and spread_bp >= SPREAD_MIN_MS1 and cancel < CANCEL_SPIKE_MAX:
+            raw = 1.0
+        elif ofi < 0 and wobi <= -WOBI_TH and spread_bp >= SPREAD_MIN_MS1 and cancel < CANCEL_SPIKE_MAX:
+            raw = -1.0
+        if raw != 0:
+            self._p1_last_side = raw
+            self._p1_last_t = now
+        if now - self._p1_last_t <= STICKY_S and self._p1_last_side != 0 and spread_bp >= SPREAD_MIN_MS1:
+            return "BUY" if self._p1_last_side > 0 else "SELL"
+        return None
+
+    def _p2_signal(
+        self, *, now: float, ofi: float, wobi: float, spread_bp: float, stretch: float, dry: bool
+    ) -> Optional[str]:
+        raw = 0.0
+        sp = spread_bp >= P2_SPREAD_MIN
+        if sp:
+            buy_join = ofi > 0 and wobi >= P2_WOBI_TH and stretch <= -P2_STRETCH
+            sell_join = ofi < 0 and wobi <= -P2_WOBI_TH and stretch >= P2_STRETCH
+            buy_snap = dry and stretch <= -P2_STRETCH and ofi > 0
+            sell_snap = dry and stretch >= P2_STRETCH and ofi < 0
+            if buy_join or buy_snap:
+                raw = 1.0
+            elif sell_join or sell_snap:
+                raw = -1.0
+        if raw != 0:
+            self._p2_last_side = raw
+            self._p2_last_t = now
+        if now - self._p2_last_t <= STICKY_S and self._p2_last_side != 0 and sp:
+            return "BUY" if self._p2_last_side > 0 else "SELL"
+        return None
+
+    def _maker_fill_queue(
+        self,
+        q: LaneBQuote,
+        *,
+        bb: float,
+        ba: float,
+        print_buy: float,
+        print_sell: float,
+        bar_i: int,
+    ) -> bool:
+        """Honest maker fill with QUEUE_NEED + optional entry latency."""
+        if q.kind == "ENTRY" and q.entry_bar_i >= 0 and bar_i < q.entry_bar_i + LATENCY_BARS:
+            return False
+        if q.side == "BUY":
+            if ba <= q.price + 1e-9:
+                return True
+            if print_sell > 0 and bb <= q.price + 1e-9:
+                eat = float(print_sell)
+                if q.q_left > 0:
+                    take = min(q.q_left, eat)
+                    q.q_left -= take
+                    eat -= take
+                if eat > 0 and q.q_left <= 1e-12:
+                    return True
+            return False
+        if bb >= q.price - 1e-9:
+            return True
+        if print_buy > 0 and ba >= q.price - 1e-9:
+            eat = float(print_buy)
+            if q.q_left > 0:
+                take = min(q.q_left, eat)
+                q.q_left -= take
+                eat -= take
+            if eat > 0 and q.q_left <= 1e-12:
+                return True
+        return False
+
+    def _emit(
+        self,
+        q: LaneBQuote,
+        *,
+        bb: float,
+        ba: float,
+        out: LaneBStepResult,
+    ) -> bool:
+        ok, why = self.router.accept_quote(q, bb=bb, ba=ba)
+        if not ok:
+            self.metrics.lane_b_blocked_cross += 1
+            out.actions.append(f"LB:{q.strategy_id}:BLOCK:{why}")
+            return False
+        if q.kind == "FLATTEN_HARD" or (not q.post_only):
+            self.metrics.lane_b_taker_orders += 1
+            style = "TAKER_CROSS"
+        elif q.kind in ("FLATTEN_SOFT",) or q.reason.startswith("REPEG"):
+            style = "MAKER_REPEG"
+            self.metrics.lane_b_repeg_count += 1
+        else:
+            style = "MAKER_POST"
+        self.router.working[q.strategy_id] = q
+        self.metrics.lane_b_quotes += 1
+        out.quotes.append(q)
+        out.intents.append(
+            OrderIntentMeta(
+                strategy_id=q.strategy_id,
+                sleeve="MM_LANE_B",
+                side=q.side,
+                size_btc=q.size_btc,
+                limit_price=int(round(q.price)),
+                order_style=style,
+                repeg_flag=style == "MAKER_REPEG",
+                urgency=0.95 if style == "TAKER_CROSS" else (0.6 if style == "MAKER_REPEG" else 0.35),
+                reason=q.reason,
+                signal_ts=q.posted_ts,
+                feature_tag="lane_b_p1_p2_m1",
+            )
+        )
+        out.actions.append(
+            f"LB:{q.strategy_id}:{q.kind}:{q.side}@{int(round(q.price))}:{style}"
+        )
+        return True
+
+    def _close_leg(
+        self,
+        sid: str,
+        leg: LaneBLeg,
+        *,
+        exit_px: float,
+        now: float,
+        kind: str,
+        maker: bool,
+        out: LaneBStepResult,
+        c_exit: float = 0.0,
+    ) -> None:
+        pnl = _pnl_bp(leg.side, leg.entry_px, exit_px) - leg.entry_cost_bp - c_exit
+        self.metrics.lane_b_net_pnl_bp += pnl
+        if maker:
+            self.metrics.lane_b_maker_exits += 1
+        else:
+            self.metrics.lane_b_taker_exits += 1
+        out.actions.append(f"LB:{sid}:FILL_EXIT:{kind}:pnl={pnl:+.2f}bp")
+        out.trades.append(
+            ReplayTrade(
+                strategy_id=sid,
+                side=1.0 if leg.side == "BUY" else -1.0,
+                entry_ts=leg.entry_ts,
+                exit_ts=now,
+                entry_px=leg.entry_px,
+                exit_px=exit_px,
+                net_bp=pnl,
+                exit_kind=kind,
+                hold_s=max(0.0, now - leg.entry_ts),
+                maker_exit=maker,
+            )
+        )
+        self.router.legs[sid] = None
+        self.router.working[sid] = None
+        self.router.cooldown_until[sid] = now + ENTRY_COOLDOWN_S
+
+    def _tp_price(self, sid: str, entry_side: str, entry_px: float) -> float:
+        tp = P1_TP_BP if sid == SID_P1 else P2_TP_BP
+        if entry_side == "BUY":
+            return float(entry_px) * (1.0 + tp / 1e4)
+        return float(entry_px) * (1.0 - tp / 1e4)
+
+    def _hs(self, sid: str) -> float:
+        return P1_HS_BP if sid == SID_P1 else P2_HS_BP
+
+    def step(
+        self,
+        tip: Dict[str, float],
+        *,
+        now: float,
+        bb: float,
+        ba: float,
+        mid: float,
+        print_buy: float = 0.0,
+        print_sell: float = 0.0,
+        tf_paused: bool = False,
+    ) -> LaneBStepResult:
+        """Tick/100ms shadow step — same P1/P2 rules; no live venue posts."""
+        out = LaneBStepResult()
+        assert AUTO_APPLY_LIVE_LANE_B is False and ENABLE_REAL_TRADING is False
+        if not self.enabled or bb <= 0 or ba <= bb:
+            self._sync_metrics(out)
+            return out
+
+        self._bar_i += 1
+        mid_u = mid if mid > 0 else (bb + ba) / 2.0
+        self._update_hist(now, mid_u, print_buy, print_sell)
+
+        ofi = float(tip.get("recent_ofi") or 0.0)
+        wobi = float(tip.get("wobi") or 0.0)
+        spread_bp = float(tip.get("spread_bp") or 0.0)
+        if spread_bp <= 0 and bb > 0 and ba > bb:
+            spread_bp = (ba - bb) / bb * 1e4
+        cancel = float(tip.get("cancel_spike_no_taker") or 0.0)
+        stretch = float(tip.get("stretch_bp") or self._stretch_now(now, mid_u))
+        dry = bool(tip.get("dry10") or self._dry10(now))
+        flow_proxy = ofi  # tick approx for edge-gone
+
+        for sid in LANE_B_STRATEGIES:
+            leg = self.router.legs.get(sid)
+            working = self.router.working.get(sid)
+
+            # Immediate market hard flatten intent fill (shadow)
+            if working is not None and working.kind == "FLATTEN_HARD" and leg is not None:
+                xpx = float(bb if leg.side == "BUY" else ba)
+                self._close_leg(
+                    sid,
+                    leg,
+                    exit_px=xpx,
+                    now=now,
+                    kind=working.reason or "FLATTEN_HARD",
+                    maker=False,
+                    out=out,
+                    c_exit=C_TAKER_SHADOW,
+                )
+                continue
+
+            # Soft 60s taker fallback intent
+            if (
+                working is not None
+                and working.kind == "FLATTEN_SOFT"
+                and not working.post_only
+                and leg is not None
+            ):
+                xpx = float(bb if leg.side == "BUY" else ba)
+                self._close_leg(
+                    sid,
+                    leg,
+                    exit_px=xpx,
+                    now=now,
+                    kind="SOFT_60S_TAKER",
+                    maker=False,
+                    out=out,
+                    c_exit=C_TAKER_SHADOW,
+                )
+                continue
+
+            if working is not None and working.post_only:
+                # re-peg soft/TP on Δ≥1 JPY
+                if working.kind in ("FLATTEN_SOFT", "TP") and leg is not None:
+                    want_side = working.side
+                    want_px = maker_exit_px(leg.side, bb, ba) if working.kind == "FLATTEN_SOFT" else working.price
+                    if working.kind == "FLATTEN_SOFT":
+                        want_px = maker_exit_px(leg.side, bb, ba)
+                    if (
+                        abs(want_px - working.price) >= 1.0 - 1e-9
+                        and (now - self.router.last_repeg_ts[sid]) >= REPEG_MIN_INTERVAL_S
+                    ):
+                        self.router.last_repeg_ts[sid] = now
+                        working.price = float(want_px)
+                        working.q_left = QUEUE_NEED - SIZE_BTC
+                        working.reason = f"REPEG_{working.kind}"
+                        working.posted_ts = now
+                        self.metrics.lane_b_repeg_count += 1
+                        out.actions.append(f"LB:{sid}:REPEG:{working.kind}")
+                    # entry tip re-peg for ENTRY
+                if working.kind == "ENTRY":
+                    tip_px = float(bb if working.side == "BUY" else ba)
+                    if abs(tip_px - working.price) >= 1.0 - 1e-9:
+                        working.price = tip_px
+                        working.q_left = QUEUE_NEED - SIZE_BTC
+
+                if self._maker_fill_queue(
+                    working,
+                    bb=bb,
+                    ba=ba,
+                    print_buy=print_buy,
+                    print_sell=print_sell,
+                    bar_i=self._bar_i,
+                ):
+                    if working.kind == "ENTRY" and leg is None:
+                        self.router.legs[sid] = LaneBLeg(
+                            side=working.side,
+                            entry_px=working.price,
+                            entry_ts=now,
+                            size_btc=working.size_btc,
+                            path_min=mid_u,
+                            path_max=mid_u,
+                        )
+                        self.metrics.lane_b_entries += 1
+                        out.actions.append(f"LB:{sid}:FILL_ENTRY:{working.side}")
+                        leg = self.router.legs[sid]
+                        assert leg is not None
+                        tp_px = self._tp_price(sid, leg.side, leg.entry_px)
+                        tp_side = "SELL" if leg.side == "BUY" else "BUY"
+                        if not _post_only_ok(side=tp_side, px=tp_px, bb=bb, ba=ba):
+                            tp_px = maker_exit_px(leg.side, bb, ba)
+                        self.router.working[sid] = None
+                        self._emit(
+                            LaneBQuote(
+                                strategy_id=sid,
+                                side=tp_side,
+                                price=float(tp_px),
+                                size_btc=leg.size_btc,
+                                reason=f"TP_POST(+{P1_TP_BP if sid==SID_P1 else P2_TP_BP}bp)",
+                                posted_ts=now,
+                                kind="TP",
+                                q_left=QUEUE_NEED - SIZE_BTC,
+                            ),
+                            bb=bb,
+                            ba=ba,
+                            out=out,
+                        )
+                        continue
+                    if working.kind in ("TP", "FLATTEN_SOFT") and leg is not None:
+                        kind = working.reason if working.kind == "FLATTEN_SOFT" else "TP"
+                        if working.kind == "TP":
+                            kind = "TP"
+                        elif "CSR521" in working.reason:
+                            kind = "CSR521_SOFT"
+                        elif working.reason.startswith("TP"):
+                            kind = "TP"
+                        else:
+                            kind = working.reason or "FLATTEN_SOFT"
+                        self._close_leg(
+                            sid,
+                            leg,
+                            exit_px=working.price,
+                            now=now,
+                            kind=kind,
+                            maker=True,
+                            out=out,
+                            c_exit=0.0,
+                        )
+                        continue
+
+            leg = self.router.legs.get(sid)
+            working = self.router.working.get(sid)
+
+            if leg is not None:
+                upnl = _pnl_bp(leg.side, leg.entry_px, mid_u)
+                hold = now - leg.entry_ts
+                leg.mfe_bp = max(leg.mfe_bp, upnl)
+                leg.mae_bp = min(leg.mae_bp, upnl)
+                leg.path_min = min(leg.path_min, mid_u)
+                leg.path_max = max(leg.path_max, mid_u)
+                hs = self._hs(sid)
+
+                # FLATTEN_HARD immediate market
+                if upnl <= -hs:
+                    self.router.working[sid] = None
+                    self._emit(
+                        LaneBQuote(
+                            strategy_id=sid,
+                            side=("SELL" if leg.side == "BUY" else "BUY"),
+                            price=float(bb if leg.side == "BUY" else ba),
+                            size_btc=leg.size_btc,
+                            post_only=False,
+                            reason="FLATTEN_HARD",
+                            posted_ts=now,
+                            kind="FLATTEN_HARD",
+                        ),
+                        bb=bb,
+                        ba=ba,
+                        out=out,
+                    )
+                    continue
+
+                # Soft triggers
+                want_soft = False
+                soft_reason = "FLATTEN_SOFT"
+                tp = P1_TP_BP if sid == SID_P1 else P2_TP_BP
+                if upnl >= tp:
+                    want_soft = True
+                    soft_reason = "TP"
+                side_sign = 1.0 if leg.side == "BUY" else -1.0
+                if hold >= L0_PROTECT_S and flow_proxy * side_sign < 0.05:
+                    want_soft = True
+                    soft_reason = "EDGE_GONE"
+                if sid == SID_P1:
+                    if hold >= max(L0_PROTECT_S, P1_T_UNWIND) and upnl <= -P1_U_TH:
+                        want_soft = True
+                        soft_reason = "CSR521_SOFT"
+                if hold >= MAX_HOLD_S:
+                    want_soft = True
+                    soft_reason = "MAX_HOLD"
+
+                if want_soft and not leg.flatten:
+                    leg.flatten = True
+                    leg.flatten_reason = soft_reason
+                    leg.soft_t0 = now
+                    self.router.last_repeg_ts[sid] = now
+                    flat_side = "SELL" if leg.side == "BUY" else "BUY"
+                    flat_px = maker_exit_px(leg.side, bb, ba)
+                    self.router.working[sid] = None
+                    self._emit(
+                        LaneBQuote(
+                            strategy_id=sid,
+                            side=flat_side,
+                            price=float(flat_px),
+                            size_btc=leg.size_btc,
+                            reason=soft_reason,
+                            posted_ts=now,
+                            kind="FLATTEN_SOFT",
+                            q_left=QUEUE_NEED - SIZE_BTC,
+                        ),
+                        bb=bb,
+                        ba=ba,
+                        out=out,
+                    )
+                    continue
+
+                # Soft 60s timeout → taker
+                if leg.flatten and (now - leg.soft_t0) >= EXIT_WAIT_S:
+                    self.router.working[sid] = None
+                    self._emit(
+                        LaneBQuote(
+                            strategy_id=sid,
+                            side=("SELL" if leg.side == "BUY" else "BUY"),
+                            price=float(bb if leg.side == "BUY" else ba),
+                            size_btc=leg.size_btc,
+                            post_only=False,
+                            reason="SOFT_60S_TAKER",
+                            posted_ts=now,
+                            kind="FLATTEN_SOFT",
+                        ),
+                        bb=bb,
+                        ba=ba,
+                        out=out,
+                    )
+                    continue
+
+                # Ensure TP quote if not flattening
+                if not leg.flatten and (working is None or working.kind not in ("TP", "FLATTEN_SOFT")):
+                    tp_side = "SELL" if leg.side == "BUY" else "BUY"
+                    tp_px = self._tp_price(sid, leg.side, leg.entry_px)
+                    if not _post_only_ok(side=tp_side, px=tp_px, bb=bb, ba=ba):
+                        tp_px = maker_exit_px(leg.side, bb, ba)
+                    self._emit(
+                        LaneBQuote(
+                            strategy_id=sid,
+                            side=tp_side,
+                            price=float(tp_px),
+                            size_btc=leg.size_btc,
+                            reason=f"TP_POST(+{tp}bp)",
+                            posted_ts=now,
+                            kind="TP",
+                        ),
+                        bb=bb,
+                        ba=ba,
+                        out=out,
+                    )
+                continue
+
+            # Flat — entries
+            if tf_paused:
+                if working is not None and working.kind == "ENTRY":
+                    self.router.working[sid] = None
+                    out.actions.append(f"LB:{sid}:R1_CANCEL_ENTRY")
+                continue
+            if working is not None:
+                continue
+            if not self.router.can_open(sid, now):
+                continue
+            if sid == SID_P1:
+                side = self._p1_signal(
+                    now=now, ofi=ofi, wobi=wobi, spread_bp=spread_bp, cancel=cancel
+                )
+            else:
+                side = self._p2_signal(
+                    now=now,
+                    ofi=ofi,
+                    wobi=wobi,
+                    spread_bp=spread_bp,
+                    stretch=stretch,
+                    dry=dry,
+                )
+            if side is None:
+                continue
+            px = float(bb if side == "BUY" else ba)
+            self._emit(
+                LaneBQuote(
+                    strategy_id=sid,
+                    side=side,
+                    price=px,
+                    size_btc=LANE_B_UNIT_BTC,
+                    reason=("MS1_CSR521_ENTRY" if sid == SID_P1 else "VR1_3STATE_ENTRY"),
+                    posted_ts=now,
+                    kind="ENTRY",
+                    q_left=QUEUE_NEED - SIZE_BTC,
+                    entry_bar_i=self._bar_i,
+                ),
+                bb=bb,
+                ba=ba,
+                out=out,
+            )
+
+        self._sync_metrics(out)
+        # Shadow may emit taker intents for HARD/SOFT fallback; never live-apply
+        assert AUTO_APPLY_LIVE_LANE_B is False
+        assert ENABLE_REAL_TRADING is False
+        for it in out.intents:
+            assert it.order_style in (
+                "MAKER_POST",
+                "MAKER_REPEG",
+                "TAKER_CROSS",
+                "CANCEL",
+                "HOLD",
+            )
+        return out
+
+    def _sync_metrics(self, out: LaneBStepResult) -> None:
+        self.metrics.lane_b_net_btc = self.router.lane_b_net_btc
+        self.metrics.lane_b_gross_btc = self.router.lane_b_gross_btc
+        self.metrics.auto_apply_live = False
+        out.metrics = self.metrics
+        out.per_strategy_net = {
+            sid: (
+                0.0
+                if self.router.legs[sid] is None
+                else (
+                    self.router.legs[sid].size_btc  # type: ignore[union-attr]
+                    if self.router.legs[sid].side == "BUY"  # type: ignore[union-attr]
+                    else -self.router.legs[sid].size_btc  # type: ignore[union-attr]
+                )
+            )
+            for sid in LANE_B_STRATEGIES
+        }
+
+
+def parity_checklist() -> List[Dict[str, str]]:
+    """Static 6/6 checklist after P1/P2 port (for reports/tests)."""
+    return [
+        {
+            "component": "1. Entry condition & side",
+            "p1_spec": "WOBI≥0.20 ∩ OFI ∧ spread≥1.25 ∧ cancel<0.85 ∧ sticky5s",
+            "impl": f"build_ms1_edge / _p1_signal ({SID_P1})",
+            "file_line": "lane_b_maker.py:build_ms1_edge,_p1_signal",
+            "status": "MATCH",
+        },
+        {
+            "component": "2. Resting Maker placement & re-peg",
+            "p1_spec": "BBO post; Δ≥1JPY; lat=1; QUEUE=0.011",
+            "impl": "simulate_slot_maker + _maker_fill_queue",
+            "file_line": "lane_b_maker.py:simulate_slot_maker,_maker_fill_queue",
+            "status": "MATCH",
+        },
+        {
+            "component": "3. FLATTEN_SOFT exit",
+            "p1_spec": "opposite-BBO maker 60s + taker fallback",
+            "impl": "EXIT_WAIT_S=60 soft → SOFT_60S_TAKER",
+            "file_line": "lane_b_maker.py:simulate_slot_maker,step soft timeout",
+            "status": "MATCH",
+        },
+        {
+            "component": "4. CSR-521 conditional unwind",
+            "p1_spec": "L0 hold<15 never; hold≥15 ∧ unreal≤-2 → soft",
+            "impl": f"t_unwind={P1_T_UNWIND} u_th={P1_U_TH} L0_PROTECT_S={L0_PROTECT_S}",
+            "file_line": "lane_b_maker.py:CSR521_SOFT",
+            "status": "MATCH",
+        },
+        {
+            "component": "5. FLATTEN_HARD hs",
+            "p1_spec": f"unreal≤-{P1_HS_BP} immediate market",
+            "impl": "FLATTEN_HARD post_only=False TAKER_CROSS",
+            "file_line": "lane_b_maker.py:FLATTEN_HARD",
+            "status": "MATCH",
+        },
+        {
+            "component": "6. Single-slot & post-SL cooldown",
+            "p1_spec": f"±1/slot M1; cooldown={ENTRY_COOLDOWN_S}s",
+            "impl": f"{SID_P1}+{SID_P2}; cooldown_until",
+            "file_line": "lane_b_maker.py:PostOnlyMakerRouter.can_open",
+            "status": "MATCH",
+        },
+    ]

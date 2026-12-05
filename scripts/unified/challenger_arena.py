@@ -4,7 +4,8 @@
 
 Governance:
   WIRE = "NO" / ENFORCE = 0 / LIVE = "OFF" / AUTO_APPLY_LIVE = False
-Max simultaneous arena slots: 4. Lane A baselines are never mutated.
+Max simultaneous active arena slots: 8 (+ promoted_hold retained for DRYRUN).
+Lane A baselines are never mutated.
 """
 from __future__ import annotations
 
@@ -36,13 +37,21 @@ OPS: Dict[str, Callable[[float, float], bool]] = {
     "!=": operator.ne,
 }
 
-MAX_ARENA_SLOTS = 4
+MAX_ARENA_SLOTS = 8
 LANE_A_FROZEN = ("MS1x2_PROT", "WOBIMM4x2_PROT")
+ALLOWED_PARENT_BASES = ("MS1x2_PROT", "WOBIMM4x2_PROT")
 FORBIDDEN_STRUCTURES = (
     "market_order_abuse",
     "immediate_timeout_market_stoploss",
     "best_quote_thin_profit_passive_wait",
 )
+ALLOWED_CHALLENGER_STATUSES = (
+    "READY_FOR_ARENA",
+    "ACTIVE_ARENA",
+    "PROMOTED_LIVE_CANDIDATE",
+    "PROMOTED_HOLD",
+)
+# PRUNED is intentionally excluded — defs retained but not evaluated
 
 
 class ChallengerArenaReloader:
@@ -97,7 +106,10 @@ class ChallengerArenaReloader:
         ):
             return False
 
-        slots: List[Dict[str, Any]] = list(data.get("active") or [])[:MAX_ARENA_SLOTS]
+        active_slots: List[Dict[str, Any]] = list(data.get("active") or [])[:MAX_ARENA_SLOTS]
+        hold_slots: List[Dict[str, Any]] = list(data.get("promoted_hold") or [])
+        # Active exploration slots first; promoted_hold retained for Unified DRYRUN compare
+        slots: List[Dict[str, Any]] = list(active_slots) + list(hold_slots)
         loaded: Dict[str, Dict[str, Any]] = {}
         for slot in slots:
             sid = str(slot.get("strategy_id") or "")
@@ -118,14 +130,14 @@ class ChallengerArenaReloader:
                 cdef = json.loads(def_path.read_text(encoding="utf-8"))
             except Exception:
                 continue
-            if cdef.get("status") not in ("READY_FOR_ARENA", "ACTIVE_ARENA", "PROMOTED_LIVE_CANDIDATE"):
+            if cdef.get("status") not in ALLOWED_CHALLENGER_STATUSES:
                 continue
             base = str(cdef.get("base_strategy") or "")
-            if base in LANE_A_FROZEN:
-                # allowed to *clone* Lane A behavior; never mutate Lane A itself
-                pass
             if not base:
                 continue
+            if base not in ALLOWED_PARENT_BASES:
+                continue
+            # Clone Lane A parent behavior only; never mutate Lane A itself
             struct = cdef.get("structure") or {}
             if struct.get("order_type") != "LIMIT_MAKER_ONLY":
                 continue
@@ -136,13 +148,20 @@ class ChallengerArenaReloader:
             rejected = set(cdef.get("forbidden_structures_rejected") or [])
             if not all(b in rejected for b in FORBIDDEN_STRUCTURES):
                 continue
-            loaded[sid] = {
+            slot_obj: Dict[str, Any] = {
                 "strategy_id": sid,
                 "base_strategy": base,
                 "entry_gates": list(cdef.get("entry_gates") or []),
+                "structure": dict(struct),
                 "def_path": str(def_path),
                 "status": cdef.get("status"),
             }
+            if cdef.get("exit_controls"):
+                ec = dict(cdef["exit_controls"])
+                # Runtime MFE arm only — never treat as Feature Lake columns
+                if str(ec.get("exit_type") or "") == "PASSIVE_MAKER_LOCK":
+                    slot_obj["exit_controls"] = ec
+            loaded[sid] = slot_obj
         self.active = loaded
         self.last_mtime = mtime
         return True
@@ -166,6 +185,7 @@ def feature_snapshot(
     cancel_spread = float(flow.get("cancel_spread") or 0.0)
     own_rf = float(flow.get("own_refill_ratio") or 0.5)
     td_2s = float(flow.get("td_2s") or 0.0)
+    micro_dev = float(m.get("micro_dev_bp") or m.get("norm_disloc") or m.get("micro_dev") or 0.0)
     return {
         "spread_bp": spread_bp,
         "cancel_velocity_qty_1s": abs(cancel_spread),
@@ -175,7 +195,8 @@ def feature_snapshot(
         "queue_depletion_rate_ask": max(0.0, td_2s),
         "wobi": float(m.get("wobi") or 0.0),
         "l1_ratio": float(m.get("l1_ratio") or 0.5),
-        "micro_dev_bp": float(m.get("micro_dev_bp") or m.get("norm_disloc") or 0.0),
+        "micro_dev_bp": micro_dev,
+        "micro_dev": micro_dev,
     }
 
 

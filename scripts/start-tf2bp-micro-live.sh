@@ -2,10 +2,12 @@
 # TF2BP micro LIVE starter — CSR-569/573/581
 # Default: DRY_RUN=1 (paper / soak runner · TF2BP only).
 # Real orders require ALL of:
-#   1) data/GO2_TF2BP.flag present (operator after checklist)
+#   1) data/GO2_TF2BP.flag present with status=ACTIVE (CSR-612: stale 10/05 flag is expired)
 #   2) CONFIRM_GO2=TF2BP in this shell
 #   3) ENABLE_REAL_TRADING=true already set by operator (never written by this script)
 #   4) runner --confirm-go MICRO574 (internal CSR-574 gate)
+#   5) MAX_TRADES in 1..20 (no unlimited REAL)
+#   6) TF2BP_LIVE_STOP.flag absent
 set -euo pipefail
 
 AG="${ANTIGRAVITY_ROOT:-/home/azureuser/antigravity}"
@@ -29,6 +31,10 @@ if [[ -n "$(ps -eo args | awk '/antigravity\.quant_pipeline\.run_micro_live_soak
   echo "REFUSE: soak runner already active (flock is not sufficient)" >&2
   exit 1
 fi
+if [[ -n "$(ps -eo args | awk '/antigravity\.quant_pipeline\.run_peg2b_live_trial/ && !/awk/ {print 1; exit}')" ]]; then
+  echo "REFUSE: PEG2-B maker lane active (TF2BP taker must stay exclusive)" >&2
+  exit 1
+fi
 
 mkdir -p "$AG/logs" "$AG/data"
 
@@ -41,10 +47,14 @@ if [[ ! -x "$PY" ]]; then
   exit 1
 fi
 
-# Hard caps: size only (trade-count ceiling removed for continuous LIVE)
-awk -v s="$SIZE" -v m="$MAX_TRADES" 'BEGIN{
+# Hard caps: size always. REAL path additionally requires 1..20 closed trades (CSR-612).
+awk -v s="$SIZE" -v m="$MAX_TRADES" -v real="${DRY_RUN}" 'BEGIN{
   if (s+0 > 0.001+1e-12) { print "REFUSE: SIZE must be <= 0.001" > "/dev/stderr"; exit 2 }
-  if (m+0 < 0) { print "REFUSE: MAX_TRADES must be >= 0 (0=unlimited)" > "/dev/stderr"; exit 2 }
+  if (m+0 < 0) { print "REFUSE: MAX_TRADES must be >= 0" > "/dev/stderr"; exit 2 }
+  if (real == "0" && !(m+0 >= 1 && m+0 <= 20)) {
+    print "REFUSE: REAL MAX_TRADES must be 1..20 (0=unlimited is paper-only)" > "/dev/stderr"
+    exit 2
+  }
 }'
 
 ARGS=(
@@ -70,8 +80,17 @@ if [[ "$DRY_RUN" != "0" ]]; then
 fi
 
 # DRY_RUN=0 — hard gates (operator LIVE)
+STOP="$AG/data/TF2BP_LIVE_STOP.flag"
+if [[ -f "$STOP" ]]; then
+  echo "REFUSE: STOP flag present ($STOP)" >&2
+  exit 2
+fi
 if [[ ! -f "$GO2_MARK" ]]; then
   echo "REFUSE: $GO2_MARK missing. Complete checklist + user message GO2 TF2BP first." >&2
+  exit 2
+fi
+if ! grep -qx 'status=ACTIVE' "$GO2_MARK"; then
+  echo "REFUSE: $GO2_MARK is not status=ACTIVE (stale/expired GO2)" >&2
   exit 2
 fi
 if [[ "${CONFIRM_GO2:-}" != "TF2BP" ]]; then

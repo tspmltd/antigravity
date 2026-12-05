@@ -27,6 +27,7 @@ from antigravity.quant_pipeline.feeder_board_source import FeederBoardSource  # 
 from antigravity.quant_pipeline.ingestion import MarketDataIngestion  # noqa: E402
 from antigravity.quant_pipeline.parquet_logger import ParquetBatchLogger  # noqa: E402
 from antigravity.quant_pipeline.quant_discord_notifier import QuantDiscordNotifier  # noqa: E402
+from antigravity.quant_pipeline.tf2bp_exec_lanes import assert_maker_entry_limit  # noqa: E402
 
 JST = timezone(timedelta(hours=9))
 OUT = AG / "data" / "mm_research" / "peg2b_live_trial"
@@ -726,6 +727,7 @@ class Peg2BLiveTrial:
         oid = None
         try:
             if self.real:
+                assert_maker_entry_limit("LIMIT")
                 res = self.client.send_order(
                     self.product,
                     intent["side"],
@@ -793,7 +795,22 @@ class Peg2BLiveTrial:
         """timeout → cancel → fill確認 → COMPLETEDなら ADOPT（TIMEOUTに数えない）.
 
         Race that caused TECHNICAL_ABORT: local TIMEOUT_CANCEL while venue COMPLETED.
+        Unexpected exceptions must stop the trial, not kill the process (CSR-614).
         """
+        try:
+            self._timeout_cancel_and_reconcile_impl(board_mid)
+        except Exception as exc:
+            self.api_errors += 1
+            _append_audit(
+                {
+                    "event": "RACE_EXCEPTION",
+                    "ts": _iso(),
+                    "data": {"err": f"{type(exc).__name__}:{exc}"},
+                }
+            )
+            self.request_stop(f"E:race_exception:{type(exc).__name__}")
+
+    def _timeout_cancel_and_reconcile_impl(self, board_mid: float) -> None:
         intent = self.pending or {}
         oid = self.acceptance_id or intent.get("acceptance_id")
         if not oid:
@@ -1313,6 +1330,9 @@ def main() -> int:
     if args.real:
         if not GO_FLAG.exists():
             print(f"REFUSE: missing {GO_FLAG}", file=sys.stderr)
+            return 2
+        if "status=ACTIVE" not in GO_FLAG.read_text(encoding="utf-8", errors="replace"):
+            print(f"REFUSE: {GO_FLAG} is not status=ACTIVE (stale/expired GO)", file=sys.stderr)
             return 2
         if os.environ.get("CONFIRM_GO") != "PEG2B_LIVE_TRIAL_V1":
             print("REFUSE: set CONFIRM_GO=PEG2B_LIVE_TRIAL_V1", file=sys.stderr)

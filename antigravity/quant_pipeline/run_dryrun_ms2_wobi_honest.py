@@ -10,6 +10,10 @@ De-repair (2026-11-07):
   - Exit path = MS1 EV_HOLD / EV_GONE
   - Shadow Pull observe-only
 
+CSR-691: EV_GONE を Soft@bid/MARKET_SIM から外し、MS1 と同一の
+calculate_optimal_order_price（壁アンカー Maker 待機）へ戻す。
+DYN_STOP（never-green）のみ Soft→MARKET_SIM 可。
+
 MS1 baseline untouched for A/B. Not LIVE.
 """
 from __future__ import annotations
@@ -44,8 +48,9 @@ from antigravity.quant_pipeline.run_dryrun_tf2b_wobi3 import (  # noqa: E402
 OUT_DIR = AG / "data" / "mm_research" / "ms2_wobi_honest_dryrun"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# Soft rest tags → LIVE Soft; escalate MARKET_SIM (no HIT_BID_FORCE).
-_FORCE_EXIT_TAGS = frozenset({"EV_GONE", "DYN_STOP"})
+# CSR-691: EV_GONE ∉ force — MS1 maker wait. DYN_STOP only Soft→MARKET_SIM.
+_FORCE_EXIT_TAGS = frozenset({"DYN_STOP"})
+MS1_MAKER_EXIT = True
 
 
 class MS2WobiHonestDryRun(MS1WobiHonestDryRun):
@@ -343,23 +348,51 @@ class MS2WobiHonestDryRun(MS1WobiHonestDryRun):
             if pre.get("intent") == "EXIT":
                 tag = str(pre.get("tag") or "EXIT")
                 reason = str(pre.get("reason") or "")
+                # CSR-691: EV_GONE = MS1 maker wait; DYN_STOP only Soft→HARD.
                 soft = tag in _FORCE_EXIT_TAGS and bid > 0
                 if soft:
                     px, desc = float(bid), "SOFT_BID"
+                    self.pending_exit_tag = tag
+                    self.pending_exit_reason = f"{reason} [{desc}]"
+                    self._post_quote(
+                        "sell",
+                        px,
+                        f"EXIT {self.pending_exit_tag} {self.pending_exit_reason}",
+                    )
+                    self._parity_mark_exit_posted(now)
+                    self._maybe_fill_board(
+                        execs, bid, ask, snap, now, m, depth_bids, depth_asks
+                    )
+                    if self.wobi3.position_side:
+                        self._parity_maybe_hard_exit(
+                            bid=bid,
+                            snap=snap,
+                            now=now,
+                            m=m,
+                            depth_bids=depth_bids,
+                            depth_asks=depth_asks,
+                            tag=tag,
+                            reason=reason,
+                        )
                 else:
+                    # === MS1 identical EXIT (wall-anchor maker wait) ===
                     px, desc = calculate_optimal_order_price(
                         depth_bids, depth_asks, "sell", 5, 0.05, 1.0, mid
                     )
-                self.pending_exit_tag = tag
-                self.pending_exit_reason = f"{reason} [{desc}]"
-                self._post_quote(
-                    "sell", px, f"EXIT {self.pending_exit_tag} {self.pending_exit_reason}"
-                )
-                self._parity_mark_exit_posted(now)
-                self._maybe_fill_board(
-                    execs, bid, ask, snap, now, m, depth_bids, depth_asks
-                )
-                if self.wobi3.position_side and soft:
+                    self.pending_exit_tag = tag
+                    self.pending_exit_reason = str(reason or desc)
+                    self._post_quote(
+                        "sell",
+                        px,
+                        f"EXIT {self.pending_exit_tag} {self.pending_exit_reason}",
+                    )
+                    self.exit_posted_ts = 0.0
+            elif self.quote_side == "sell":
+                tag = str(getattr(self, "pending_exit_tag", "") or "EXIT")
+                if tag in _FORCE_EXIT_TAGS:
+                    reason = str(
+                        getattr(self, "pending_exit_reason", "") or "soft_rest"
+                    )
                     self._parity_maybe_hard_exit(
                         bid=bid,
                         snap=snap,
@@ -370,21 +403,11 @@ class MS2WobiHonestDryRun(MS1WobiHonestDryRun):
                         tag=tag,
                         reason=reason,
                     )
-            elif self.quote_side == "sell":
-                tag = str(getattr(self, "pending_exit_tag", "") or "EXIT")
-                reason = str(getattr(self, "pending_exit_reason", "") or "soft_rest")
-                self._parity_maybe_hard_exit(
-                    bid=bid,
-                    snap=snap,
-                    now=now,
-                    m=m,
-                    depth_bids=depth_bids,
-                    depth_asks=depth_asks,
-                    tag=tag,
-                    reason=reason,
-                )
-                if not self.wobi3.position_side:
-                    return
+                    if not self.wobi3.position_side:
+                        return
+                else:
+                    # MS1: EV returned while resting maker exit → pull.
+                    self._cancel_quote("ev_hold")
             elif self.quote_side == "buy":
                 self._cancel_quote("now_long")
             return
@@ -452,9 +475,11 @@ class MS2WobiHonestDryRun(MS1WobiHonestDryRun):
             "dyn_stop_mfe_touch_bp": float(self.DYN_STOP_MFE_TOUCH_BP),
             "dyn_stop_cuts": int(getattr(self, "dyn_stop_cuts", 0)),
         }
+        m["ms1_maker_exit"] = True
+        m["force_exit_tags"] = sorted(_FORCE_EXIT_TAGS)
         m["stack"] = (
-            "MS2_WOBI_HONEST de-repair + dyn_stop@5s/mfe<1.5 · "
-            "veto/HS/ActivePull OFF · WIRE=NO"
+            "MS2_WOBI_HONEST de-repair · EV_GONE=MS1 maker · "
+            "dyn_stop Soft@5s/mfe<1.5 · veto/HS/ActivePull OFF · WIRE=NO"
         )
         return m
 
@@ -466,8 +491,8 @@ class MS2WobiHonestDryRun(MS1WobiHonestDryRun):
                 "MS1", "MS2"
             )
             payload["embeds"][0]["description"] = (
-                "MS2 HONEST de-repair · veto/HS/ActivePull OFF · "
-                "AE observe + Shadow observe · WIRE=NO · A/B vs MS1"
+                "MS2 HONEST · EV_GONE=MS1 maker wait · dyn_stop Soft · "
+                "veto/HS/ActivePull OFF · WIRE=NO · A/B vs MS1"
             )
         return payload
 

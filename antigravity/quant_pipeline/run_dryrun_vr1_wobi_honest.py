@@ -8,7 +8,10 @@ CSR-677 の一答（薄利受動MMはEV無し）から:
   - 減速後に Best Bid − N tick へ Post-Only BUY 単発
   - +TP_BP で利確、TIME_CUT Soft rest → MARKET_SIM（HIT_BID_FORCE禁止）
   - CSR-682: TIME_CUT 2.5s（リバウンド窓）+ 成行追随（chase）入口拒否
-  - LIVE-parity fill (CSR-680): size-through only · fee haircut · Soak8 verdict
+  - CSR-689: 取引過少対策 — arm感度/TTL拡大 · entry offset短縮 ·
+    size-through park を外し BOARD_IMITATION fill（真空Makerの窒息解消）
+  - CSR-690: 使い物にならない判定への止血 — join-bid · TTL延長 · ARM感度 ·
+    POST中に bid 追随 reprice（真空後の板補充窓で未約定TTL切れを減らす）
   - Discord: 自ランナー start/hourly + HONEST 艦隊
 
 Not LIVE. Economic_PASS=NO.
@@ -40,24 +43,26 @@ from antigravity.quant_pipeline.run_dryrun_tf2b_wobi3 import (  # noqa: E402
 OUT_DIR = AG / "data" / "mm_research" / "vr1_wobi_honest_dryrun"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# Vacuum arm
-TAKER_BURST_BTC = 0.50
-MIN_VACUUM_SPREAD_BP = 3.0
+# Vacuum arm (CSR-690: morning drought — usable sample rate)
+TAKER_BURST_BTC = 0.20
+MIN_VACUUM_SPREAD_BP = 2.0
 BURST_WINDOW_SEC = 1.0
 # Deceleration: sell flow in trailing 0.35s after arm must drop
 DECEL_WINDOW_SEC = 0.35
-DECEL_SELL_MAX_BTC = 0.08
-ARM_EXPIRE_SEC = 2.0
+DECEL_SELL_MAX_BTC = 0.12
+ARM_EXPIRE_SEC = 5.0
 # CSR-682: reject chase — sell still dumping in last 0.5s
 CHASE_WINDOW_SEC = 0.50
-CHASE_SELL_MAX_BTC = 0.12
-# Entry / exit
-ENTRY_OFFSET_TICKS = 2
+CHASE_SELL_MAX_BTC = 0.20
+# Entry / exit — CSR-690: join bid (offset0) so BOARD_IMITATION can actually fill
+ENTRY_OFFSET_TICKS = 0
 TICK_JPY = 1.0
 TP_BP = 2.0
 TIME_CUT_SEC = 2.5  # was 1.0 — rebound window (CSR-682)
-QUOTE_TTL_SEC = 1.5
-COOLDOWN_SEC = 8.0
+QUOTE_TTL_SEC = 8.0
+COOLDOWN_SEC = 4.0
+# Reprice join-bid while POSTED if touch moves ≥1 tick
+REPRICE_MIN_TICKS = 1.0
 
 _FORCE_EXIT = frozenset({"VR_TP", "VR_TIME_CUT", "VR_FAILSAFE"})
 
@@ -70,6 +75,9 @@ class VR1WobiHonestDryRun(MS1WobiHonestDryRun):
     AUDIT_FILE = OUT_DIR / "audit_events.jsonl"
     REPORT_MINUTE = 14
     HS_FORCE_FILL = False
+    # CSR-689: vacuum maker was starved by size-through park (expire≫fill).
+    LIVE_PARITY = False
+    FILL_MODEL = "BOARD_IMITATION"
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -93,6 +101,7 @@ class VR1WobiHonestDryRun(MS1WobiHonestDryRun):
         self.vr_time_cuts = 0
         self.vr_expires = 0
         self.vr_chase_blocks = 0
+        self.vr_reprices = 0
         self._parity_init()
 
     def _ingest_execs(self, execs: List[Dict[str, Any]], now: float) -> Tuple[float, float]:
@@ -190,6 +199,46 @@ class VR1WobiHonestDryRun(MS1WobiHonestDryRun):
             )
         return False, "VR_HOLD", 0.0, f"vr_hold ({unreal:+.2f}bp age={hold_s:.2f}s)"
 
+    def _maybe_fill_board(
+        self,
+        execs: List[Dict[str, Any]],
+        bid: float,
+        ask: float,
+        snap: Any,
+        now: float,
+        m: Dict[str, Any],
+        depth_bids: List,
+        depth_asks: List,
+    ) -> None:
+        """CSR-689: board-imitation fill (no size-through park)."""
+        from antigravity.quant_pipeline.run_wobimm_live import public_maker_fill
+
+        self._last_execs = list(execs or [])
+        if not self.quote_side or self.quote_px <= 0:
+            return
+        hit = public_maker_fill(
+            side=self.quote_side.upper(),
+            price=self.quote_px,
+            acceptance_id=self.working_id,
+            public_execs=execs,
+            best_bid=bid,
+            best_ask=ask,
+        )
+        if not hit:
+            return
+        src, _sz = hit
+        self.parity_commits = int(getattr(self, "parity_commits", 0)) + 1
+        self._on_honest_fill(
+            self.quote_side,
+            self.quote_px,
+            f"{src}|board_imit",
+            snap,
+            now,
+            m,
+            depth_bids,
+            depth_asks,
+        )
+
     def _on_honest_fill(
         self,
         side: str,
@@ -233,6 +282,7 @@ class VR1WobiHonestDryRun(MS1WobiHonestDryRun):
                 f"posts={self.honest_posts} fills={self.honest_fills} "
                 f"arms={self.vr_arms} vr_posts={self.vr_posts} vr_fills={self.vr_fills} "
                 f"tp={self.vr_tp} time_cut={self.vr_time_cuts} expire={self.vr_expires} "
+                f"reprice={getattr(self, 'vr_reprices', 0)} "
                 f"parked={pm.get('parity_parked')} commits={pm.get('parity_commits')} "
                 f"mkt_sim={pm.get('parity_market_sim')} verdict={vd.get('verdict')} "
                 f"fill={pm.get('fill_model')}"
@@ -311,13 +361,31 @@ class VR1WobiHonestDryRun(MS1WobiHonestDryRun):
         spread_bp = float(m.get("spread_bp") or 0.0)
 
         if self.vr_phase == "POSTED":
-            # Fill wait / TTL
+            # Fill wait / TTL — CSR-690: chase join-bid while waiting for refill
             if self.quote_side == "buy":
                 age = float(now) - float(self.post_ts or now)
                 if age >= float(QUOTE_TTL_SEC):
                     self.vr_expires += 1
                     self._reset_flat("vr_quote_ttl")
                     self.cooldown_until = float(now) + float(COOLDOWN_SEC) * 0.5
+                    return
+                if bid > 0:
+                    target = self._entry_px(bid)
+                    if (
+                        target > 0
+                        and abs(float(self.quote_px) - target)
+                        >= float(REPRICE_MIN_TICKS) * float(TICK_JPY)
+                        and (ask <= 0 or target < ask)
+                    ):
+                        self._post_quote(
+                            "buy",
+                            target,
+                            (
+                                f"VR_REPRICE join-bid@{target:,.0f} "
+                                f"age={age:.2f}s arm_sell={self.arm_sell_btc:.3f}"
+                            ),
+                        )
+                        self.vr_reprices = int(getattr(self, "vr_reprices", 0)) + 1
                 return
             # quote gone without position
             self.vr_phase = "IDLE"
@@ -421,13 +489,17 @@ class VR1WobiHonestDryRun(MS1WobiHonestDryRun):
             "time_cuts": int(self.vr_time_cuts),
             "expires": int(self.vr_expires),
             "chase_blocks": int(getattr(self, "vr_chase_blocks", 0)),
+            "reprices": int(getattr(self, "vr_reprices", 0)),
+            "entry_offset_ticks": int(ENTRY_OFFSET_TICKS),
+            "quote_ttl_sec": float(QUOTE_TTL_SEC),
             "arm_sell_btc": float(self.arm_sell_btc),
             "arm_spread_bp": float(self.arm_spread_bp),
         }
         m["parity"] = self.parity_metrics()
+        join = "join-bid" if int(ENTRY_OFFSET_TICKS) == 0 else f"bid-{ENTRY_OFFSET_TICKS}t"
         m["stack"] = (
-            "VR1 Vacuum Reversal · LIVE_PARITY · chase-block · "
-            f"bid-{ENTRY_OFFSET_TICKS}t · TP {TP_BP}bp / time-cut {TIME_CUT_SEC}s · WIRE=NO"
+            "VR1 Vacuum Reversal · BOARD_IMITATION fill · chase-block · "
+            f"{join} · TTL {QUOTE_TTL_SEC:g}s · TP {TP_BP}bp / time-cut {TIME_CUT_SEC}s · WIRE=NO"
         )
         return m
 
@@ -447,7 +519,7 @@ class VR1WobiHonestDryRun(MS1WobiHonestDryRun):
                 .replace("TF2B_WOBI5", "VR1_WOBI_HONEST")
             )
             emb["description"] = (
-                "**VR1_WOBI_HONEST** · Vacuum Reversal · LIVE_PARITY · WIRE=NO\n"
+                "**VR1_WOBI_HONEST** · Vacuum Reversal · BOARD_IMITATION · WIRE=NO\n"
                 f"burst≥`{TAKER_BURST_BTC}` BTC · spread≥`{MIN_VACUUM_SPREAD_BP}`bp · "
                 f"TP `{TP_BP}`bp · time-cut `{TIME_CUT_SEC}`s · chase≤`{CHASE_SELL_MAX_BTC}`\n"
                 f"phase=`{vac.get('phase')}` · arms=`{vac.get('arms')}` · "
@@ -457,7 +529,7 @@ class VR1WobiHonestDryRun(MS1WobiHonestDryRun):
             )
             if emb.get("footer"):
                 emb["footer"]["text"] = (
-                    f"Antigravity Quants · VR1 LIVE_PARITY · {m.get('ts_jst')}"
+                    f"Antigravity Quants · VR1 BOARD_IMITATION · {m.get('ts_jst')}"
                 )
         return payload
 

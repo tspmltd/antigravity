@@ -1,3 +1,6 @@
+import logging
+from logging.handlers import RotatingFileHandler
+from antigravity.quant_pipeline.parquet_logger import ParquetBatchLogger
 """
 Approved Strategy Arena Runner (承認済み12戦略 統合Dry-runアリーナ)
 =====================================================================
@@ -177,6 +180,18 @@ class ApprovedStrategyArena:
         self.start_time = time.time()
         self.last_report_time = self.start_time
         self.step_count = 0
+
+        # LOG MANAGEMENT (Rotating File)
+        self.log_handler = RotatingFileHandler(LOG_PATH, maxBytes=5*1024*1024, backupCount=3, encoding='utf-8')
+        self.logger_fmt = logging.Formatter('[%(asctime)s] %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
+        self.log_handler.setFormatter(self.logger_fmt)
+        self.app_logger = logging.getLogger("arena_dryrun")
+        self.app_logger.setLevel(logging.INFO)
+        if not self.app_logger.handlers:
+            self.app_logger.addHandler(self.log_handler)
+            
+        # DATA LAKE PRODUCER (Execution Log)
+        self.pq_logger = ParquetBatchLogger(base_dir="data/parquet")
 
         # 設定ロード
         self.config = self._load_config()
@@ -773,12 +788,7 @@ class ApprovedStrategyArena:
             pass
 
     def _log_to_file(self, message: str):
-        now_str = datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S")
-        try:
-            with open(LOG_PATH, "a", encoding="utf-8") as f:
-                f.write(f"[{now_str}] {message}\n")
-        except Exception:
-            pass
+        self.app_logger.info(message)
 
     def _send_discord_start_report(self):
         desc = (

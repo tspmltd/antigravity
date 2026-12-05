@@ -35,6 +35,10 @@ ARENA_STATE = os.path.join(BASE_DIR, "data", "dryrun_approved_arena_state.json")
 COUNCIL_STATE = os.path.join(BASE_DIR, "configs", "agents_council_state.json")
 TF2B_SFV_STATE = os.path.join(BASE_DIR, "data", "dryrun_tf2b_sfv_state.json")
 TF2B_DESEVA_STATE = os.path.join(BASE_DIR, "data", "dryrun_tf2b_deseva_v1_state.json")
+TF2B_WOBI3_STATE = os.path.join(BASE_DIR, "data", "dryrun_tf2b_wobi3_state.json")
+TF2B_WOBI5_STATE = os.path.join(BASE_DIR, "data", "dryrun_tf2b_wobi5_state.json")
+TF2B_WOBI5_HONEST_STATE = os.path.join(BASE_DIR, "data", "dryrun_tf2b_wobi5_honest_state.json")
+WOBIMM4_HONEST_STATE = os.path.join(BASE_DIR, "data", "dryrun_wobimm4_honest_state.json")
 TF2B_RVL_STATE = os.path.join(BASE_DIR, "data", "dryrun_tf2b_rvl_state.json")
 SEVA_STATE = os.path.join(BASE_DIR, "data", "seva_shadow_state.json")
 ADVERSE_SUMMARY_STATE = os.path.join(BASE_DIR, "data", "adverse_excursion_summary.json")
@@ -198,6 +202,64 @@ class HourlyDryRunReporter:
         ds_d_dd = float(cmp_ds.get("delta_max_dd_bp", ds_dd - dc_dd) or (ds_dd - dc_dd))
         ds_gate = deseva_state.get("gate") or {}
 
+        # 1e. WONBI3 / TF2B_WOBI3 (全指値・動的利確・壁アンカーモデル) 1h & 24h
+        w3_full = self._load_json(TF2B_WOBI3_STATE)
+        w3 = w3_full.get("TF2B_WOBI3") or {}
+        w3_1h = w3.get("stats_1h") or {}
+        w3_24h = w3.get("stats_24h") or {}
+        w3_1h_bp = float(w3_1h.get("pnl_bp", 0.0) or 0.0)
+        w3_24h_bp = float(w3_24h.get("pnl_bp", w3.get("pnl_bp", 0.0)) or 0.0)
+        w3_1h_jpy = float(w3_1h.get("pnl_jpy", 0.0) or 0.0)
+        w3_24h_jpy = float(w3_24h.get("pnl_jpy", w3.get("pnl_jpy", 0.0)) or 0.0)
+        w3_1h_t = int(w3_1h.get("total_trades", 0) or 0)
+        w3_24h_t = int(w3_24h.get("total_trades", w3.get("trades", 0)) or 0)
+        w3_1h_wr = float(w3_1h.get("win_rate_pct", 0.0) or 0.0)
+        w3_24h_wr = float(w3_24h.get("win_rate_pct", 0.0) or 0.0)
+        w3_pos = str(w3.get("position", "FLAT") or "FLAT")
+        w3_ev = float(w3_24h.get("ev_bp", w3.get("ev_bp", 0.0)) or 0.0)
+        w3_dd = float(w3_24h.get("max_dd_bp", w3.get("max_dd_bp", 0.0)) or 0.0)
+
+        # 1f. TF2B_WOBI5 (タイトLIVE適合ゲート · TFシリーズ紙レーン)
+        w5_full = self._load_json(TF2B_WOBI5_STATE)
+        w5 = w5_full.get("TF2B_WOBI5") or {}
+        w5_1h = w5.get("stats_1h") or {}
+        w5_24h = w5.get("stats_24h") or {}
+        w5_1h_bp = float(w5_1h.get("pnl_bp", 0.0) or 0.0)
+        w5_24h_bp = float(w5_24h.get("pnl_bp", w5.get("pnl_bp", 0.0)) or 0.0)
+        w5_1h_jpy = float(w5_1h.get("pnl_jpy", 0.0) or 0.0)
+        w5_24h_jpy = float(w5_24h.get("pnl_jpy", w5.get("pnl_jpy", 0.0)) or 0.0)
+        w5_1h_t = int(w5_1h.get("total_trades", 0) or 0)
+        w5_24h_t = int(w5_24h.get("total_trades", w5.get("trades", 0)) or 0)
+        w5_1h_wr = float(w5_1h.get("win_rate_pct", 0.0) or 0.0)
+        w5_24h_wr = float(w5_24h.get("win_rate_pct", 0.0) or 0.0)
+        w5_pos = str(w5.get("position", "FLAT") or "FLAT")
+        w5_ev = float(w5_24h.get("ev_bp", w5.get("ev_bp", 0.0)) or 0.0)
+        w5_dd = float(w5_24h.get("max_dd_bp", w5.get("max_dd_bp", 0.0)) or 0.0)
+
+        # 1g. TF2B_WOBI5_HONEST (queue+RTT · TF)
+        w5h_full = self._load_json(TF2B_WOBI5_HONEST_STATE)
+        w5h = w5h_full.get("TF2B_WOBI5_HONEST") or w5h_full.get("TF2B_WOBI5") or {}
+        w5h_1h = w5h.get("stats_1h") or {}
+        w5h_24h = w5h.get("stats_24h") or {}
+        w5h_1h_bp = float(w5h_1h.get("pnl_bp", 0.0) or 0.0)
+        w5h_24h_bp = float(w5h_24h.get("pnl_bp", w5h.get("pnl_bp", 0.0)) or 0.0)
+        w5h_1h_t = int(w5h_1h.get("total_trades", 0) or 0)
+        w5h_24h_t = int(w5h_24h.get("total_trades", w5h.get("trades", 0)) or 0)
+        w5h_1h_wr = float(w5h_1h.get("win_rate_pct", 0.0) or 0.0)
+        w5h_pos = str(w5h.get("position", "FLAT") or "FLAT")
+        w5h_ev = float(w5h_24h.get("ev_bp", w5h.get("ev_bp", 0.0)) or 0.0)
+
+        # 1h. WOBIMM4_HONEST (two-sided · queue+RTT · MM)
+        mmh = self._load_json(WOBIMM4_HONEST_STATE)
+        mmh_1h = mmh.get("stats_1h") or {}
+        mmh_24h = mmh.get("stats_24h") or {}
+        mmh_1h_bp = float(mmh_1h.get("pnl_bp", 0.0) or 0.0)
+        mmh_24h_bp = float(mmh_24h.get("pnl_bp", mmh.get("pnl_bp", 0.0)) or 0.0)
+        mmh_1h_t = int(mmh_1h.get("total_trades", 0) or 0)
+        mmh_24h_t = int(mmh_24h.get("total_trades", mmh.get("total_trades", 0)) or 0)
+        mmh_pos = str(mmh.get("working") or mmh.get("net_lots") or "FLAT")
+        mmh_ev = float(mmh.get("ev_bp", 0.0) or 0.0)
+
         # 2. 承認済み12戦略アリーナ データ (1h & 24h)
         ranking = arena.get("ranking", [])
         # 24h bp 順（または total_pnl_bp 順）にソート
@@ -357,6 +419,36 @@ class HourlyDryRunReporter:
                         f"MaxDD=`{ds_dd:+.2f}`/`{dc_dd:+.2f}` (Δ=`{ds_d_dd:+.2f}`) · "
                         f"allow=`{ds_gate.get('seva_allowed', 0)}` rej=`{ds_gate.get('seva_rejected', 0)}` "
                         f"rate=`{ds_gate.get('seva_allow_rate', 0)}` · WIRE=NO"
+                    ),
+                    "inline": False,
+                },
+                {
+                    "name": "⚡ ①e WONBI3 (TF2B_WOBI3 トレンド追従・全指値モデル)",
+                    "value": (
+                        f"• **WONBI3 (WOBI3)** `[{w3_pos}]` · stack=`Pure Maker Wall Anchor × WOBI/OFI Depletion`:\n"
+                        f"   • **直近 1h PnL**: **`{w3_1h_bp:+.2f} bp`** ({w3_1h_t}戦 / 勝率 `{w3_1h_wr:.1f}%` / ¥{w3_1h_jpy:+,.1f})\n"
+                        f"   • **24h 累積 PnL**: **`{w3_24h_bp:+.2f} bp`** ({w3_24h_t}戦 / 勝率 `{w3_24h_wr:.1f}%` / ¥{w3_24h_jpy:+,.1f}) | EV: **`{w3_ev:+.2f} bp`** | MaxDD: `{w3_dd:.1f} bp`\n"
+                        f"• 執行形態: `全指値 (Pure Maker)` · BOARD_IMITATION fill · 壁アンカー ＋ 動的利確トレイリング · WIRE=NO"
+                    ),
+                    "inline": False,
+                },
+                {
+                    "name": "🎯 ①f TF2B_WOBI5 (タイトLIVE適合ゲート · TFシリーズ)",
+                    "value": (
+                        f"• **TF2B_WOBI5** `[{w5_pos}]` · stack=`wobi≥0.20 × ofi>0 × spread≤2.0`:\n"
+                        f"   • **直近 1h PnL**: **`{w5_1h_bp:+.2f} bp`** ({w5_1h_t}戦 / 勝率 `{w5_1h_wr:.1f}%` / ¥{w5_1h_jpy:+,.1f})\n"
+                        f"   • **24h 累積 PnL**: **`{w5_24h_bp:+.2f} bp`** ({w5_24h_t}戦 / 勝率 `{w5_24h_wr:.1f}%` / ¥{w5_24h_jpy:+,.1f}) | EV: **`{w5_ev:+.2f} bp`** | MaxDD: `{w5_dd:.1f} bp`\n"
+                        f"• 執行形態: `全指値 (Pure Maker)` · BOARD_IMITATION fill · TFシリーズ紙レーン · WIRE=NO"
+                    ),
+                    "inline": False,
+                },
+                {
+                    "name": "①g TF2B_WOBI5_HONEST / ①h WOBIMM4_HONEST",
+                    "value": (
+                        f"• **TF HONEST** `[{w5h_pos}]` BOARD_IMITATION: 1h **`{w5h_1h_bp:+.2f} bp`** ({w5h_1h_t}戦 / `{w5h_1h_wr:.0f}%`) · "
+                        f"24h **`{w5h_24h_bp:+.2f} bp`** ({w5h_24h_t}戦) EV `{w5h_ev:+.2f}`\n"
+                        f"• **MM HONEST** `[{mmh_pos}]` two-sided BOARD_IMITATION: 1h **`{mmh_1h_bp:+.2f} bp`** ({mmh_1h_t}戦) · "
+                        f"24h **`{mmh_24h_bp:+.2f} bp`** ({mmh_24h_t}戦) EV `{mmh_ev:+.2f}` · WIRE=NO"
                     ),
                     "inline": False,
                 },

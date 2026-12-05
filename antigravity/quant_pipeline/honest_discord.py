@@ -46,6 +46,9 @@ MMX2_LEDGER = AG / "data" / "mm_research" / "wobimm4x2_honest_dryrun" / "paired_
 MM5_LEDGER = AG / "data" / "mm_research" / "wobimm5_honest_dryrun" / "paired_ledger.jsonl"
 MS1_LEDGER = AG / "data" / "mm_research" / "ms1_wobi_honest_dryrun" / "paired_ledger.jsonl"
 MS1X2_LEDGER = AG / "data" / "mm_research" / "ms1x2_wobi_honest_dryrun" / "paired_ledger.jsonl"
+MS1_S1_LEDGER = AG / "data" / "mm_research" / "ms1_entry_s123" / "s1" / "paired_ledger.jsonl"
+MS1_S2_LEDGER = AG / "data" / "mm_research" / "ms1_entry_s123" / "s2" / "paired_ledger.jsonl"
+MS1_S3_LEDGER = AG / "data" / "mm_research" / "ms1_entry_s123" / "s3" / "paired_ledger.jsonl"
 MS2_LEDGER = AG / "data" / "mm_research" / "ms2_wobi_honest_dryrun" / "paired_ledger.jsonl"
 ABS1_LEDGER = AG / "data" / "mm_research" / "abs1_wobi_honest_dryrun" / "paired_ledger.jsonl"
 VR1_LEDGER = AG / "data" / "mm_research" / "vr1_wobi_honest_dryrun" / "paired_ledger.jsonl"
@@ -57,6 +60,9 @@ MMX2_STATE = AG / "data" / "dryrun_wobimm4x2_honest_state.json"
 MM5_STATE = AG / "data" / "dryrun_wobimm5_honest_state.json"
 MS1_STATE = AG / "data" / "dryrun_ms1_wobi_honest_state.json"
 MS1X2_STATE = AG / "data" / "dryrun_ms1x2_wobi_honest_state.json"
+MS1_S1_STATE = AG / "data" / "dryrun_ms1_s1_state.json"
+MS1_S2_STATE = AG / "data" / "dryrun_ms1_s2_state.json"
+MS1_S3_STATE = AG / "data" / "dryrun_ms1_s3_state.json"
 MS2_STATE = AG / "data" / "dryrun_ms2_wobi_honest_state.json"
 ABS1_STATE = AG / "data" / "dryrun_abs1_wobi_honest_state.json"
 VR1_STATE = AG / "data" / "dryrun_vr1_wobi_honest_state.json"
@@ -259,6 +265,9 @@ def collect_honest_hourly(now: Optional[float] = None) -> Dict[str, Any]:
     mm5_rows = load_pnl_rows(MM5_LEDGER)
     ms1_rows = load_pnl_rows(MS1_LEDGER)
     ms1x2_rows = load_pnl_rows(MS1X2_LEDGER)
+    ms1_s1_rows = load_pnl_rows(MS1_S1_LEDGER)
+    ms1_s2_rows = load_pnl_rows(MS1_S2_LEDGER)
+    ms1_s3_rows = load_pnl_rows(MS1_S3_LEDGER)
     ms2_rows = load_pnl_rows(MS2_LEDGER)
     abs1_rows = load_pnl_rows(ABS1_LEDGER)
     vr1_rows = load_pnl_rows(VR1_LEDGER)
@@ -270,6 +279,9 @@ def collect_honest_hourly(now: Optional[float] = None) -> Dict[str, Any]:
     mm5_state = _load_json(MM5_STATE)
     ms1_state = _load_json(MS1_STATE) or _load_json(LEGACY_TF_STATE)
     ms1x2_state = _load_json(MS1X2_STATE)
+    ms1_s1_state = _load_json(MS1_S1_STATE)
+    ms1_s2_state = _load_json(MS1_S2_STATE)
+    ms1_s3_state = _load_json(MS1_S3_STATE)
     ms2_state = _load_json(MS2_STATE)
     abs1_state = _load_json(ABS1_STATE)
     vr1_state = _load_json(VR1_STATE)
@@ -315,6 +327,24 @@ def collect_honest_hourly(now: Optional[float] = None) -> Dict[str, Any]:
             "stats_1h": window_stats(ms1x2_rows, h0, h1),
             "stats_since_midnight": window_stats(ms1x2_rows, midnight),
             "verdict_day": _parity_verdict_from_rows(ms1x2_rows, midnight, ts),
+        },
+        "MS1_S1": {
+            "position": _pos_tf(ms1_s1_state, "MS1_S1", "MS1_WOBI_HONEST"),
+            "stats_1h": window_stats(ms1_s1_rows, h0, h1),
+            "stats_since_midnight": window_stats(ms1_s1_rows, midnight),
+            "verdict_day": _parity_verdict_from_rows(ms1_s1_rows, midnight, ts),
+        },
+        "MS1_S2": {
+            "position": _pos_tf(ms1_s2_state, "MS1_S2", "MS1_WOBI_HONEST"),
+            "stats_1h": window_stats(ms1_s2_rows, h0, h1),
+            "stats_since_midnight": window_stats(ms1_s2_rows, midnight),
+            "verdict_day": _parity_verdict_from_rows(ms1_s2_rows, midnight, ts),
+        },
+        "MS1_S3": {
+            "position": _pos_tf(ms1_s3_state, "MS1_S3", "MS1_WOBI_HONEST"),
+            "stats_1h": window_stats(ms1_s3_rows, h0, h1),
+            "stats_since_midnight": window_stats(ms1_s3_rows, midnight),
+            "verdict_day": _parity_verdict_from_rows(ms1_s3_rows, midnight, ts),
         },
         "MS2_WOBI_HONEST": {
             "position": _pos_tf(
@@ -367,6 +397,9 @@ def build_honest_hourly_payload(rep: Dict[str, Any], kind: str = "hourly") -> Di
     mm5 = rep.get("WOBIMM5_HONEST") or {}
     ms1 = rep.get("MS1_WOBI_HONEST") or {}
     ms1x2 = rep.get("MS1X2_WOBI_HONEST") or {}
+    ms1_s1 = rep.get("MS1_S1") or {}
+    ms1_s2 = rep.get("MS1_S2") or {}
+    ms1_s3 = rep.get("MS1_S3") or {}
     ms2 = rep.get("MS2_WOBI_HONEST") or {}
     abs1 = rep.get("ABS1_WOBI_HONEST") or {}
     vr1 = rep.get("VR1_WOBI_HONEST") or {}
@@ -378,6 +411,9 @@ def build_honest_hourly_payload(rep: Dict[str, Any], kind: str = "hourly") -> Di
     mm5_1h = mm5.get("stats_1h") or {}
     ms1_1h = ms1.get("stats_1h") or {}
     ms1x2_1h = ms1x2.get("stats_1h") or {}
+    ms1_s1_1h = ms1_s1.get("stats_1h") or {}
+    ms1_s2_1h = ms1_s2.get("stats_1h") or {}
+    ms1_s3_1h = ms1_s3.get("stats_1h") or {}
     ms2_1h = ms2.get("stats_1h") or {}
     abs1_1h = abs1.get("stats_1h") or {}
     vr1_1h = vr1.get("stats_1h") or {}
@@ -389,6 +425,9 @@ def build_honest_hourly_payload(rep: Dict[str, Any], kind: str = "hourly") -> Di
     mm5_mid = mm5.get("stats_since_midnight") or {}
     ms1_mid = ms1.get("stats_since_midnight") or {}
     ms1x2_mid = ms1x2.get("stats_since_midnight") or {}
+    ms1_s1_mid = ms1_s1.get("stats_since_midnight") or {}
+    ms1_s2_mid = ms1_s2.get("stats_since_midnight") or {}
+    ms1_s3_mid = ms1_s3.get("stats_since_midnight") or {}
     ms2_mid = ms2.get("stats_since_midnight") or {}
     abs1_mid = abs1.get("stats_since_midnight") or {}
     vr1_mid = vr1.get("stats_since_midnight") or {}
@@ -480,6 +519,20 @@ def build_honest_hourly_payload(rep: Dict[str, Any], kind: str = "hourly") -> Di
                         "inline": False,
                     },
                     {
+                        "name": "MS1_ENTRY_S123 A/B (1h · 合算外)",
+                        "value": (
+                            f"{_fmt_block('MS1_S1 ofi', ms1_s1_1h)}\n"
+                            f"{_fmt_block('MS1_S2 ofi+wobi', ms1_s2_1h)}\n"
+                            f"{_fmt_block('MS1_S3 ofi+flow', ms1_s3_1h)}\n"
+                            f"{_diff_line('S1→S2', ms1_s1_1h, ms1_s2_1h)}\n"
+                            f"{_diff_line('S1→S3', ms1_s1_1h, ms1_s3_1h)}\n"
+                            f"pos S1=`{ms1_s1.get('position')}` · "
+                            f"S2=`{ms1_s2.get('position')}` · "
+                            f"S3=`{ms1_s3.get('position')}`"
+                        ),
+                        "inline": False,
+                    },
+                    {
                         "name": "0:00 JST からの累積 (Daily)",
                         "value": (
                             f"{_fmt_block('WOBIMM4 (MM base)', mm_mid)}\n"
@@ -503,6 +556,17 @@ def build_honest_hourly_payload(rep: Dict[str, Any], kind: str = "hourly") -> Di
                             f"{_diff_line('MS2→ABS1 day', ms2_mid, abs1_mid)}\n"
                             f"{_diff_line('TF1A→TF2A day', tf1a_mid, tf2a_mid)}\n"
                             f"• **10戦略合算**: **`{day_bp:+.2f} bp`**"
+                        ),
+                        "inline": False,
+                    },
+                    {
+                        "name": "MS1_ENTRY_S123 day (合算外)",
+                        "value": (
+                            f"{_fmt_block('MS1_S1 ofi', ms1_s1_mid)}\n"
+                            f"{_fmt_block('MS1_S2 ofi+wobi', ms1_s2_mid)}\n"
+                            f"{_fmt_block('MS1_S3 ofi+flow', ms1_s3_mid)}\n"
+                            f"{_diff_line('S1→S2 day', ms1_s1_mid, ms1_s2_mid)}\n"
+                            f"{_diff_line('S1→S3 day', ms1_s1_mid, ms1_s3_mid)}"
                         ),
                         "inline": False,
                     },

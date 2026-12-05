@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 JST = timezone(timedelta(hours=9))
 
+# Canonical LIVE ops channel (same as antigravity.quant_pipeline.live_discord)
 DEFAULT_TF_LIVE_DISCORD_WEBHOOK = (
     "https://discord.com/api/webhooks/1571953699109212260/"
     "e0G63Tce1ttRvdTVYpf6OvxQqWyulx6x9oTFPpXqmgjrXubCdI_OnsU46oicK59B11FR"
@@ -26,9 +27,18 @@ SIZE_BTC_DEFAULT = 0.001
 
 
 def webhook_url() -> str:
-    return (
-        os.environ.get("TF_LIVE_DISCORD_WEBHOOK") or DEFAULT_TF_LIVE_DISCORD_WEBHOOK
-    ).strip()
+    """LIVE trade notify target — prefer env, else shared LIVE webhook default."""
+    try:
+        from antigravity.quant_pipeline.live_discord import live_discord_webhook_url
+
+        return live_discord_webhook_url()
+    except Exception:
+        return (
+            os.environ.get("TF_LIVE_DISCORD_WEBHOOK")
+            or os.environ.get("DISCORD_LIVE_WEBHOOK_URL")
+            or os.environ.get("DISCORD_TF2B_WOBI3_LIVE_WEBHOOK_URL")
+            or DEFAULT_TF_LIVE_DISCORD_WEBHOOK
+        ).strip()
 
 
 def notify_disabled() -> bool:

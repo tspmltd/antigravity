@@ -12,7 +12,10 @@ GIT正本: gapcore-platform/internal/strategy/unified_mm_v1.go
 イグジットは bp 正本に統一。
 
 ⚠️ 自動調整禁止 (FROZEN)。パラメータ変更はユーザー明示指示のみ。
+CSR-541: CHAMPION_CANDIDATE — FREEZE FIRST。set_user_override は
+UMM_CHAMPION_UNLOCK=1 かつ明示理由なしでは拒否。
 """
+import os
 import time
 from typing import Dict, Any, Optional, List
 
@@ -21,7 +24,10 @@ class UMMStrategy:
     def __init__(self, parameters: Optional[Dict[str, Any]] = None):
         self.strategy_name = "UMM_v1"
         self.frozen_mode = True
-        self.last_user_directive = "連続クォート型 (CSR-514) · HardStopBp=5.0 mid-bp failsafe"
+        self.champion_status = "CHAMPION_CANDIDATE"  # CSR-541
+        self.last_user_directive = (
+            "CSR-541 FREEZE FIRST · 連続クォート型 (CSR-514) · HardStopBp=5.0 mid-bp failsafe"
+        )
 
         self.params = {
             "spread_min_bp": 1.2,
@@ -34,8 +40,14 @@ class UMMStrategy:
             "max_hold_sec": 1800.0,
             "target_spread_markup": 0.5,
         }
-        if parameters:
+        # Champion freeze: ignore silent parameter injection unless unlock flag set
+        if parameters and os.environ.get("UMM_CHAMPION_UNLOCK") == "1":
             self.params.update(parameters)
+        elif parameters:
+            print(
+                "[UMMStrategy] 🛡️ CSR-541 Champion freeze: ignoring constructor param override "
+                "(set UMM_CHAMPION_UNLOCK=1 to allow)"
+            )
         # 旧 jpy キーは誤移植のため破棄（bp 正本を優先）
         self.params.pop("take_profit_jpy", None)
         self.params.pop("stop_loss_jpy", None)
@@ -51,11 +63,18 @@ class UMMStrategy:
         self.trades_history: List[Dict[str, Any]] = []
 
     def set_user_override(self, new_params: Dict[str, Any], reason: str = "ユーザー指示による調整"):
+        if os.environ.get("UMM_CHAMPION_UNLOCK") != "1":
+            print(
+                f"[UMMStrategy] 🛡️ CSR-541 Champion freeze: override BLOCKED "
+                f"(reason={reason!r}, params={new_params}). Set UMM_CHAMPION_UNLOCK=1 to unlock."
+            )
+            return False
         self.params.update(new_params)
         self.params.pop("take_profit_jpy", None)
         self.params.pop("stop_loss_jpy", None)
         self.last_user_directive = f"{reason} ({time.strftime('%Y-%m-%d %H:%M:%S')})"
         print(f"[UMMStrategy] 📝 ユーザー指示を適用しました: {new_params} - {reason}")
+        return True
 
     def _pnl_bp(self, mark: float) -> float:
         if self.entry_price <= 0 or mark <= 0 or not self.position_side:
@@ -152,7 +171,14 @@ class UMMStrategy:
             return "sell", float(ask_quote)
         return None, None
 
-    def record_trade(self, side: str, fill_price: float, pnl: float, mid_price: float = 0.0):
+    def record_trade(
+        self,
+        side: str,
+        fill_price: float,
+        pnl: float,
+        mid_price: float = 0.0,
+        exit_reason: Optional[str] = None,
+    ):
         now = time.time()
         eval_price = mid_price if mid_price > 0 else fill_price
         order_val_jpy = self.params["order_size_btc"] * eval_price if eval_price > 0 else 12500.0
@@ -177,6 +203,7 @@ class UMMStrategy:
                 "pnl_jpy": round(pnl, 1),
                 "pnl_bp": round(pnl_bp, 2),
                 "is_win": (pnl > 0),
+                "exit_reason": exit_reason,  # CSR-541 attribution (optional; no param change)
             })
             self.position_side = None
             self.entry_price = 0.0

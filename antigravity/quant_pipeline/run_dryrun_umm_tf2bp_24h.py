@@ -37,6 +37,8 @@ from .trend_research_store import TrendResearchStore
 from ..strategies.umm_strategy import UMMStrategy
 from ..strategies.tf2bp_strategy import TF2BPStrategy
 from ..strategies.tf2bp_peg_v3_strategy import TF2BP_PEG_v3_Strategy
+from ..strategies.tf2b_10_10_strategy import TF2B_10_10_Strategy
+from .board_auditor import BoardAuditor
 
 JST = timezone(timedelta(hours=9))
 BASE_DIR = "/home/azureuser/antigravity"
@@ -72,6 +74,9 @@ class DryRunObservation24h:
         self.tf2bp = TF2BPStrategy(self.config_data.get("tf2bp_config", {}))
         # CSR-527: Baseline tf2bp_config を丸ごと渡さない（正本汚染防止）
         self.tf2bp_v3 = TF2BP_PEG_v3_Strategy(self.config_data.get("tf2bp_peg_v3_config") or {})
+        self.tf2b_10_10 = TF2B_10_10_Strategy(self.config_data.get("tf2bp_config", {}))
+        self.tf2b_10_10_audited = TF2B_10_10_Strategy(self.config_data.get("tf2bp_config", {}))
+        self.board_auditor = BoardAuditor(window_seconds=180.0)
 
         # インフラ
         self.bus = EventBus()
@@ -110,6 +115,8 @@ class DryRunObservation24h:
         self.umm_account = {"trades": 0, "wins": 0, "losses": 0, "pnl": 0.0}
         self.tf2bp_account = {"trades": 0, "wins": 0, "losses": 0, "pnl": 0.0}
         self.tf2bp_v3_account = {"trades": 0, "wins": 0, "losses": 0, "pnl": 0.0}
+        self.tf2b_10_10_account = {"trades": 0, "wins": 0, "losses": 0, "pnl": 0.0}
+        self.tf2b_10_10_audited_account = {"trades": 0, "wins": 0, "losses": 0, "pnl": 0.0}
         self.umm_bid = None
         self.umm_ask = None
 
@@ -224,9 +231,7 @@ class DryRunObservation24h:
                         bid_depth_1=snap.bid_depth_1,
                         ask_depth_1=snap.ask_depth_1,
                     )
-                    self._process_strategy_action("TF2BP", self.tf2bp, tf2bp_res, snap)
-
-                    # 4. TF2BP_PEG_v3 戦略評価 (OBSERVATION: AgingGuard+BE3+FakeLiq · CSR-522)
+                    self._process_strategy_action("TF2BP", self.tf2bp, tf2bp_res, snap)                    # 4. TF2BP_PEG_v3 戦略評価 (OBSERVATION: AgingGuard+BE3+FakeLiq · CSR-522)
                     tf2bp_v3_res = self.tf2bp_v3.on_tick(
                         mid_price=snap.mid_price,
                         best_bid=snap.best_bid,
@@ -245,6 +250,74 @@ class DryRunObservation24h:
                         imbalance=float(getattr(snap, "imbalance", 0.0) or 0.0),
                     )
                     self._process_strategy_action("TF2BP_PEG_v3", self.tf2bp_v3, tf2bp_v3_res, snap)
+
+                    # 4.5 TF2B_10.10 戦略評価
+                    # total_ask_depth = research-scale multi-level depth (not L1)
+                    # Context Memory 更新
+                    self.board_auditor.on_snapshot(
+                        ts=now,
+                        mid_price=snap.mid_price,
+                        best_bid=snap.best_bid,
+                        best_ask=snap.best_ask,
+                        imbalance=float(getattr(snap, "imbalance", 0.0) or 0.0),
+                        taker_vol_bid=snap.taker_volume_bid,
+                        taker_vol_ask=snap.taker_volume_ask,
+                        ask_depth=float(getattr(snap, "total_ask_depth", 0.0) or 0.0),
+                        bid_depth=float(getattr(snap, "total_bid_depth", 0.0) or 0.0),
+                        bid_refill=float(getattr(snap, "refill_rate", 0.0) or 0.0),
+                        ask_cancel=float(getattr(snap, "cancel_rate", 0.0) or 0.0),
+                        bid_cancel=float(getattr(snap, "cancel_rate", 0.0) or 0.0),
+                        micro_dev=float(getattr(snap, "micro_dev", 0.0) or 0.0),
+                    )
+
+                    tf2b_10_10_res = self.tf2b_10_10.on_tick(
+                        mid_price=snap.mid_price,
+                        best_bid=snap.best_bid,
+                        best_ask=snap.best_ask,
+                        taker_vol_bid=snap.taker_volume_bid,
+                        taker_vol_ask=snap.taker_volume_ask,
+                        adverse_score=adv_score,
+                        cancel_recommendation=False,
+                        avoidance_on=adv_on,
+                        bid_depth_1=snap.bid_depth_1,
+                        ask_depth_1=snap.ask_depth_1,
+                        imbalance=float(getattr(snap, "imbalance", 0.0) or 0.0),
+                        total_ask_depth=float(getattr(snap, "total_ask_depth", 0.0) or 0.0),
+                        total_bid_depth=float(getattr(snap, "total_bid_depth", 0.0) or 0.0),
+                    )
+                    self._process_strategy_action("TF2B_10_10", self.tf2b_10_10, tf2b_10_10_res, snap)
+
+                    # 4.6 TF2B_10.10_AUDITED (Board Auditor 監査済レーン)
+                    tf2b_audited_res = self.tf2b_10_10_audited.on_tick(
+                        mid_price=snap.mid_price,
+                        best_bid=snap.best_bid,
+                        best_ask=snap.best_ask,
+                        taker_vol_bid=snap.taker_volume_bid,
+                        taker_vol_ask=snap.taker_volume_ask,
+                        adverse_score=adv_score,
+                        cancel_recommendation=False,
+                        avoidance_on=adv_on,
+                        bid_depth_1=snap.bid_depth_1,
+                        ask_depth_1=snap.ask_depth_1,
+                        imbalance=float(getattr(snap, "imbalance", 0.0) or 0.0),
+                        total_ask_depth=float(getattr(snap, "total_ask_depth", 0.0) or 0.0),
+                        total_bid_depth=float(getattr(snap, "total_bid_depth", 0.0) or 0.0),
+                    )
+                    # エントリーシグナル発生時のみ Board Auditor で監査
+                    if tf2b_audited_res.get("action") in ("buy", "sell") and not self.tf2b_10_10_audited.position_side:
+                        audit_res = self.board_auditor.audit_entry(
+                            signal_side=tf2b_audited_res["action"],
+                            current_mid=snap.mid_price,
+                            current_imbalance=float(getattr(snap, "imbalance", 0.0) or 0.0),
+                        )
+                        if not audit_res.get("approved", False):
+                            reasons = ", ".join(audit_res.get("reasons", []))
+                            self._log_to_file(f"[TF2B_AUDITED] 🛡️ エントリー監査却下 (mom_dead防止): {reasons}")
+                            tf2b_audited_res = {"action": "hold", "reason": f"AUDIT_REJECT({reasons})"}
+                        else:
+                            tf2b_audited_res["reason"] = f"{tf2b_audited_res.get('reason')} [AUDIT_PASS conf={audit_res.get('confidence')}%]"
+
+                    self._process_strategy_action("TF2B_10_10_AUDITED", self.tf2b_10_10_audited, tf2b_audited_res, snap)
 
                     # 5. コンソール表示
                     elapsed_h = int(elapsed_sec // 3600)
@@ -275,11 +348,13 @@ class DryRunObservation24h:
                     umm_pos_str = _pos_str(self.umm, self.umm.total_pnl_bp)
                     tf_pos_str = _pos_str(self.tf2bp, self.tf2bp.total_pnl_bp)
                     tf_v2_pos_str = _pos_str(self.tf2bp_v3, self.tf2bp_v3.total_pnl_bp)
+                    tf2b_10_10_pos_str = _pos_str(self.tf2b_10_10, self.tf2b_10_10.total_pnl_bp)
+                    tf2b_audited_pos_str = _pos_str(self.tf2b_10_10_audited, self.tf2b_10_10_audited.total_pnl_bp)
 
                     if now - self._last_status_print >= 1.0:
                         print(
                             f" [{time_str}] | {snap.mid_price:12,.0f} | ¥{spread_val:5,.0f} | {adv_str:7} | "
-                            f"{umm_pos_str:15} | {tf_pos_str:15} | PEG_v3:{tf_v2_pos_str}",
+                            f"{umm_pos_str:15} | {tf_pos_str:15} | PEG_v3:{tf_v2_pos_str} | TF10:{tf2b_10_10_pos_str} | AUD:{tf2b_audited_pos_str}",
                             flush=True
                         )
                         self._persist_state(snap, elapsed_sec)
@@ -312,6 +387,10 @@ class DryRunObservation24h:
             acc = self.tf2bp_account
         elif name == "TF2BP_PEG_v3":
             acc = self.tf2bp_v3_account
+        elif name == "TF2B_10_10":
+            acc = self.tf2b_10_10_account
+        elif name == "TF2B_10_10_AUDITED":
+            acc = self.tf2b_10_10_audited_account
         else:
             acc = self.tf2bp_account
 
@@ -637,6 +716,20 @@ class DryRunObservation24h:
                     "user_directive": self.tf2bp.last_user_directive,
                     "trades": self._ledger_rows(self.tf2bp),
                 },
+                "tf2b_10_10": {
+                    "position": self.tf2b_10_10.position_side or "FLAT",
+                    "total_trades": self.tf2b_10_10.total_trades,
+                    "win_trades": self.tf2b_10_10.win_trades,
+                    "total_pnl": round(self.tf2b_10_10.total_pnl, 1),
+                    "total_pnl_bp": round(self.tf2b_10_10.total_pnl_bp, 2),
+                },
+                "tf2b_10_10_audited": {
+                    "position": self.tf2b_10_10_audited.position_side or "FLAT",
+                    "total_trades": self.tf2b_10_10_audited.total_trades,
+                    "win_trades": self.tf2b_10_10_audited.win_trades,
+                    "total_pnl": round(self.tf2b_10_10_audited.total_pnl, 1),
+                    "total_pnl_bp": round(self.tf2b_10_10_audited.total_pnl_bp, 2),
+                },
                 "tf2bp_peg_v3": {
                     "position": self.tf2bp_v3.position_side or ("PENDING" if self.tf2bp_v3.pending_order else "FLAT"),
                     "pending_order": self.tf2bp_v3.pending_order,
@@ -668,6 +761,7 @@ class DryRunObservation24h:
             pass
 
     def _send_start_discord_notification(self):
+        tf10_10_24h = self.tf2b_10_10.get_window_stats(24.0)
         embed = {
             "title": "🚀 【UMM ＆ TF2BP ＋ TF2BP_PEG_v3 24時間 連続Dry-run 観察開始】",
             "description": (
@@ -685,6 +779,11 @@ class DryRunObservation24h:
                 {
                     "name": "② TF2BP Baseline (CSR-499 · FROZEN · 非改変)",
                     "value": f"• validated 24h +133.80bp 帯を維持 · 手を加えない\n• 入口 thr={self.tf2bp.params.get('thr')} / ロット `{self.tf2bp.params['order_size_btc']} BTC`",
+                    "inline": False,
+                },
+                {
+                    "name": "🔥 ④ TF 2B_10.10 (High Imb + Low Ask Depth)",
+                    "value": f"• 建玉: `{self.tf2b_10_10.position_side or 'FLAT'}`\n• 24h PnL: `{self.tf2b_10_10.total_pnl_bp:+.2f} bp` ({tf10_10_24h['win_trades']}勝 {tf10_10_24h['loss_trades']}敗)\n• 新規発見(TF2B11.3)のエントリーロジック",
                     "inline": False,
                 },
                 {
@@ -714,6 +813,7 @@ class DryRunObservation24h:
         tf_24h = self.tf2bp.get_window_stats(24.0)
         v2_1h = self.tf2bp_v3.get_window_stats(1.0)
         v2_24h = self.tf2bp_v3.get_window_stats(24.0)
+        tf10_10_24h = self.tf2b_10_10.get_window_stats(24.0)
 
         diff_1h_bp = v2_1h["pnl_bp"] - tf_1h["pnl_bp"]
         diff_24h_bp = v2_24h["pnl_bp"] - tf_24h["pnl_bp"]
@@ -746,6 +846,11 @@ class DryRunObservation24h:
                     "inline": False,
                 },
                 {
+                    "name": "🔥 ④ TF 2B_10.10 (High Imb + Low Ask Depth)",
+                    "value": f"• 建玉: `{self.tf2b_10_10.position_side or 'FLAT'}`\n• 24h PnL: `{self.tf2b_10_10.total_pnl_bp:+.2f} bp` ({tf10_10_24h['win_trades']}勝 {tf10_10_24h['loss_trades']}敗)\n• 新規発見(TF2B11.3)のエントリーロジック",
+                    "inline": False,
+                },
+                {
                     "name": "🔬 ③ TF2BP_PEG_v3 (AgingGuard+BE3+FakeLiq · CSR-522)",
                     "value": (
                         f"• 1h: **`{v2_1h['pnl_bp']:+.2f} bp`** ({v2_1h['total_trades']}戦/{v2_1h['win_rate_pct']:.0f}% / ¥{v2_1h['pnl_jpy']:+,.0f})\n"
@@ -770,6 +875,7 @@ def main():
     parser.add_argument("--hours", type=float, default=24.0, help="観察時間 (デフォルト: 24時間)")
     parser.add_argument("--interval", type=float, default=2.0, help="観測間隔 (秒)")
     parser.add_argument("--report-interval", type=float, default=3600.0, help="Discord進捗レポート間隔 (秒, デフォルト1時間)")
+    parser.add_argument("--market-source", type=str, default="", help="Market data source")
     args = parser.parse_args()
 
     runner = DryRunObservation24h(

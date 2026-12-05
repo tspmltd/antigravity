@@ -1,0 +1,129 @@
+{
+  "schema_version": 9,
+  "updated_jst": "2026-11-24T06:59:49.551106+09:00",
+  "strategy": "MakerOffset_TrailTP15",
+  "source": "Phase8 P8_PASS",
+  "mode_required": "SHADOW_HONEST",
+  "LIVE": "OFF",
+  "entry_enabled": true,
+  "entry_enabled_reason": "P8_PASS PASS black-ink + train green (OOS N=5108 PF=1.54 Net=+4708.2667bp)",
+  "execution": {
+    "entry": "MAKER_OFFSET",
+    "maker_offset_ratio": 0.97,
+    "maker_timeout_ms": 3000,
+    "exit": "TRAIL_OR_TP_MAKER_SL_TAKER",
+    "rtt_ms": 120,
+    "aging_guard": false
+  },
+  "entry": {
+    "spread_max_bp": 3.0,
+    "wobi_abs_min": 0.35,
+    "size_btc": 0.001,
+    "exclude_fake_cancel_only": true,
+    "h8": {
+      "enabled": false,
+      "h8_score_min": null,
+      "top_pct": null
+    }
+  },
+  "exit": {
+    "style": "TRAIL_TP15",
+    "tp_bp": 12.0,
+    "trail_arm_bp": 5.5,
+    "trail_drop_bp": 1.75,
+    "sl_bp": -4.5,
+    "max_hold_ms": 200000,
+    "aging_guard": false
+  },
+  "black_ink_gate": {
+    "min_n": 50,
+    "min_pf": 1.3,
+    "min_net_bp": 0.0,
+    "train_min_pf": 1.0,
+    "train_min_net_bp": 0.0,
+    "rtt_ms": 120
+  },
+  "degradation_brake": {
+    "pf_lt": 1.1,
+    "action": "entry_enabled=false",
+    "baseline_id": "UNIFIED_MAIN_PROT",
+    "baseline_pf": null,
+    "min_shadow_hours": 3,
+    "min_n_per_hour": 30,
+    "kpi_status": "UNVERIFIED_STALE"
+  },
+  "baseline": {
+    "id": "UNIFIED_MAIN_PROT",
+    "families": [
+      "WOBIMM4x2_PROT",
+      "MS1x2_PROT"
+    ],
+    "oos_n": null,
+    "oos_pf": null,
+    "oos_net_bp": null,
+    "train_n": null,
+    "train_pf": null,
+    "train_net_bp": null,
+    "kpi_status": "UNVERIFIED_STALE",
+    "kpi_note": "Hardcoded oos_net_bp=+4708 removed (AGY 第5条ルール1). Do not cite frozen Net/PF as SoT; use liveparity ledger scorecards.",
+    "per_family": {},
+    "pegtrail_observer_only": true,
+    "pegtrail_ref": {
+      "id": "P8_PASS",
+      "status": "OBSERVER_ONLY",
+      "kpi_status": "UNVERIFIED_STALE"
+    }
+  },
+  "phase8_best": {
+    "id": "P8_PASS",
+    "verdict": "PASS",
+    "scorecard": {
+      "n": 164,
+      "net_bp": 136.2209,
+      "pf": 1.3113,
+      "gross_win_bp": 573.8686,
+      "gross_loss_bp": 437.6477,
+      "win_rate": 0.5488,
+      "tp": 28,
+      "trail": 67,
+      "sl": 68,
+      "timeout": 1,
+      "signals": 175,
+      "posts": 175,
+      "pulls_3s": 11,
+      "no_fill": 11,
+      "avg_mfe_bp": 5.6691
+    },
+    "train_scorecard": {
+      "n": 66,
+      "net_bp": 247.0919,
+      "pf": 2.2425,
+      "gross_win_bp": 445.9583,
+      "gross_loss_bp": 198.8665,
+      "win_rate": 0.5,
+      "tp": 4,
+      "trail": 27,
+      "sl": 32,
+      "timeout": 3,
+      "signals": 66,
+      "posts": 66,
+      "pulls_3s": 0,
+      "no_fill": 0,
+      "avg_mfe_bp": 4.804
+    },
+    "params": {
+      "maker_offset_ratio": 0.97,
+      "maker_timeout_ms": 3000,
+      "trail_arm_bp": 5.5,
+      "trail_drop_bp": 1.75,
+      "tp_bp": 12.0,
+      "sl_bp": -4.5,
+      "max_hold_ms": 200000,
+      "rtt_ms": 120,
+      "entry": "MAKER_OFFSET",
+      "exit_style": "TRAIL_TP15",
+      "promoted": "P8_PASS",
+      "note": "grid iter3b black-ink"
+    }
+  }
+}

@@ -11,6 +11,8 @@ LIVE WOBIMM (n=345, −421bp) taught the rest:
   - Two-sided quoting and stacking are gone (already).
   - Hold inventory only while live WOBI∩OFI still agrees with the position.
     A latched signal is not EV. NO_EDGE or the other side → flatten now.
+  - instant_harvest (always flatten) abandons Position EV — kept only as A/B baseline.
+    Repair lanes use rest_exit_on_ev_hold: while EV>0 rest opposite maker; EV≤0 exit.
   - Tails hit −46bp with no mark cap. ADVERSE_CUT at −1.8bp from WOBI3 LIVE.
   - Working quotes die on EDGE_PULL (invert / left-behind), not on a clock.
     Latch is for ENTER confirm, not for holding a dead position.
@@ -33,9 +35,15 @@ SIGNAL_OFI = 0.02
 # HONEST longs were −1.14 bp vs shorts +0.91. Tighten only BUY under honest_fill.
 HONEST_LONG_WOBI = 0.35
 HONEST_LONG_OFI = 0.06
+# REAL LIVE enter quality (both sides): thin WOBI∩OFI is not enough EV to pay
+# fill delay / adverse. Magnitudes, not clocks.
+LIVE_ENTER_WOBI = 0.35
+LIVE_ENTER_OFI = 0.06
 # CSR-662: SPREAD_MAX removed. TF taker wide-stop is inverted for this maker.
 # CSR-661 measured 2.8 ≈ p99; that is a distribution, not EV. No replacement gate.
 CONFIRM_TICKS = 3
+# REAL LIVE: one extra confirm tick — latch must survive longer live tape.
+LIVE_CONFIRM_TICKS = 4
 
 # WOBI3 LIVE EDGE_PULL / ADVERSE_CUT. Magnitudes, not clocks.
 ADVERSE_CUT_BP = 1.8
@@ -66,7 +74,18 @@ class Wobimm4State:
     drift_bp: float = 0.0
     honest_fill: bool = False
     long_tight: bool = False
+    # REAL LIVE: both-side enter gate (LIVE_ENTER_WOBI/OFI). Not a clock.
+    entry_tight: bool = False
+    # REAL LIVE: pull working quote when live WOBI∩OFI no longer matches
+    # the resting side (NO_EDGE / soft flip). Latch alone must not keep a
+    # dead maker quote on the book.
+    edge_soft_pull: bool = False
     instant_harvest: bool = False
+    # When True (and not instant_harvest): while live EV agrees, keep opposite
+    # EXIT quote working (MM rest) instead of PULL/KEEP naked inventory.
+    rest_exit_on_ev_hold: bool = False
+    scale_in: bool = False
+    max_lots: int = 1
 
 
 def signed_signal(wobi: float, ofi: float) -> tuple[int, str]:
@@ -134,10 +153,19 @@ def decide(s: Wobimm4State) -> tuple[str, Optional[str], str]:
         if s.unrealized_bp <= -ADVERSE_CUT_BP:
             return EXIT, flatten, f"adverse_cut ({s.unrealized_bp:+.2f}bp)"
         pos = BUY if s.net_lots > 0 else SELL
+        if s.scale_in and live == pos:
+            add_side = "BUY" if pos == BUY else "SELL"
+            if work and work != add_side:
+                return PULL, work, f"replace_add {live_why}"
+            return ENTER, add_side, f"add {live_why}"
         if s.instant_harvest:
+            # Legacy HONEST harvest — Position EV abandoned. Baseline A/B only.
             return EXIT, flatten, f"harvest {live_why}"
         # Live tape only. Latch is not EV — that is how the 8h short sat.
         if live == pos:
+            if s.rest_exit_on_ev_hold:
+                # EV>0: rest opposite maker (ride micro imbalance; do not dump).
+                return EXIT, flatten, f"ev_hold {live_why}"
             if work:
                 return PULL, work, f"ev_hold {live_why}"
             return KEEP, None, f"ev_hold {live_why}"
@@ -148,6 +176,12 @@ def decide(s: Wobimm4State) -> tuple[str, Optional[str], str]:
             return PULL, work, "edge_invert"
         if want is not None and work != want:
             return PULL, work, f"signal_flip {why}"
+        if s.edge_soft_pull:
+            # Live tape must still agree with the resting side. Soft NO_EDGE
+            # used to KEEP on latch → toxic fills while edge was already gone.
+            work_sig = BUY if work == "BUY" else SELL
+            if live != work_sig:
+                return PULL, work, f"edge_soft {live_why}"
         return KEEP, work, "working_quote"
 
     if want is None:
@@ -159,5 +193,21 @@ def decide(s: Wobimm4State) -> tuple[str, Optional[str], str]:
             return WAIT, None, (
                 f"long_tight (wobi={s.wobi:+.2f}<{HONEST_LONG_WOBI:+.2f} "
                 f"ofi={s.recent_ofi:+.2f}<{HONEST_LONG_OFI:+.2f})"
+            )
+    if s.entry_tight:
+        # Thin edge is not EV enough for REAL fill delay — wait for stronger tape.
+        if want == "BUY" and (
+            s.wobi < LIVE_ENTER_WOBI or s.recent_ofi < LIVE_ENTER_OFI
+        ):
+            return WAIT, None, (
+                f"entry_tight BUY (wobi={s.wobi:+.2f}<{LIVE_ENTER_WOBI:+.2f} "
+                f"ofi={s.recent_ofi:+.2f}<{LIVE_ENTER_OFI:+.2f})"
+            )
+        if want == "SELL" and (
+            s.wobi > -LIVE_ENTER_WOBI or s.recent_ofi > -LIVE_ENTER_OFI
+        ):
+            return WAIT, None, (
+                f"entry_tight SELL (wobi={s.wobi:+.2f}>-{-LIVE_ENTER_WOBI:+.2f} "
+                f"ofi={s.recent_ofi:+.2f}>-{-LIVE_ENTER_OFI:+.2f})"
             )
     return ENTER, want, why

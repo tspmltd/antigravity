@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""M1 (P1_MS1_CSR521 + P2_VR1_3STATE) signal → gapcore m1-live-bridge UDS.
+
+Python owns brain only. Inventory / fills belong to Go (Private WS).
+live_bridge_mode=True on LaneBMakerEngine → zero simulated QUEUE/BBO fills.
+
+Governance: this process never imports Private API / sendchildorder.
+WIRE=NO LIVE=OFF AUTO_APPLY_LIVE=False (signal stays research-isolated).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import signal
+import socket
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, Optional, Tuple
+
+AG = Path(os.environ.get("ANTIGRAVITY_ROOT", "/home/azureuser/antigravity"))
+sys.path.insert(0, str(AG))
+
+WIRE = "NO"
+ENFORCE = 0
+LIVE = "OFF"
+AUTO_APPLY = False
+AUTO_APPLY_LIVE = False
+ENABLE_REAL_TRADING = False
+assert (
+    WIRE == "NO"
+    and ENFORCE == 0
+    and LIVE == "OFF"
+    and AUTO_APPLY is False
+    and AUTO_APPLY_LIVE is False
+    and ENABLE_REAL_TRADING is False
+), "GOVERNANCE_VIOLATION"
+
+from scripts.portfolio_runtime.lane_b_maker import (  # noqa: E402
+    SID_P1,
+    SID_P2,
+    LaneBMakerEngine,
+)
+
+FEEDER_LATEST = AG / "data" / "market_feeder" / "latest.json"
+DEFAULT_UDS = "/tmp/gapcore_m1.sock"
+DEFAULT_STATE = "/tmp/gapcore_m1_state.json"
+JST = timezone(timedelta(hours=9))
+
+_FORBIDDEN_MODS = (
+    "core.bitflyer_client",
+    "antigravity.quant_pipeline.run_wobimm_live",
+)
+
+
+def _iso() -> str:
+    return datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST")
+
+
+def _log(msg: str) -> None:
+    print(f"[{_iso()}] {msg}", flush=True)
+
+
+def _assert_no_private_api() -> None:
+    for name in _FORBIDDEN_MODS:
+        if name in sys.modules:
+            raise RuntimeError(f"FORBIDDEN_IMPORT_LOADED: {name}")
+
+
+def _read_feeder() -> Optional[Dict[str, Any]]:
+    if not FEEDER_LATEST.exists():
+        return None
+    try:
+        return json.loads(FEEDER_LATEST.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def _read_bridge_state(path: Path) -> Dict[str, Any]:
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _uds_send(uds: str, payload: Dict[str, Any], timeout: float = 1.0) -> Dict[str, Any]:
+    raw = (json.dumps(payload, separators=(",", ":")) + "\n").encode()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(timeout)
+        sock.connect(uds)
+        sock.sendall(raw)
+        buf = b""
+        while b"\n" not in buf:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+    if not buf:
+        return {}
+    return json.loads(buf.split(b"\n", 1)[0].decode())
+
+
+def _urgency_for_actions(actions: list) -> Tuple[str, str]:
+    joined = " ".join(actions)
+    if "FLATTEN_HARD" in joined:
+        return "EMERGENCY_MARKET", "FLATTEN_HARD"
+    if "SOFT_60S_TAKER" in joined:
+        return "EMERGENCY_MARKET", "SOFT_60S_TAKER"
+    if "CSR521" in joined or "FLATTEN_SOFT" in joined or "TP" in joined or "EDGE_GONE" in joined:
+        return "PASSIVE_BBO", "FLATTEN_SOFT"
+    if "ENTRY" in joined or "REPEG" in joined:
+        return "PASSIVE_BBO", "ENTRY"
+    return "PASSIVE_BBO", "m1_target"
+
+
+def intent_from_engine(
+    eng: LaneBMakerEngine,
+    sid: str,
+    *,
+    bb: float,
+    ba: float,
+    actions: list,
+) -> Dict[str, Any]:
+    target = int(eng.desired_target_lots(sid))
+    urg, reason = _urgency_for_actions([a for a in actions if sid in a] or actions)
+    if target == 0 and eng._slots[sid].pos != 0.0:
+        reason = reason if reason in ("FLATTEN_HARD", "SOFT_60S_TAKER", "FLATTEN_SOFT") else "FLATTEN_SOFT"
+    px = int(bb) if target >= 0 else int(ba)
+    if target < 0:
+        px = int(bb)  # sell toward bid for flatten/entry sell
+    if target > 0:
+        px = int(bb)
+    if target == 0 and eng._slots[sid].pos > 0:
+        px = int(ba)  # sell ask for soft; market path ignores price
+    if target == 0 and eng._slots[sid].pos < 0:
+        px = int(bb)
+    return {
+        "strategy_id": sid,
+        "target": target,
+        "reason": reason,
+        "limit_price_ticks": px,
+        "ts_ms": int(time.time() * 1000),
+        "urgency": urg,
+        "type": "intent",
+    }
+
+
+def sync_venue(eng: LaneBMakerEngine, state: Dict[str, Any], now: float) -> None:
+    for key, sid in (("p1", SID_P1), ("p2", SID_P2)):
+        slot = state.get(key) or {}
+        eng.apply_venue_snapshot(
+            sid,
+            actual_lots=int(slot.get("actual") or 0),
+            avg_entry=float(slot.get("avg_entry_px") or 0.0),
+            pending_lots=int(slot.get("pending") or 0),
+            now=now,
+        )
+
+
+def parse_enabled_slots(raw: str) -> set[str]:
+    """Parse --slots / enabled_slots CSV (pipe/comma). Empty → both slots."""
+    text = (raw or "").strip()
+    if not text:
+        return {SID_P1, SID_P2}
+    out: set[str] = set()
+    for part in text.replace("|", ",").replace(" ", ",").split(","):
+        sid = part.strip()
+        if not sid:
+            continue
+        if sid not in (SID_P1, SID_P2):
+            raise ValueError(f"unknown slot id {sid!r}")
+        out.add(sid)
+    if not out:
+        raise ValueError("enabled_slots empty")
+    return out
+
+
+def run_loop(
+    *,
+    uds: str,
+    state_path: Path,
+    poll_ms: int = 100,
+    enabled_slots: set[str] | None = None,
+) -> None:
+    _assert_no_private_api()
+    eng = LaneBMakerEngine(live_bridge_mode=True)
+    assert eng.live_bridge_mode is True
+    assert ENABLE_REAL_TRADING is False
+    enabled = enabled_slots or {SID_P1, SID_P2}
+    stop = {"flag": False}
+
+    def _stop(*_a):
+        stop["flag"] = True
+
+    signal.signal(signal.SIGINT, _stop)
+    signal.signal(signal.SIGTERM, _stop)
+    _log(
+        f"M1_SIGNAL_START uds={uds} live_bridge_mode=1 enabled_slots="
+        f"{'|'.join(s for s in (SID_P1, SID_P2) if s in enabled)} WIRE=NO LIVE=OFF"
+    )
+
+    while not stop["flag"]:
+        _assert_no_private_api()
+        tip_raw = _read_feeder()
+        if not tip_raw:
+            time.sleep(poll_ms / 1000.0)
+            continue
+        try:
+            mid = float(tip_raw.get("mid") or tip_raw.get("ltp") or 0.0)
+            bb = float(tip_raw.get("best_bid") or tip_raw.get("bb") or 0.0)
+            ba = float(tip_raw.get("best_ask") or tip_raw.get("ba") or 0.0)
+            now = float(tip_raw.get("ts") or tip_raw.get("signal_ts") or time.time())
+            buy = float(tip_raw.get("print_buy_qty") or tip_raw.get("buy") or 0.0)
+            sell = float(tip_raw.get("print_sell_qty") or tip_raw.get("sell") or 0.0)
+            tip = {
+                "recent_ofi": float(tip_raw.get("recent_ofi") or tip_raw.get("ofi") or 0.0),
+                "wobi": float(tip_raw.get("wobi") or 0.0),
+                "spread_bp": float(tip_raw.get("spread_bp") or 0.0),
+                "cancel_spike_no_taker": float(tip_raw.get("cancel_spike_no_taker") or 0.0),
+            }
+            if tip["spread_bp"] <= 0 and bb > 0 and ba > bb:
+                tip["spread_bp"] = (ba - bb) / bb * 1e4
+        except Exception as e:
+            _log(f"FEED_PARSE_ERR {e}")
+            time.sleep(poll_ms / 1000.0)
+            continue
+
+        if bb <= 0 or ba <= bb:
+            time.sleep(poll_ms / 1000.0)
+            continue
+
+        # Venue-truth sync BEFORE brain step
+        sync_venue(eng, _read_bridge_state(state_path), now)
+
+        res = eng.step(
+            tip,
+            now=now,
+            bb=bb,
+            ba=ba,
+            mid=mid if mid > 0 else (bb + ba) / 2.0,
+            print_buy=buy,
+            print_sell=sell,
+            tf_paused=False,
+        )
+        # Guard: live_bridge_mode must never produce simulated FILL_ENTRY/EXIT from queue
+        for a in res.actions:
+            if "FILL_ENTRY" in a or (a.startswith("LB:") and ":FILL_EXIT:" in a and "LIVE_" not in a):
+                # FILL_EXIT from sim hard_close should not happen in live mode
+                if "LIVE_" not in a and eng.live_bridge_mode:
+                    raise RuntimeError(f"SIM_FILL_CONTAMINATION {a}")
+
+        for sid in (SID_P1, SID_P2):
+            if sid not in enabled:
+                # LIVE P1-only: keep sending target=0 so bridge holds P2 flat.
+                payload = {
+                    "strategy_id": sid,
+                    "target": 0,
+                    "reason": "slot_disabled",
+                    "limit_price_ticks": int(bb),
+                    "ts_ms": int(time.time() * 1000),
+                    "urgency": "PASSIVE_BBO",
+                    "type": "intent",
+                }
+            else:
+                payload = intent_from_engine(eng, sid, bb=bb, ba=ba, actions=list(res.actions))
+            try:
+                resp = _uds_send(uds, payload)
+                if resp.get("reject_reason") in ("staged_no_submit", "slot_disabled"):
+                    pass
+            except FileNotFoundError:
+                _log("UDS_MISSING (bridge not listening)")
+            except Exception as e:
+                _log(f"UDS_ERR {e}")
+
+        time.sleep(poll_ms / 1000.0)
+
+    _log("M1_SIGNAL_STOP")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="M1 gapcore signal (STAGED-safe)")
+    ap.add_argument("--uds", default=DEFAULT_UDS)
+    ap.add_argument("--state", default=DEFAULT_STATE)
+    ap.add_argument("--poll-ms", type=int, default=100)
+    ap.add_argument(
+        "--slots",
+        default="",
+        help="enabled slots e.g. P1_MS1_CSR521 (pipe/comma). Empty=both.",
+    )
+    args = ap.parse_args()
+    enabled = parse_enabled_slots(args.slots)
+    run_loop(
+        uds=args.uds,
+        state_path=Path(args.state),
+        poll_ms=args.poll_ms,
+        enabled_slots=enabled,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

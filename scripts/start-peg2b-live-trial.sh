@@ -51,6 +51,10 @@ if [[ ! -f "$GO_FLAG" ]]; then
   echo "REFUSE: $GO_FLAG missing" >&2
   exit 2
 fi
+if ! grep -qx 'status=ACTIVE' "$GO_FLAG"; then
+  echo "REFUSE: $GO_FLAG is not status=ACTIVE (stale/expired GO)" >&2
+  exit 2
+fi
 if [[ "${CONFIRM_GO:-}" != "PEG2B_LIVE_TRIAL_V1" ]]; then
   echo "REFUSE: set CONFIRM_GO=PEG2B_LIVE_TRIAL_V1" >&2
   exit 2

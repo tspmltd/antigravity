@@ -12,7 +12,7 @@ Post CSR-677 design (thin passive +1bp MM = no EV):
   - LIVE-parity fill (CSR-680): optimistic alone does not commit; fee haircut.
   - No Position-EV opposite-maker harvest rest. No LIVE. Economic_PASS=NO.
 
-A/B vs MS2_WOBI_HONEST (MS2 may Soft EV_GONE; ABS1 EV_GONE = MS1 maker).
+A/B vs MS2_WOBI_HONEST (CSR-691: both EV_GONE = MS1 maker; MS2 DYN_STOP Soft).
 """
 from __future__ import annotations
 

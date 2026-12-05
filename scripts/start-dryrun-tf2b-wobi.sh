@@ -11,7 +11,7 @@ STOP_FLAG="$DIR/data/TF2B_WOBI_DRYRUN_STOP.flag"
 MARKET_SOURCE="${MARKET_SOURCE:-shared_feeder}"
 REPORT_INTERVAL="${REPORT_INTERVAL:-3600}"
 INTERVAL="${INTERVAL:-1.0}"
-NEEDLE='antigravity.quant_pipeline.run_dryrun_tf2b_wobi'
+NEEDLE='antigravity\.quant_pipeline\.run_dryrun_tf2b_wobi([[:space:]]|$)'
 
 mkdir -p "$DIR/logs" "$DIR/data" "$DIR/data/mm_research/tf2b_wobi_dryrun"
 rm -f "$STOP_FLAG"

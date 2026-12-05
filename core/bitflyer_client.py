@@ -75,44 +75,33 @@ class BitFlyerClient:
         return self._request_get_retry(path, body=None if body is None else body)
 
     def _request_get_retry(self, path: str, body: Optional[Dict[str, Any]] = None) -> Any:
-        """GET reads: transient retry allowed."""
+        """GET reads: single-shot only. Never auto-retry on 429 or errors to protect IP budget."""
         if not self.api_key or not self.api_secret:
             raise ValueError("APIキーとシークレットを設定してください。")
 
         body_str = json.dumps(body) if body else ""
         url = self.BASE_URL + path
-        last_err: Optional[Exception] = None
-        for attempt in range(1, 6):
-            try:
-                headers = self._create_headers("GET", path, body_str)
-                req = urllib.request.Request(
-                    url,
-                    data=body_str.encode("utf-8") if body_str else None,
-                    headers=headers,
-                    method="GET",
+        try:
+            headers = self._create_headers("GET", path, body_str)
+            req = urllib.request.Request(
+                url,
+                data=body_str.encode("utf-8") if body_str else None,
+                headers=headers,
+                method="GET",
+            )
+            with urllib.request.urlopen(req, timeout=10) as response:
+                res_data = response.read().decode("utf-8")
+                return json.loads(res_data) if res_data else {}
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8")
+            if e.code == 429:
+                print(
+                    f"[BitFlyerClient] 429 rate-limit received. Fast-fail without retry to protect API quota.",
+                    flush=True,
                 )
-                with urllib.request.urlopen(req, timeout=10) as response:
-                    res_data = response.read().decode("utf-8")
-                    return json.loads(res_data) if res_data else {}
-            except urllib.error.HTTPError as e:
-                err_body = e.read().decode("utf-8")
-                last_err = RuntimeError(f"bitFlyer APIエラー ({e.code}): {err_body}")
-                if e.code == 429 and attempt < 5:
-                    wait = min(60.0, 2.0 ** attempt)
-                    print(
-                        f"[BitFlyerClient] 429 rate-limit attempt={attempt}/5 sleep={wait:.0f}s",
-                        flush=True,
-                    )
-                    time.sleep(wait)
-                    continue
-                raise last_err
-            except Exception as e:
-                last_err = e
-                if attempt < 5:
-                    time.sleep(min(10.0, float(attempt)))
-                    continue
-                raise
-        raise last_err  # pragma: no cover
+            raise RuntimeError(f"bitFlyer APIエラー ({e.code}): {err_body}") from e
+        except Exception as e:
+            raise
 
     def _request_post_once(self, path: str, body: Optional[Dict[str, Any]] = None) -> Any:
         """POST once — never auto re-POST. Ambiguous IO → OrderSubmitUnknownError."""

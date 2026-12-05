@@ -1,0 +1,47 @@
+# -*- coding: utf-8 -*-
+"""M2 (TF 3-strat portfolio) LIVE package.
+
+Default constants are safe-off. Runtime arming requires GO_M2_LIVE.flag + env gates.
+AUTO_APPLY_LIVE stays False forever.
+"""
+from __future__ import annotations
+
+WIRE = "NO"
+ENFORCE = 0
+LIVE = "OFF"
+AUTO_APPLY = False
+AUTO_APPLY_LIVE = False
+assert AUTO_APPLY_LIVE is False, "AUTO_APPLY_LIVE must stay false"
+
+ORDER_SIZE_BTC = 0.001
+MAX_GROSS_EXPOSURE_BTC = 0.002
+BTCJPY_REF = 15_000_000.0
+PRODUCT = "FX_BTC_JPY"
+
+DAILY_LOSS_CAP_JPY = -500.0
+DAILY_LOSS_CAP_BP = -80.0
+MAX_CONSEC_LOSSES = 8
+MAX_API_ERRORS = 3  # hard kill threshold per LIVE GO spec
+
+STRATEGIES = (
+    "TF_OVERHEAT_STALL_900",
+    "TF_BREAKOUT_FLOW_EV_900",
+    "TF_TAKER_TREND_VR20_IMB85_120",
+)
+TREND_STRATS = frozenset(
+    {"TF_BREAKOUT_FLOW_EV_900", "TF_TAKER_TREND_VR20_IMB85_120"}
+)
+STRAT_OVERHEAT = "TF_OVERHEAT_STALL_900"
+
+DUP_CAP_ENABLED = True
+INTERNAL_NETTING_ENABLED = True
+NETTING_SAVE_BP = 1.0
+
+CONFIRM_ENV = "M2_PORTFOLIO_LIVE_GO"
+CONFIRM_TOKEN = "M2_PORTFOLIO"
+GO_FLAG_NAME = "GO_M2_LIVE.flag"
+
+MIN_COLLATERAL_START_JPY = 3000.0
+MIN_COLLATERAL_REFUSE_JPY = 2000.0
+FLAT_EPS = 0.0005
+COOLDOWN_S = 2.0

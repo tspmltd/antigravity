@@ -5,7 +5,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PID_FILE="$DIR/data/dryrun_tf2b_wobi.pid"
 STOP_FLAG="$DIR/data/TF2B_WOBI_DRYRUN_STOP.flag"
-NEEDLE='antigravity.quant_pipeline.run_dryrun_tf2b_wobi'
+NEEDLE='antigravity\.quant_pipeline\.run_dryrun_tf2b_wobi([[:space:]]|$)'
 
 touch "$STOP_FLAG"
 

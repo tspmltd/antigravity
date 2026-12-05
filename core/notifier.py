@@ -413,22 +413,30 @@ class DiscordNotifier:
         self,
         results_summary: List[Dict[str, Any]],
         symbol: str = "FX_BTC_JPY",
-        timeframe: str = "1m"
+        timeframe: str = "1m",
+        commission_rate: float = 0.0,
+        slippage_rate: float = 0.0,
     ) -> bool:
         """
         全戦略の自律改善・ガバナンス検証結果一覧をDiscordに送信
         """
         title = f"🔬 【自律発見パイプライン】全戦略検証・改善サマリー"
+        comm_pct = float(commission_rate) * 100.0
+        slip_pct = float(slippage_rate) * 100.0
+        slip_bp = float(slippage_rate) * 10000.0
         description = (
             f"検証市場: **bitFlyer Lightning FX ({symbol})** | 時間足: **{timeframe}**\n"
-            f"手数料: **0.0% (無料)** | スリッページ: **0.0%**\n"
+            f"手数料: **{comm_pct:.4f}%** | スリッページ: **{slip_pct:.4f}%** ({slip_bp:.1f}bp)\n"
+            f"Stage: **1 Sanity BT** · Cost-aware Micro=未接続 · schema=`csr540_v1`\n"
             f"━━━━━━━━━━━━━━━━━━━━━"
         )
 
         fields = []
         for res in results_summary:
             theme = res.get("theme", "戦略")
-            name = res.get("name", "CustomStrategy")
+            name = res.get("name") or res.get("strategy_name") or res.get("strategy_id") or "UNNAMED"
+            if str(name).upper() == "UNKNOWN":
+                name = res.get("strategy_id") or "UNNAMED"
             status = res.get("status", "REVISE")
             trades = res.get("trades", 0)
             wr = res.get("win_rate", 0.0)
@@ -436,16 +444,29 @@ class DiscordNotifier:
             mdd = res.get("mdd", 0.0)
             sharpe = res.get("sharpe", 0.0)
             reason = res.get("reason", "")
+            sid = res.get("strategy_id", "")
+            ch = res.get("code_hash", "")
+            th = res.get("trade_sequence_hash", "")
 
-            badge = "🏆 [APPROVED]" if status in ["PASS", "APPROVED"] else ("⚠️ [REVISE]" if status == "REVISE" else "❌ [REJECTED]")
+            if status in ["PASS", "APPROVED"]:
+                badge = "🏆 [APPROVED]"
+            elif status == "SKIPPED_NOVELTY":
+                badge = "⏭️ [SKIP_NOVELTY]"
+            elif status == "REVISE":
+                badge = "⚠️ [REVISE]"
+            else:
+                badge = "❌ [REJECTED]"
 
             value_text = (
                 f"**判定**: {badge}\n"
+                f"• id: `{sid}` | name: **{name}**\n"
                 f"• 取引数: **{trades}回** | 勝率: **{wr:.1f}%**\n"
                 f"• PF: **{pf:.2f}** | MDD: **{mdd:.2f}%** | Sharpe: **{sharpe:.2f}**"
             )
+            if ch or th:
+                value_text += f"\n• hash: code=`{ch}` trade=`{th}`"
             if reason:
-                value_text += f"\n• 備考: *{reason[:60]}*"
+                value_text += f"\n• 備考: *{str(reason)[:80]}*"
 
             fields.append({
                 "name": f"📈 {theme}",

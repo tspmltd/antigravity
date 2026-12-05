@@ -1,0 +1,23 @@
+[Unit]
+Description=APEX_MICRO Shadow Evolution Controller (15m, P8_PASS baseline, LIVE=OFF)
+After=network.target
+# Research/shadow only — does NOT touch /opt/agy/live or UnifiedDryrunPlatform
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+ExecStart=/usr/bin/nice -n 19 /usr/bin/ionice -c 3 /home/azureuser/antigravity/venv/bin/python -u bots/apex_micro/evolution_controller.py --loop --interval-sec 900 --recal
+Restart=on-failure
+RestartSec=60
+NoNewPrivileges=true
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=40%
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target

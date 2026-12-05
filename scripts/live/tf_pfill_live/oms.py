@@ -310,8 +310,46 @@ class TfLiveOms:
             self.n_exit_repeg += 1
         return posted
 
+    def deep_cross_close(
+        self,
+        *,
+        side: str,
+        bb: float,
+        ba: float,
+        ticks: int = 3,
+        size: Optional[float] = None,
+        strategy_id: Optional[str] = None,
+    ) -> Optional[WorkingOrder]:
+        """Emergency flatten via deep-cross LIMIT (never MARKET).
+
+        SELL (close long): price = best_bid - ticks
+        BUY  (close short): price = best_ask + ticks
+        """
+        self.cancel_all()
+        snap = self.reconcile()
+        if snap.is_flat:
+            return None
+        side_u = side.upper()
+        ticks_i = max(1, int(ticks))
+        if side_u == "SELL":
+            px = float(bb) - float(ticks_i)
+        else:
+            px = float(ba) + float(ticks_i)
+        if px <= 0:
+            return None
+        return self.post_limit(
+            side_u,
+            px,
+            role="exit",
+            size=size,
+            strategy_id=strategy_id,
+        )
+
     def market_close(self, *, side: str, size: Optional[float] = None) -> Optional[Dict[str, Any]]:
-        """SL / horizon: cancel working then MARKET flatten."""
+        """Legacy SL/horizon MARKET flatten (TF_PFILL only).
+
+        TF_BREAKOUT_FLOW_EV LIVE must NEVER call this — use deep_cross_close.
+        """
         self.cancel_working()
         snap = self.reconcile()
         if snap.is_flat:

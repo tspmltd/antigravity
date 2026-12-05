@@ -28,6 +28,7 @@ import urllib.request
 from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
 
 AG = Path(os.environ.get("ANTIGRAVITY_ROOT", "/home/azureuser/antigravity"))
@@ -48,10 +49,15 @@ except (ImportError, ModuleNotFoundError):
 
 from core.bitflyer_client import BitFlyerClient, OrderSubmitUnknownError  # noqa: E402
 from antigravity.quant_pipeline.quant_discord_notifier import QuantDiscordNotifier  # noqa: E402
+from antigravity.quant_pipeline.tf2b_discord import tf2b_wobi3_live_webhook_url  # noqa: E402
 from antigravity.quant_pipeline.run_dryrun_tf2b_wobi3 import (  # noqa: E402
-    DISCORD_WEBHOOK_URL,
     TF2BWobi3DryRun,
     calculate_optimal_order_price,
+)
+from antigravity.quant_pipeline.wobimm3_policy import (  # noqa: E402
+    Wobi3Market,
+    clamp_adopt_entry,
+    entry_gate,
 )
 from antigravity.quant_pipeline.run_wobimm_live import (  # noqa: E402
     WorkingOrder,
@@ -84,6 +90,19 @@ PEG_NEEDLE = "antigravity.quant_pipeline.run_peg2b_live_trial"
 SIZE_BTC = 0.001
 FLAT_THRESHOLD_BTC = 0.0005  # 1ロット未満はダスト帯。エントリー可、クローズ時に実建玉全量でフラット化
 EXACT_FLAT_EPS_BTC = 1e-7  # CSR-650: 完全フラット (0.00000000 BTC) 判定
+
+
+def is_isolated_dust(net: float) -> bool:
+    """Below venue min order (0.001). Cannot POST flatten; next ENTER then full unwind."""
+    return EXACT_FLAT_EPS_BTC < abs(float(net)) < SIZE_BTC - 1e-12
+
+
+def is_lot_long(net: float) -> bool:
+    return float(net) >= SIZE_BTC - 1e-12
+
+
+def is_lot_short(net: float) -> bool:
+    return float(net) <= -SIZE_BTC + 1e-12
 UNWIND_MAX_ORDER_BTC = 0.002  # 1ロット + 約定ダスト（例: 0.00119978）の全量反対売買を許可
 MAX_INV_BTC = 0.001
 logger = logging.getLogger("tf2b_wobi3_live")
@@ -91,6 +110,7 @@ MIN_QUOTE_LIFE_SEC = 20.0
 DRIFT_PULL_BP = 0.5  # left-behind vs best bid; 10 JPY was 0.008 bp and fired every tick
 MIN_API_INTERVAL_SEC = 2.0
 POS_POLL_SEC = 15.0
+POS_POLL_ACTIVE_SEC = 2.0
 STOP_PNL_JPY = -300.0
 STOP_PNL_BP = -80.0
 ESCALATE_MAKER_SEC = 30.0
@@ -107,6 +127,152 @@ def _iso() -> str:
 
 def _log(msg: str) -> None:
     print(f"[{_iso()}] {msg}", flush=True)
+
+
+def venue_close_fill(
+    entry_px: float,
+    working_sell_px: float = 0.0,
+    last_exit_px: float = 0.0,
+    prev_avg: float = 0.0,
+) -> Optional[Tuple[float, float, str]]:
+    """Real exit only. Never invent last-ask or entry*1.0003."""
+    entry = float(entry_px or 0.0)
+    if entry <= 0:
+        entry = float(prev_avg or 0.0)
+    if entry <= 0:
+        return None
+    if working_sell_px > 0:
+        return entry, float(working_sell_px), "VENUE_POLL_WORKING"
+    if last_exit_px > 0:
+        return entry, float(last_exit_px), "VENUE_POLL_LAST_SELL"
+    return None
+
+
+def jst_midnight_ts(now: Optional[float] = None) -> float:
+    """Unix ts of 00:00 JST on the calendar day containing `now`."""
+    dt = datetime.fromtimestamp(now if now is not None else time.time(), JST)
+    return datetime(dt.year, dt.month, dt.day, tzinfo=JST).timestamp()
+
+
+def live_ledger_stats(path: Path, since_ts: float) -> Dict[str, float]:
+    pnls: List[float] = []
+    yen: List[float] = []
+    if path.exists():
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except Exception:
+            lines = []
+        for line in lines:
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(row, dict):
+                continue
+            if row.get("lane") != "TF2B_WOBI3_LIVE" or row.get("action") != "CLOSE_LONG":
+                continue
+            ts = row.get("ts")
+            try:
+                ts_f = float(ts)
+            except (TypeError, ValueError):
+                continue
+            if ts_f < since_ts:
+                continue
+            if row.get("pnl_bp") is None:
+                continue
+            pnls.append(float(row["pnl_bp"]))
+            yen.append(float(row.get("pnl_jpy") or 0.0))
+    n = len(pnls)
+    wins = sum(1 for x in pnls if x > 0)
+    peak = 0.0
+    eq = 0.0
+    max_dd = 0.0
+    for x in pnls:
+        eq += x
+        if eq > peak:
+            peak = eq
+        dd = eq - peak
+        if dd < max_dd:
+            max_dd = dd
+    return {
+        "pnl_bp": round(sum(pnls), 2) if n else 0.0,
+        "pnl_jpy": round(sum(yen), 1) if n else 0.0,
+        "ev_bp": round(sum(pnls) / n, 4) if n else 0.0,
+        "win_rate_pct": round(100.0 * wins / n, 1) if n else 0.0,
+        "win_trades": float(wins),
+        "total_trades": float(n),
+        "max_dd_bp": round(max_dd, 2),
+    }
+
+
+def build_tf2b_wobi3_live_discord_payload(m: Dict[str, Any], kind: str) -> Dict[str, Any]:
+    s1 = m.get("stats_1h") or {}
+    s00 = m.get("stats_since_00jst") or {}
+    title = {
+        "start": "🚀 [LIVE START] TF2B_WOBI3",
+        "hourly": f"⏱️ [LIVE HOURLY #{int(m.get('elapsed_hours') or 0)}] TF2B_WOBI3 1h + 00:00累積",
+        "final": "🏁 [LIVE STOP] TF2B_WOBI3",
+    }.get(kind, kind)
+    color = 0xE74C3C if kind == "final" else 0x2ECC71
+    audit = m.get("ml_veto_audit") or {}
+    ml = m.get("ml") or {}
+    return {
+        "username": "TF2B_WOBI3 LIVE",
+        "embeds": [
+            {
+                "title": title,
+                "description": (
+                    f"strategy=`dryrun_plan_wobi3` · fill=`BOARD_IMITATION` · lot=`{m.get('size', 0.001)}`\n"
+                    f"mode=`{m.get('mode')}` · wire=`{m.get('wire')}` · `{m.get('ts_jst')}`"
+                ),
+                "color": color,
+                "fields": [
+                    {
+                        "name": "⏱️ 直近 1時間 (1h)",
+                        "value": (
+                            f"• **PnL**: **`{float(s1.get('pnl_bp') or 0):+.2f} bp`** "
+                            f"({float(s1.get('pnl_jpy') or 0):+.1f}円) | "
+                            f"勝率 `{float(s1.get('win_rate_pct') or 0):.1f}%` "
+                            f"({int(s1.get('win_trades') or 0)}/{int(s1.get('total_trades') or 0)}) | "
+                            f"EV **`{float(s1.get('ev_bp') or 0):+.2f}bp`**"
+                        ),
+                        "inline": False,
+                    },
+                    {
+                        "name": "📊 00:00 JST からの累積",
+                        "value": (
+                            f"• **PnL**: **`{float(s00.get('pnl_bp') or 0):+.2f} bp`** "
+                            f"({float(s00.get('pnl_jpy') or 0):+.1f}円) | "
+                            f"勝率 `{float(s00.get('win_rate_pct') or 0):.1f}%` "
+                            f"({int(s00.get('win_trades') or 0)}/{int(s00.get('total_trades') or 0)}) | "
+                            f"EV `{float(s00.get('ev_bp') or 0):+.2f}bp` | "
+                            f"MaxDD `{float(s00.get('max_dd_bp') or 0):.1f}bp`"
+                        ),
+                        "inline": False,
+                    },
+                    {
+                        "name": "LIVE",
+                        "value": (
+                            f"net=`{float(m.get('confirmed_net') or 0):+.8f}` "
+                            f"venue=`{float(m.get('venue_net') or 0):+.8f}` · "
+                            f"oid=`{m.get('oid_fills', 0)}` boardHit=`{m.get('board_hits', 0)}` "
+                            f"block=`{m.get('blocked_posts', 0)}` · "
+                            f"mlVeto=`{m.get('ml_entry_vetoes', 0)}` "
+                            f"pFill=`{ml.get('axe_p_fill')}` axeEv=`{ml.get('axe_ev_quote_bp')}` · "
+                            f"vetoT/F/N=`{audit.get('true_veto_1s', 0)}/"
+                            f"{audit.get('false_veto_1s', 0)}/{audit.get('neutral_veto_1s', 0)}` "
+                            f"missBuy=`{audit.get('missed_adverse_1s', 0)}` "
+                            f"missSell=`{audit.get('missed_adverse_sell_1s', 0)}`"
+                        ),
+                        "inline": False,
+                    },
+                ],
+                "footer": {"text": f"Antigravity Quants · TF2B_WOBI3 LIVE · {m.get('ts_jst')}"},
+            }
+        ],
+    }
 
 
 def _append(path: Path, obj: Dict[str, Any]) -> None:
@@ -226,31 +392,32 @@ class TF2BWobi3LiveExecutor:
             self.post_api_calls_300s.append(now)
 
     def evaluate_entry_gate(self, signal_side: str, market_state: Any) -> bool:
-        """WOBI / OFI 判定 ＆ FakeBreakout VETO"""
-        # 1. スプレッド制限 (1.2 bp を超える薄板・荒れ相場は除外)
-        spread_bp = getattr(market_state, "spread_bp", 0.0)
-        if spread_bp > 1.2:
+        """Shared WOBI/OFI gate + fake-breakout veto. Unwind is never gated here."""
+        side_u = str(signal_side or "").upper()
+        if side_u != "BUY":
             return False
-
-        # 2. FakeBreakout VETO (見せ板急減 ∧ Taker追随なし)
         cancel_spike = getattr(market_state, "cancel_spike", 0.0)
         taker_agg = getattr(market_state, "taker_aggressiveness", 0.0)
         if cancel_spike > 0.35 and taker_agg < 0.20:
             _log("[VETO] Fake breakout detected. Entry blocked.")
             return False
-
-        # 3. WOBI ＆ OFI 整合性ゲート
-        wobi = getattr(market_state, "wobi", 0.0)
-        ofi = getattr(market_state, "ofi", 0.0)
-        side_u = str(signal_side or "").upper()
-        if side_u == "BUY":
-            if wobi < 0.20 or ofi < 0.0:
-                return False
-        elif side_u == "SELL":
-            if wobi > -0.20 or ofi > 0.0:
-                return False
-
-        return True
+        ok, _why = entry_gate(
+            Wobi3Market(
+                spread_bp=float(getattr(market_state, "spread_bp", 0.0) or 0.0),
+                wobi=float(getattr(market_state, "wobi", 0.0) or 0.0),
+                z_score=float(getattr(market_state, "z_score", 0.0) or 0.0),
+                micro_dev_bp=float(getattr(market_state, "micro_dev_bp", 0.0) or 0.0),
+                d_wobi_dt=float(getattr(market_state, "d_wobi_dt", 0.0) or 0.0),
+                recent_ofi=float(
+                    getattr(market_state, "ofi", None)
+                    if getattr(market_state, "ofi", None) is not None
+                    else getattr(market_state, "recent_ofi", 0.0)
+                    or 0.0
+                ),
+                ask_depletion_vel=float(getattr(market_state, "ask_depletion_vel", 0.0) or 0.0),
+            )
+        )
+        return ok
 
     def evaluate_dynamic_exit(self, market_state: Any, now: float) -> str:
         """WOBI3 動的エグジット: EXTEND_HOLD 判定・トレイリング・構造的タイト損切り"""
@@ -317,29 +484,33 @@ class TF2BWobi3LiveExecutor:
         wobi: float = 0.0,
         recent_ofi: float = 0.0,
         depth_vol: float = 0.0,
+        plan_intent: str = "",
+        mu_1s_bp: Optional[float] = None,
     ) -> bool:
-        """Entry quote stay. Navigation pulls wait MIN_QUOTE_LIFE. No wall-thickness yank."""
+        """Keep the quote while edge remains. Pull immediately only when unfavorable."""
         if not self.active_order_id:
             return False
-        age = now - float(self.order_placed_ts or 0.0)
-        if age < MIN_QUOTE_LIFE_SEC:
-            return False
+        intent = str(plan_intent or "").upper()
+        if intent and intent != "ENTER":
+            _log(f"[EDGE_PULL] plan={intent} — no entry edge, cancel now")
+            return self._cancel_active_order(emergency=False, where="edge_gone")
+        if mu_1s_bp is not None and mu_1s_bp <= -0.5:
+            _log(f"[EDGE_PULL] mu_1s={mu_1s_bp:+.3f}bp — expected drift against quote")
+            return self._cancel_active_order(emergency=False, where="edge_mu")
         if self.entry_px > 0 and best_bid > 0:
             drift_bp = ((best_bid - self.entry_px) / self.entry_px) * 1e4
             if drift_bp > DRIFT_PULL_BP:
                 _log(
-                    f"[STRUCTURAL_PULL] left behind {drift_bp:.2f}bp "
-                    f"(bid={best_bid:,.0f} order={self.entry_px:,.0f} age={age:.1f}s)"
+                    f"[EDGE_PULL] left behind {drift_bp:.2f}bp "
+                    f"(bid={best_bid:,.0f} order={self.entry_px:,.0f})"
                 )
-                self._cancel_active_order(emergency=False, where="structural_drift")
-                return True
-        if recent_ofi < -0.15 or wobi < -0.25:
+                return self._cancel_active_order(emergency=False, where="edge_drift")
+        if wobi <= -0.35:
             _log(
-                f"[STRUCTURAL_PULL] invert after min life "
-                f"(ofi={recent_ofi:+.2f} wobi={wobi:+.2f} age={age:.1f}s)"
+                f"[EDGE_PULL] STRONG_ASK board wobi={wobi:+.2f} ofi={recent_ofi:+.2f} "
+                "— do not wait for OFI"
             )
-            self._cancel_active_order(emergency=False, where="structural_invert")
-            return True
+            return self._cancel_active_order(emergency=False, where="edge_ask_board")
         return False
 
     def _cancel_active_order(self, emergency: bool = False, where: str = "structural_pull") -> bool:
@@ -493,10 +664,12 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
         self.last_snap = None
         self.last_metrics: Dict[str, Any] = {}
         self.last_axe_shadow_ts = 0.0
+        self.last_exit_px = 0.0
         self.axe_seq = 0
         self.axe_pending: List[Dict[str, Any]] = []
         self.axe_fill_pending: List[Dict[str, Any]] = []
         self.last_axe_predict_id: Optional[str] = None
+        self.last_axe_posted_id: Dict[str, Optional[str]] = {"BUY": None, "SELL": None}
         self.axe: Optional[DistilledAxe] = None
         if AXE_LUT_PATH.exists() and DistilledAxe is not None:
             try:
@@ -504,6 +677,19 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
                 _log(f"[AXE] DistilledAxe LUT loaded ({len(self.axe.matrix)} cells) from {AXE_LUT_PATH}")
             except Exception as exc:
                 _log(f"[AXE] Failed to load DistilledAxe: {exc}")
+        from antigravity.quant_pipeline.live_ml_overlay import LiveMlOverlay  # noqa: E402
+
+        self.ml = LiveMlOverlay(axe=self.axe)
+        self.ml_entry_vetoes = 0
+        self.last_ml: Dict[str, Any] = {}
+        self._ml_audit_ts = 0.0
+        self._ml_audit: Dict[str, Any] = {}
+        cal = getattr(self.ml, "seva_calibrator", None)
+        _log(
+            f"[ML] overlay ready axe={self.ml.axe is not None} "
+            f"seva_models={list(getattr(self.ml.seva, 'models', {}) or {})} "
+            f"seva_cal={bool(cal and getattr(cal, 'loaded', False))}"
+        )
 
     def _axe_mid(self, m: Optional[Dict[str, Any]], snap: Optional[Any], details: Optional[Dict[str, Any]]) -> float:
         for src in (
@@ -624,9 +810,11 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
                 qpx = float(quote_px or 0.0)
             except (TypeError, ValueError):
                 qpx = 0.0
+            side_raw = str(details.get("side") or live_decision or "").upper()
+            side = "SELL" if "SELL" in side_raw else "BUY"
             if mid > 0 and qpx > 0:
                 capture_bp = ((mid - qpx) / mid) * 10000.0
-                if "SELL" in str(live_decision or details.get("side") or ""):
+                if side == "SELL":
                     capture_bp = -capture_bp
 
             axe_res = self.axe.evaluate(
@@ -637,6 +825,7 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
                 mid=mid,
                 capture_bp=capture_bp,
                 venue_net=float(self.confirmed_net or 0.0),
+                side=side,
             )
             now = time.time()
             self.axe_seq += 1
@@ -649,6 +838,7 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
                 "iso": _iso(),
                 "event": event,
                 "live_context": live_decision,
+                "side": side,
                 "mid_t": mid if mid > 0 else None,
                 "spread_bp": round(spread_bp, 4),
                 "wobi": round(wobi, 4),
@@ -663,9 +853,18 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
                 "ev_quote_bp": axe_res.get("ev_quote_bp"),
                 "lut_key": axe_res.get("lut_key"),
                 "lut_drift_yen": axe_res.get("lut_drift_yen"),
+                "fill_n": axe_res.get("fill_n"),
             }
+            ml_extra = {}
+            for key in ("reason", "mu", "p_fill", "ev_quote", "seva_ev", "seva_raw"):
+                if key in details and details[key] is not None:
+                    ml_extra[key] = details[key]
+            if ml_extra:
+                rec["ml"] = ml_extra
             _append(AXE_SHADOW_LOG, rec)
-            prev_predict = self.last_axe_predict_id
+            if event == "ORDER_POSTED":
+                self.last_axe_posted_id[side] = rec_id
+            fill_link = self.last_axe_posted_id.get(side) or self.last_axe_predict_id
             self.last_axe_predict_id = rec_id
             if mid > 0:
                 self.axe_pending.append({
@@ -683,18 +882,18 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
                     _append(AXE_SHADOW_LOG, {
                         "kind": "fill",
                         "id": fill_id,
-                        "predict_id": prev_predict,
+                        "predict_id": fill_link,
                         "ts": round(now, 3),
                         "iso": _iso(),
                         "fill_px": fill_px,
-                        "side": details.get("side"),
+                        "side": side,
                         "source": details.get("source"),
                     })
                     self.axe_fill_pending.append({
                         "id": fill_id,
                         "fill_ts": now,
                         "fill_px": fill_px,
-                        "side": details.get("side") or "BUY",
+                        "side": side,
                         "need_1s": True,
                         "need_5s": True,
                     })
@@ -769,6 +968,7 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
             rows = self.client.get_positions(self.product) or []
             net, avg = _parse_venue_net(rows)
             prev_net = float(self.confirmed_net)
+            prev_avg = float(self.venue_avg)
             self.venue_net = net
             self.venue_avg = avg
             self.confirmed_net = net
@@ -780,30 +980,46 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
             if prev_net > EXACT_FLAT_EPS_BTC and abs(net) <= EXACT_FLAT_EPS_BTC and self.dry.wobi3.position_side:
                 _log(f"[WOBI3_LIVE] VENUE_CLOSED: venue net={net:+.8f} (was {prev_net:+.8f}) — finalizing closed long")
                 self.halt_new_entries = False
-                entry = float(self.dry.wobi3.entry_price or self.dry.wobi3_trailing.entry_price or 0.0)
-                px = float(self.last_asks[0]["price"] if self.last_asks else (entry * 1.0003 if entry > 0 else 0.0))
-                pnl_bp = ((px / entry) - 1.0) * 1e4 if entry > 0 else 0.0
-                pnl_j = self.dry.wobi3._yen(pnl_bp) if entry > 0 else 0.0
-                self.dry.apply_wobi3_exit_state(px, pnl_j, "VENUE_CONFIRMED_FLAT")
+                entry = float(self.dry.wobi3.entry_price or self.dry.wobi3_trailing.entry_price or prev_avg or 0.0)
+                sell_px = float(self.working.price) if self.working and self.working.side == "SELL" else 0.0
+                closed = venue_close_fill(entry, sell_px, self.last_exit_px, prev_avg)
                 self.pending_exit = None
                 self.exit_armed_at = 0.0
                 self.escalate_sent = False
-                _append(LEDGER_PATH, {
-                    "ts": time.time(),
-                    "lane": "TF2B_WOBI3_LIVE",
-                    "action": "CLOSE_LONG",
-                    "price": px,
-                    "size": round(abs(prev_net), 8),
-                    "pnl_bp": round(pnl_bp, 2),
-                    "pnl_jpy": round(pnl_j, 1),
-                    "is_win": pnl_bp > 0,
-                    "source": "VENUE_POLL",
-                    "exit_reason": "VENUE_CONFIRMED_FLAT",
-                })
-            if net > FLAT_THRESHOLD_BTC and not self.dry.wobi3.position_side:
-                _log(f"[WOBI3_LIVE] VENUE_ADOPT: venue net={net:+.4f} @ {self.venue_avg:.0f} — adopting into WOBI3 engine")
-                entry_px = self.venue_avg if self.venue_avg > 0 else (self.last_asks[0]["price"] if self.last_asks else 0.0)
-                self.dry.apply_wobi3_entry_state("buy", entry_px, time.time(), self.last_asks, mid_price=entry_px)
+                if closed:
+                    entry_px, px, src = closed
+                    pnl_bp = ((px / entry_px) - 1.0) * 1e4
+                    pnl_j = self.dry.wobi3._yen(pnl_bp)
+                    self.dry.apply_wobi3_exit_state(px, pnl_j, "VENUE_CONFIRMED_FLAT")
+                    _append(LEDGER_PATH, {
+                        "ts": time.time(),
+                        "lane": "TF2B_WOBI3_LIVE",
+                        "action": "CLOSE_LONG",
+                        "price": px,
+                        "size": round(abs(prev_net), 8),
+                        "pnl_bp": round(pnl_bp, 2),
+                        "pnl_jpy": round(pnl_j, 1),
+                        "is_win": pnl_bp > 0,
+                        "source": src,
+                        "exit_reason": "VENUE_CONFIRMED_FLAT",
+                    })
+                else:
+                    self.dry.apply_wobi3_exit_state(entry if entry > 0 else 0.0, 0.0, "VENUE_CONFIRMED_FLAT")
+                    _log("[WOBI3_LIVE] VENUE_CLOSED without real sell px — skip invented ledger pnl")
+            if is_lot_long(net) and not self.dry.wobi3.position_side:
+                mark = 0.0
+                if self.last_asks:
+                    mark = float(self.last_asks[0]["price"] or 0.0)
+                if self.last_bids and mark > 0:
+                    mark = (float(self.last_bids[0]["price"] or 0.0) + mark) / 2.0
+                elif self.last_bids:
+                    mark = float(self.last_bids[0]["price"] or 0.0)
+                entry_px = clamp_adopt_entry(self.venue_avg, mark)
+                _log(
+                    f"[WOBI3_LIVE] VENUE_ADOPT: venue net={net:+.4f} avg={self.venue_avg:.0f} "
+                    f"mark={mark:.0f} entry={entry_px:.0f} — adopting into WOBI3 engine"
+                )
+                self.dry.apply_wobi3_entry_state("buy", entry_px, time.time(), self.last_asks, mid_price=entry_px or mark)
                 self.pending_entry = None
                 self.exit_armed_at = 0.0
                 self.escalate_sent = False
@@ -851,6 +1067,8 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
         self.working = order
         self.active_order_id = str(oid)
         self.order_placed_ts = now
+        if side == "SELL":
+            self.last_exit_px = float(price)
         _append(AUDIT_PATH, {"event": "ORDER_POSTED", "ts": _iso(), "side": side, "px": price, "size": order_size, "id": oid, "why": why})
         self.evaluate_shadow_axe(
             event="ORDER_POSTED",
@@ -940,11 +1158,11 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
         )
         _log(f"[WOBI3_LIVE] CANCEL {working.side} {working.acceptance_id} ({where})")
 
-    def _cancel_active_order(self, emergency: bool = False) -> bool:
+    def _cancel_active_order(self, emergency: bool = False, where: str = "structural_pull") -> bool:
         if self.working:
-            self._cancel(self.working, "timeout_pull")
+            self._cancel(self.working, where)
             return True
-        return super()._cancel_active_order(emergency=emergency)
+        return super()._cancel_active_order(emergency=emergency, where=where)
 
     def _cancel_working(self, where: str) -> None:
         if self.working:
@@ -1173,7 +1391,8 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
             self._flush_axe_realizations(now, mid)
         execs = self._poll_executions()
         self._scan_board_imitation(execs, best_bid, best_ask)
-        if self.need_sync or (now - self.last_pos_poll) >= POS_POLL_SEC:
+        poll_every = POS_POLL_ACTIVE_SEC if (abs(self.confirmed_net) > EXACT_FLAT_EPS_BTC or self.working) else POS_POLL_SEC
+        if self.need_sync or (now - self.last_pos_poll) >= poll_every:
             self._pull_venue()
         if age > 20.0:
             return
@@ -1184,29 +1403,7 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
         self.last_snap = snap
         self.last_metrics = m
 
-        # 板構造駆動の未約定指値ライフサイクル管理（時間経過タイマーではなく板変化で管理）
-        # ※新規エントリーの指値のみを管理。ショート返済中は板反転によるプルを行わない
-        if self.working and self.working.side == "BUY" and self.confirmed_net >= -FLAT_THRESHOLD_BTC:
-            bid_vol_l1 = float(depth_bids[0].get("size", 0.0) if depth_bids else 0.0)
-            self.entry_px = float(self.working.price or 0.0)
-            pulled = self.execute_order_lifecycle(
-                now=now,
-                best_bid=best_bid,
-                best_ask=best_ask,
-                wobi=float(m.get("wobi", 0.0) or 0.0),
-                recent_ofi=float(m.get("recent_ofi", 0.0) or 0.0),
-                depth_vol=bid_vol_l1,
-            )
-            if pulled:
-                self.evaluate_shadow_axe(
-                    event="STRUCTURAL_PULL",
-                    m=m,
-                    snap=snap,
-                    live_decision="PULL",
-                    details={"bid_vol_l1": bid_vol_l1, "entry_px": self.entry_px},
-                )
-                return
-        if self.confirmed_net < -FLAT_THRESHOLD_BTC:
+        if is_lot_short(self.confirmed_net):
             if self.working:
                 if self.working.side != "BUY":
                     self._cancel_working("cover_only")
@@ -1241,11 +1438,25 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
             self.exit_armed_at = 0.0
             self.escalate_sent = False
             self.halt_new_entries = False
-        # Reconcile if venue has real position while dry engine thinks it is flat
-        if self.confirmed_net > FLAT_THRESHOLD_BTC and not self.dry.wobi3.position_side:
-            _log(f"[WOBI3_LIVE] RECONCILE: venue is long ({self.confirmed_net:+.4f} @ {self.venue_avg:.0f}) but dry engine was flat — adopting position")
-            entry_px = self.venue_avg if self.venue_avg > 0 else (best_bid or mid)
-            self.dry.apply_wobi3_entry_state("buy", entry_px, now, self.last_asks, mid_price=mid)
+        # Isolated dust is not a tradeable lot: keep dry FLAT so ENTER can fire.
+        if is_isolated_dust(self.confirmed_net) and self.dry.wobi3.position_side:
+            _log(
+                f"[WOBI3_LIVE] RECONCILE_DUST: venue dust {self.confirmed_net:+.8f} "
+                "— clear dry engine, keep entries; next close unwinds full net"
+            )
+            self.dry.apply_wobi3_exit_state(mid if mid > 0 else 0.0, 0.0, "RECONCILE_DUST")
+            self.pending_exit = None
+            self.exit_armed_at = 0.0
+            self.escalate_sent = False
+            self.halt_new_entries = False
+        # Reconcile if venue has a full lot while dry engine thinks it is flat
+        if is_lot_long(self.confirmed_net) and not self.dry.wobi3.position_side:
+            entry_px = clamp_adopt_entry(self.venue_avg, mid or best_bid)
+            _log(
+                f"[WOBI3_LIVE] RECONCILE: venue is long ({self.confirmed_net:+.4f} @ {self.venue_avg:.0f}) "
+                f"entry={entry_px:.0f} — adopting position"
+            )
+            self.dry.apply_wobi3_entry_state("buy", entry_px, now, self.last_asks, mid_price=mid or entry_px)
             self.pending_entry = None
             self.exit_armed_at = 0.0
             self.escalate_sent = False
@@ -1253,7 +1464,7 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
         common = self.dry._tf2bp_common(snap, m, now)
         res_wobi3 = self.dry.wobi3.on_tick(**common)
         post = self.dry.plan_wobi3_post_tick(res_wobi3, now, m)
-        if self.confirmed_net > FLAT_THRESHOLD_BTC:
+        if is_lot_long(self.confirmed_net):
             if pre.get("intent") == "EXIT":
                 self.pending_exit = pre
                 if self.exit_armed_at <= 0:
@@ -1263,6 +1474,7 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
                     return
                 if self.working and self.working.side == "BUY":
                     self._cancel_working("switch_to_exit")
+                    return
                 tag = str(pre.get("tag") or "")
                 if tag in {"ADVERSE_CUT", "SPREAD_BLOWOUT"} and best_bid > 0:
                     px = best_bid + 1.0
@@ -1288,6 +1500,38 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
                     self._sweep_to_flat(now, best_bid, best_ask, "CSR-650_POST_EXIT_SWEEP")
                 return
         plan = pre if pre.get("intent") == "ENTER" else post
+        if self.working and self.working.side == "BUY" and self.confirmed_net >= -FLAT_THRESHOLD_BTC:
+            bid_vol_l1 = float(depth_bids[0].get("size", 0.0) if depth_bids else 0.0)
+            self.entry_px = float(self.working.price or 0.0)
+            mu_bp = None
+            if self.axe is not None and mid > 0:
+                axe_now = self.axe.evaluate(
+                    wobi=float(m.get("wobi", 0.0) or 0.0),
+                    spread_bp=float(m.get("spread_bp", 0.0) or 0.0),
+                    cancel_rate=float(getattr(snap, "cancel_rate", m.get("cancel_ask", 0.0)) or 0.0),
+                    micro_dev=float(getattr(snap, "micro_dev", m.get("norm_disloc", 0.0)) or 0.0),
+                    mid=mid,
+                )
+                mu_bp = axe_now.get("mu_1s_bp")
+            pulled = self.execute_order_lifecycle(
+                now=now,
+                best_bid=best_bid,
+                best_ask=best_ask,
+                wobi=float(m.get("wobi", 0.0) or 0.0),
+                recent_ofi=float(m.get("recent_ofi", 0.0) or 0.0),
+                depth_vol=bid_vol_l1,
+                plan_intent=str(plan.get("intent") or ""),
+                mu_1s_bp=mu_bp,
+            )
+            if pulled:
+                self.evaluate_shadow_axe(
+                    event="EDGE_PULL",
+                    m=m,
+                    snap=snap,
+                    live_decision="PULL",
+                    details={"bid_vol_l1": bid_vol_l1, "entry_px": self.entry_px, "plan_intent": plan.get("intent"), "mid": mid},
+                )
+                return
         if (now - self.last_axe_shadow_ts) >= 30.0:
             self.last_axe_shadow_ts = now
             self.evaluate_shadow_axe(
@@ -1298,10 +1542,25 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
                 details={"mid": mid, "best_bid": best_bid, "best_ask": best_ask, "plan_intent": plan.get("intent")},
             )
         if self.working and self.working.side == "BUY":
-            if plan.get("intent") != "ENTER" and (now - self.working.posted_at) >= MIN_QUOTE_LIFE_SEC:
-                self._cancel_working("ENTRY_STALE")
             return
         if plan.get("intent") != "ENTER":
+            return
+        if not self.evaluate_entry_gate(
+            "BUY",
+            SimpleNamespace(
+                spread_bp=float(m.get("spread_bp") or 0.0),
+                wobi=float(m.get("wobi") or 0.0),
+                z_score=float(m.get("z_score") or 0.0),
+                micro_dev_bp=float(m.get("micro_dev_bp") or 0.0),
+                d_wobi_dt=float(m.get("d_wobi_dt") or 0.0),
+                ofi=float(m.get("recent_ofi") or 0.0),
+                recent_ofi=float(m.get("recent_ofi") or 0.0),
+                ask_depletion_vel=float(m.get("ask_depletion_vel") or 0.0),
+                cancel_spike=float(getattr(snap, "cancel_rate", m.get("cancel_ask", 0.0)) or 0.0),
+                taker_aggressiveness=float(getattr(snap, "taker_aggressiveness", 0.0) or 0.0),
+            ),
+        ):
+            _log(f"[ENTRY_GATE] skip ENTER {plan.get('reason')}")
             return
         self.evaluate_shadow_axe(
             event="ENTRY_EVAL",
@@ -1313,6 +1572,35 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
         side = str(plan.get("side") or "buy")
         if side != "buy":
             _log(f"[WOBI3_LIVE] skip dryrun sell-entry (exit engine is long-only): {plan.get('reason')}")
+            return
+        from antigravity.quant_pipeline.live_ml_overlay import book_features  # noqa: E402
+
+        ml_v = self.ml.decide(
+            side="BUY",
+            features=book_features(m, snap, depth_bids, depth_asks),
+            mid=mid,
+            seva_strategy="TF2BP",
+            unwind=False,
+        )
+        self.last_ml = ml_v.to_dict()
+        if not ml_v.allow:
+            self.ml_entry_vetoes += 1
+            _log(f"[ML_VETO] skip ENTER {ml_v.reason}")
+            self.evaluate_shadow_axe(
+                event="ML_VETO",
+                m=m,
+                snap=snap,
+                live_decision="ML_VETO",
+                details={
+                    "reason": ml_v.reason,
+                    "mu": ml_v.axe_mu_1s_bp,
+                    "p_fill": ml_v.axe_p_fill,
+                    "ev_quote": ml_v.axe_ev_quote_bp,
+                    "seva_ev": ml_v.seva_ev_bp,
+                    "seva_raw": ml_v.seva_ev_raw_bp,
+                    "mid": mid,
+                },
+            )
             return
         if (best_ask - best_bid) > 1.0:
             px = min(best_bid + 1.0, best_ask - 1.0)
@@ -1329,10 +1617,9 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
         self._post("BUY", px, now, f"{plan.get('reason')} [{desc}]", size=entry_size)
 
     def metrics(self) -> Dict[str, Any]:
-        w3 = self.dry.wobi3
-        n = int(w3.total_trades)
-        ev = (w3.total_pnl_bp / n) if n else 0.0
-        wr = (w3.win_trades / n * 100.0) if n else 0.0
+        now = time.time()
+        live = live_ledger_stats(LEDGER_PATH, self.t0)
+        n = int(live["total_trades"])
         return {
             "ts_jst": _iso(),
             "model": "TF2B_WOBI3",
@@ -1340,12 +1627,16 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
             "wire": "YES" if self.real else "NO",
             "fill": "BOARD_IMITATION",
             "strategy": "dryrun_plan_wobi3",
-            "elapsed_hours": round((time.time() - self.t0) / 3600.0, 3),
-            "pnl_bp": round(float(w3.total_pnl_bp), 2),
-            "pnl_jpy": round(float(w3.total_pnl), 1),
-            "ev_bp": round(ev, 4),
-            "win_rate_pct": round(wr, 1),
+            "scoreboard": "paired_ledger",
+            "size": self.size,
+            "elapsed_hours": round((now - self.t0) / 3600.0, 3),
+            "pnl_bp": live["pnl_bp"],
+            "pnl_jpy": live["pnl_jpy"],
+            "ev_bp": live["ev_bp"],
+            "win_rate_pct": live["win_rate_pct"],
             "total_trades": n,
+            "stats_1h": live_ledger_stats(LEDGER_PATH, now - 3600.0),
+            "stats_since_00jst": live_ledger_stats(LEDGER_PATH, jst_midnight_ts(now)),
             "confirmed_net": round(self.confirmed_net, 8),
             "venue_net": round(self.venue_net, 8),
             "halt_new_entries": bool(self.halt_new_entries),
@@ -1361,48 +1652,42 @@ class TF2BWobi3Live(TF2BWobi3LiveExecutor):
             "working": None if not self.working else {"side": self.working.side, "px": self.working.price, "id": self.working.acceptance_id},
             "stop_reason": self.stop_reason or None,
             "verdict": self.dry._last_wobi3_verdict,
+            "ml_entry_vetoes": self.ml_entry_vetoes,
+            "ml": self.last_ml,
+            "ml_veto_audit": self.ml_veto_audit(),
         }
+
+    def ml_veto_audit(self) -> Dict[str, Any]:
+        now = time.time()
+        if self._ml_audit and (now - self._ml_audit_ts) < 30.0:
+            return self._ml_audit
+        try:
+            from antigravity.quant_pipeline.ml_veto_adverse import score_files  # noqa: E402
+
+            self._ml_audit = score_files(AXE_SHADOW_LOG, LEDGER_PATH)
+            _write_json(AXE_SHADOW_LOG.with_name("ml_veto_adverse.json"), self._ml_audit)
+        except Exception as exc:
+            self._ml_audit = {"error": str(exc)}
+        self._ml_audit_ts = now
+        return self._ml_audit
 
     def save_state(self) -> None:
         _write_json(STATE_PATH, self.metrics())
         self.last_state_save = time.time()
 
     def send_discord(self, kind: str) -> None:
-        m = self.metrics()
-        title = {
-            "start": "🚀 [LIVE START] TF2B_WOBI3 dryrun移植",
-            "hourly": f"⏱️ [LIVE HOURLY #{int(m['elapsed_hours'])}] TF2B_WOBI3",
-            "final": "🏁 [LIVE STOP] TF2B_WOBI3",
-        }.get(kind, kind)
-        payload = {
-            "username": "TF2B_WOBI3 LIVE",
-            "embeds": [
-                {
-                    "title": title,
-                    "description": (
-                        f"strategy=`dryrun_plan_wobi3` · fill=`BOARD_IMITATION` · lot=`{self.size}`\n"
-                        f"pnl=`{m['pnl_bp']:+.2f}bp` n=`{m['total_trades']}` · "
-                        f"net=`{m['confirmed_net']:+.8f}` venue=`{m['venue_net']:+.8f}` · "
-                        f"oid=`{m['oid_fills']}` boardHit=`{m['board_hits']}` block=`{m['blocked_posts']}`"
-                    ),
-                    "color": 0xE74C3C if kind == "final" else 0x2ECC71,
-                }
-            ],
-        }
-        try:
-            self.notifier._post(self.notifier.live_webhook_url, payload)
-        except Exception as exc:
-            _log(f"[DISCORD] live webhook failed: {exc}")
+        payload = build_tf2b_wobi3_live_discord_payload(self.metrics(), kind)
+        url = tf2b_wobi3_live_webhook_url()
         try:
             req = urllib.request.Request(
-                DISCORD_WEBHOOK_URL,
+                url,
                 data=json.dumps(payload).encode("utf-8"),
                 headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"},
             )
             with urllib.request.urlopen(req, timeout=10) as resp:
                 _log(f"[DISCORD] {kind} sent (HTTP {resp.status})")
         except Exception as exc:
-            _log(f"[DISCORD] wobi3 channel failed: {exc}")
+            _log(f"[DISCORD] LIVE pnl webhook failed: {exc}")
 
     def run(self) -> int:
         PID_PATH.write_text(str(os.getpid()), encoding="utf-8")

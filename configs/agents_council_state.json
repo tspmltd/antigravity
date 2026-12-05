@@ -1,62 +1,120 @@
 {
-  "timestamp": 1789884372696,
+  "timestamp": 1794208183147,
   "conclusions": {
     "MicrostructureAgent": {
       "agent_name": "MicrostructureAgent",
-      "timestamp": 1789884372691,
+      "timestamp": 1794208183143,
       "verdict": "NEUTRAL",
       "confidence": 0.0,
       "primary_action": "hold",
       "metrics": {
-        "imbalance": -0.337,
-        "micro_dev": 225.0,
+        "imbalance": 0.166,
+        "micro_dev": -475.3,
         "pressure_side": "none",
         "pressure_score": 0.0,
+        "buy_pressure_v2": 0.6017,
+        "sell_pressure_v2": 0.0008,
         "fake_breakout": false,
-        "latency_risk": false
+        "latency_risk": true,
+        "adverse_risk_side": "none",
+        "adverse_risk_score": 0.0,
+        "adverse_warning": false,
+        "is_vacuum": false,
+        "vacuum_score": 0.249,
+        "vacuum_risk_level": "NORMAL_DEPTH",
+        "vacuum_side": "none",
+        "micro_dev_acceleration": -22.33
       },
       "parameters": {},
       "hard_veto": false,
       "emergency_cancel": false,
-      "explanation": "Imbalance: -0.34, MicroDev: +225円"
+      "explanation": "Imbalance: +0.17, MicroDev: -475円"
     },
     "TrendFollowAgent": {
       "agent_name": "TrendFollowAgent",
-      "timestamp": 1789884372691,
-      "verdict": "TREND_UP",
-      "confidence": 1.0,
-      "primary_action": "buy",
+      "timestamp": 1794208183143,
+      "verdict": "WARMUP",
+      "confidence": 0.0,
+      "primary_action": "hold",
       "metrics": {
-        "trend_direction": "up",
-        "trend_strength": 1.0,
-        "regime_tag": "trend",
-        "price_delta": 4324.0,
-        "price_range": 7948.0
+        "trend_direction": "neutral",
+        "trend_strength": 0.0,
+        "strength_raw": 0.0,
+        "strength_clipped": 0.0,
+        "raw_move": 0.0,
+        "regime_tag": "warmup",
+        "price_delta": 0.0,
+        "price_range": 0.0,
+        "sample_ready": false,
+        "n_samples": 12
       },
       "parameters": {},
       "hard_veto": false,
       "emergency_cancel": false,
-      "explanation": "レジーム: trend, トレンド: UP (強度: 1.00, 変動幅: ¥+4324)"
+      "explanation": "サンプル不足 (12/20) — トレンド未確定"
     },
     "DuckDBOptimizerAgent": {
       "agent_name": "DuckDBOptimizerAgent",
-      "timestamp": 1789884250710,
-      "verdict": "WEIGHTS_OPTIMAL",
-      "confidence": 0.5,
+      "timestamp": 1794208167615,
+      "verdict": "LIBRARIAN_MIXED",
+      "confidence": 0.4,
       "primary_action": "hold",
       "metrics": {
-        "total_snapshots": 187405,
-        "avg_mid": 12488491.3,
-        "avg_imbalance": 0.003,
-        "avg_spread": 2118.3,
-        "avg_latency_ms": 61.2,
-        "total_decisions": 130243,
-        "win_rate": 0.5,
-        "profit_factor": 1.0,
-        "delta_w_summary": {
-          "trend": 0.0,
-          "high_vol": 0.0
-        }
+        "role": "research_librarian",
+        "portfolio_verdict": "MIXED",
+        "usable_counts": {
+          "USEFUL": 4,
+          "NEED_MORE": 1,
+          "NOT_USEFUL": 2,
+          "CONTEXT": 2
+        },
+        "lane_usable": {
+          "PegResearch": "NOT_USEFUL",
+          "AdverseAdvance": "NEED_MORE",
+          "MicrostructureHourly": "USEFUL",
+          "UMM_TF2BP_Context": "CONTEXT",
+          "CouncilFusion": "CONTEXT",
+          "TrendFollowResearch": "NOT_USEFUL",
+          "FusionParquet": "USEFUL",
+          "MMQuoteResearch": "USEFUL",
+          "FactorICResearch": "USEFUL"
+        },
+        "next_experiments": [
+          {
+            "lane": "PegResearch",
+            "usable": "NOT_USEFUL",
+            "advise": "Peg NOT_USEFUL(v2): Maker Entry ablation / Aging CF / opportunity attribution（threshold·PEG_v4·promotion 禁止）",
+            "priority": "high"
+          },
+          {
+            "lane": "PegResearch",
+            "usable": "NOT_USEFUL",
+            "advise": "Peg NOT_USEFUL(v2): metric audit + failure_class attribution（FILTERED/NO_POST/NO_FILL/AGING_EXIT）· thr retune禁止",
+            "priority": "high"
+          },
+          {
+            "lane": "TrendFollowResearch",
+            "usable": "NOT_USEFUL",
+            "advise": "TrendFollow NOT_USEFUL(v2): label redesign / tip-pattern / confidence calibration / flip attribution（¥400·30s tuning禁止）",
+            "priority": "high"
+          },
+          {
+            "lane": "AdverseAdvance",
+            "usable": "NEED_MORE",
+            "advise": "AdverseAdvance: UMM 教師サンプルを増やす（pre5/pre10 付き完了約定を優先）",
+            "priority": "normal"
+          },
+          {
+            "lane": "AdverseAdvance",
+            "usable": "NEED_MORE",
+            "advise": "decisive_pre_features が空 — toxic vs normal コントラストが出るまで特徴採択禁止",
+            "priority": "normal"
+          }
+        ],
+        "wire": "NO",
+        "enforce": 0,
+        "auto_apply_weights": false,
+        "async_pending": false
       },
       "parameters": {
         "W_PRESSURE": {
@@ -71,29 +129,33 @@
           "high_vol": 0.6,
           "low_vol": 0.4
         },
-        "max_spread_jpy": 2900.0,
-        "confidence_threshold": 0.65
+        "max_spread_jpy": 2500.0,
+        "confidence_threshold": 0.65,
+        "librarian_note": "weights are frozen snapshot; not optimized today"
       },
       "hard_veto": false,
       "emergency_cancel": false,
-      "explanation": "DuckDB解析完了: スナップショット 187,405件, 意思決定 130,243件, 勝率 50.0%, 平均スプレッド ¥2,118。最適スプレッド上限 ¥2,900。"
+      "explanation": "Librarian: portfolio=MIXED USEFUL=4 NEED_MORE=1 NOT_USEFUL=2. 次: Peg NOT_USEFUL(v2): Maker Entry ablation / Aging CF / opportunity attribution（threshold·PEG_v4·promotion 禁止）; Peg NOT_USEFUL(v2): metric audit + failure_class attribution（FILTERED/NO_POST/NO_FILL/AGING_EXIT）· thr retune禁止; TrendFollow NOT_USEFUL(v2): label redesign / tip-pattern / confidence calibration / flip attribution（¥400·30s tuning禁止）。重み自動適用=OFF。"
     },
     "AdverseResearchAgent": {
       "agent_name": "AdverseResearchAgent",
-      "timestamp": 1789884372691,
-      "verdict": "SAFE",
-      "confidence": 0.6,
-      "primary_action": "allow",
+      "timestamp": 1794208183143,
+      "verdict": "ADVERSE_OFF",
+      "confidence": 0.0,
+      "primary_action": "avoid_off",
       "metrics": {
-        "agent_rank": "CHIEF_RESEARCH_AGENT",
-        "adverse_side": "buy",
-        "adverse_score": 0.6,
+        "agent_rank": "RESEARCH_AGENT",
+        "is_shadow_active": true,
+        "avoidance_on": false,
+        "adverse_side": "none",
+        "adverse_score": 41.8,
+        "research_score": 41.8,
         "lead_ms_estimated": 0.0,
-        "buy_state": "DEPLETING",
+        "buy_state": "NORMAL",
         "sell_state": "NORMAL",
-        "episode_id": 202,
-        "total_episodes": 328,
-        "intercepted_kills": 7,
+        "episode_id": 0,
+        "total_episodes": 1,
+        "intercepted_kills": 1,
         "ae_latest": {},
         "ae_summary": {
           "total_tracked_trades": 0,
@@ -112,14 +174,32 @@
       },
       "hard_veto": false,
       "emergency_cancel": false,
-      "explanation": "🟢 [安全] AdverseScore: 16.3/100 ➔ 逆選択リスク極小・通常稼働許可"
+      "explanation": "OFF research_score=42 episodes=1"
     }
   },
-  "final_action": "buy",
-  "final_confidence": 1.0,
+  "trend_direction": "neutral",
+  "trend_strength": 0.0,
+  "trend_regime": "warmup",
+  "candidate_action": "hold",
+  "candidate_confidence": 0.0,
+  "micro_state": "NEUTRAL",
+  "pressure_side": "none",
+  "pressure_score": 0.0,
+  "veto": false,
+  "veto_reason": null,
+  "veto_effective": false,
+  "adverse_score": 41.8,
+  "adverse_score_valid": true,
+  "decision_action": "exit",
+  "decision_confidence": 0.0,
+  "decision_gate_reason": "OTHER_GATE",
+  "execution_allowed": false,
+  "execution_gate_reason": "OBSERVE_MODE",
+  "final_action": "hold",
+  "final_confidence": 0.0,
   "size_multiplier": 1.0,
-  "active_regime": "trend",
-  "adverse_risk_level": "SAFE",
+  "active_regime": "warmup",
+  "adverse_risk_level": "SHADOW_ON",
   "hard_veto_active": false,
   "emergency_cancel_active": false,
   "applied_weights": {
@@ -135,13 +215,23 @@
       "high_vol": 0.6,
       "low_vol": 0.4
     },
-    "max_spread_jpy": 2900.0
+    "max_spread_jpy": 2500.0,
+    "auto_apply": false,
+    "label": "research_reference_weights_not_applied"
   },
   "strategy_directives": [
-    "👑🟢 [最上位:安全] AdverseScore: 0.6/100 ➔ 逆選択リスク極小・フル稼働許可",
-    "DuckDB最適重み適用: W_PRESSURE={'trend': 0.6, 'range': 0.4, 'high_vol': 0.7, 'low_vol': 0.3}, 許容スプレッド上限=¥2,900",
-    "トレンド判定: UP (強度:1.00, レジーム:trend)",
-    "板構造圧力: NONE (強度:0.00, Imbalance:-0.34)",
-    "✅ 戦略発注合意: BUY (確信度: 1.00)"
-  ]
+    "Adverse SHADOW_ON (research_score=41.80 · MONITOR) side=none lead_ms=0",
+    "Research reference weights: W_PRESSURE={'trend': 0.6, 'range': 0.4, 'high_vol': 0.7, 'low_vol': 0.3} · spread_cap=¥2,500 · auto_apply=OFF",
+    "hypothesis_direction=NEUTRAL strength=0.00 regime=warmup → candidate mapping",
+    "Micro risk: NONE score=0.00 imb=+0.17",
+    "decision_action=EXIT conf=0.00 (低確信度)",
+    "final_action=HOLD · execution_allowed=false (OBSERVE) · 教師ラベルに使うな: candidate=hold/decision=exit"
+  ],
+  "schema_version": "csr564_v1",
+  "wire": "NO",
+  "enforce": 0,
+  "state_write_ts_ms": 1794208183147,
+  "freshness_max_age_sec": 120.0,
+  "buy_pressure_v2": 0.6017,
+  "sell_pressure_v2": 0.0008
 }

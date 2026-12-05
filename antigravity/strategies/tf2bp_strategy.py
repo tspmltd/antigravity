@@ -333,33 +333,97 @@ class TF2BPStrategy:
     ) -> Dict[str, Any]:
         ts = time.time() if now is None else float(now)
         mid = float(mid_price)
+        # Optional Phase-0 latency marks (dict mutated by runner). Default: absent/no-op.
+        _lm = getattr(self, "_latency_marks", None)
         closed = self._roll(ts, mid, float(bid_depth_1), float(ask_depth_1), float(taker_vol_bid), float(taker_vol_ask))
+        if _lm is not None:
+            try:
+                _lm["t3_ns"] = time.perf_counter_ns()
+            except Exception:
+                pass
         # Adverse は研究フラグのみ。建玉・入口は戦略ルールで決める。
         if closed is None:
+            if _lm is not None:
+                try:
+                    _lm["t4_ns"] = _lm.get("t3_ns")
+                    _lm["t5_ns"] = time.perf_counter_ns()
+                except Exception:
+                    pass
             return {"action": "hold", "reason": "BAR_OPEN"}
         n = len(self.bars)
         i = n - 1
         if n % 12 == 0 or self.iso_p2 is None:
             self._refit_p2()
         if self.position_side:
-            return self._exit_on_bar(i, mid)
+            if _lm is not None:
+                try:
+                    _lm["t4_ns"] = time.perf_counter_ns()
+                except Exception:
+                    pass
+            out = self._exit_on_bar(i, mid)
+            if _lm is not None:
+                try:
+                    _lm["t5_ns"] = time.perf_counter_ns()
+                except Exception:
+                    pass
+            return out
+        if _lm is not None:
+            try:
+                _lm["t4_ns"] = time.perf_counter_ns()
+            except Exception:
+                pass
         if n < LOOK + 10:
+            if _lm is not None:
+                try:
+                    _lm["t5_ns"] = time.perf_counter_ns()
+                except Exception:
+                    pass
             return {"action": "hold", "reason": "WARMUP", "n_bars": n}
         if self.cooldown_until_ms > 0 and int(self.bars[i]["start_ms"]) <= self.cooldown_until_ms:
+            if _lm is not None:
+                try:
+                    _lm["t5_ns"] = time.perf_counter_ns()
+                except Exception:
+                    pass
             return {"action": "hold", "reason": "COOLDOWN"}
         sc = self._scores_at(i)
         if sc is None:
+            if _lm is not None:
+                try:
+                    _lm["t5_ns"] = time.perf_counter_ns()
+                except Exception:
+                    pass
             return {"action": "hold", "reason": "NO_SCORE"}
         ask, bid = sc["ask"], sc["bid"]
         if max(ask, bid) < THR or ask == bid:
+            if _lm is not None:
+                try:
+                    _lm["t5_ns"] = time.perf_counter_ns()
+                except Exception:
+                    pass
             return {"action": "hold", "reason": "THR", "ask": ask, "bid": bid}
         if ask <= bid:
+            if _lm is not None:
+                try:
+                    _lm["t5_ns"] = time.perf_counter_ns()
+                except Exception:
+                    pass
             return {"action": "hold", "reason": "BUY_ONLY", "ask": ask, "bid": bid}
         p2 = self._p2(ask)
         if p2 < P2_MIN:
+            if _lm is not None:
+                try:
+                    _lm["t5_ns"] = time.perf_counter_ns()
+                except Exception:
+                    pass
             return {"action": "hold", "reason": "P2", "p2": p2, "ask": ask}
         self.score = ask
         self.p2 = p2
+        if _lm is not None:
+            try:
+                _lm["t5_ns"] = time.perf_counter_ns()
+            except Exception:
+                pass
         return {
             "action": "buy",
             "reason": f"TF2BP_P2 ask={ask:.3f} p2={p2:.3f}",
