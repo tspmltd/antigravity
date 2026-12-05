@@ -28,7 +28,17 @@ def run_analysis(
     conn = duckdb.connect()
 
     micro_path = os.path.join(base_dir, "orderbook_micro", "*", "*.parquet")
-    fusion_path = os.path.join(base_dir, "fusion_log", "*", "*.parquet")
+    # CSR-529: ラベル付きを優先（ΔW計算の前提）。無ければ raw（ラベル率≈0でΔW無意味）。
+    labeled_dir = os.path.join(base_dir, "fusion_log_labeled")
+    if os.path.isdir(labeled_dir) and any(
+        n.startswith("date=") for n in os.listdir(labeled_dir)
+    ):
+        fusion_path = os.path.join(labeled_dir, "*", "*.parquet")
+        fusion_source = "fusion_log_labeled"
+    else:
+        fusion_path = os.path.join(base_dir, "fusion_log", "*", "*.parquet")
+        fusion_source = "fusion_log"
+    print(f"Fusion source for ΔW: {fusion_source} (auto_apply still gated by Librarian)")
 
     print("=" * 65)
     print("       🦆 DuckDB Quant Alpha & Parquet Analytics Engine       ")
@@ -96,33 +106,57 @@ def run_analysis(
     except Exception as e:
         print(f"Weight delta calculation notice: {e}")
 
-    # 4. 重み承認更新 (approve_update)
+    # 4. 重み承認更新 (approve_update) — CSR-531: final_action単独教師は拒否
     if approve_update and delta_w_list:
         print("\n" + "=" * 65)
         print("       ⚖️ 重み承認適用 (Apply Approved Weights)       ")
         print("=" * 65)
-        current_weights = {}
-        if os.path.exists(weights_path):
-            with open(weights_path, "r", encoding="utf-8") as f:
-                current_weights = json.load(f)
+        # Guard: collapsed HOLD teacher labels must not drive ΔW
+        try:
+            sample = conn.execute(
+                f"""
+                SELECT
+                  COUNT(*) AS n,
+                  COUNT(CASE WHEN realized_pnl IS NOT NULL AND realized_pnl != 0 THEN 1 END) AS labeled
+                FROM '{fusion_path}'
+                WHERE action IN ('buy','sell')
+                """
+            ).fetchone()
+            labeled = int(sample[1] or 0) if sample else 0
+        except Exception:
+            labeled = 0
+        if fusion_source != "fusion_log_labeled" or labeled < 50:
+            print(
+                "⛔ CSR-531/529 GUARD: approve 拒否 — "
+                f"source={fusion_source} labeled={labeled}. "
+                "final_action=HOLD 潰しや未紐付け realized_pnl では ΔW 禁止。"
+            )
+            approve_update = False
+        if not approve_update:
+            print("（auto_apply は OFF のまま）")
+        else:
+            current_weights = {}
+            if os.path.exists(weights_path):
+                with open(weights_path, "r", encoding="utf-8") as f:
+                    current_weights = json.load(f)
 
-        w_pressure = current_weights.get("W_PRESSURE", {})
-        for dw in delta_w_list:
-            reg = dw["regime_tag"]
-            delta = float(dw["delta_w_pressure"])
-            old_val = float(w_pressure.get(reg, 0.50))
-            # ラーニングレート 0.20 で過剰フィッティングを抑制
-            new_val = max(0.10, min(0.95, round(old_val + delta * 0.20, 3)))
-            w_pressure[reg] = new_val
-            print(f"  • レジーム [{reg}]: W_PRESSURE {old_val} ➔ {new_val} (Δ={delta:+.3f})")
+            w_pressure = current_weights.get("W_PRESSURE", {})
+            for dw in delta_w_list:
+                reg = dw["regime_tag"]
+                delta = float(dw["delta_w_pressure"])
+                old_val = float(w_pressure.get(reg, 0.50))
+                # ラーニングレート 0.20 で過剰フィッティングを抑制
+                new_val = max(0.10, min(0.95, round(old_val + delta * 0.20, 3)))
+                w_pressure[reg] = new_val
+                print(f"  • レジーム [{reg}]: W_PRESSURE {old_val} ➔ {new_val} (Δ={delta:+.3f})")
 
-        current_weights["W_PRESSURE"] = w_pressure
-        current_weights["updated_at"] = datetime.now(JST).isoformat()
-        current_weights["version"] = f"opt-{int(datetime.now().timestamp())}"
+            current_weights["W_PRESSURE"] = w_pressure
+            current_weights["updated_at"] = datetime.now(JST).isoformat()
+            current_weights["version"] = f"opt-{int(datetime.now().timestamp())}"
 
-        with open(weights_path, "w", encoding="utf-8") as f:
-            json.dump(current_weights, f, indent=2, ensure_ascii=False)
-        print(f"\n✅ 承認済み重みを更新しました: {weights_path}")
+            with open(weights_path, "w", encoding="utf-8") as f:
+                json.dump(current_weights, f, indent=2, ensure_ascii=False)
+            print(f"\n✅ 承認済み重みを更新しました: {weights_path}")
 
     # 5. Discord 分析サーバーへレポート投稿
     if post_discord:

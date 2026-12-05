@@ -30,7 +30,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from news_pipeline.x_notifier import XNotifier
+from news_pipeline.x_notifier import XNotifier, is_emergency_text
 from news_pipeline.disclosure_image_generator import DisclosureImageGenerator
 from news_pipeline.market_impact_scorer import MarketEvent, MarketImpactScorer
 
@@ -40,6 +40,20 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 JST = timezone(timedelta(hours=9))
 X_STATS_FILE = os.path.join(BASE_DIR, "data", "x_agent_post_stats.json")
 
+# 土日でも配信してよい緊急イベント種別
+EMERGENCY_EVENT_TYPES = frozenset({
+    "倒産", "上場廃止", "監査不適正", "不祥事", "会計不正",
+})
+
+
+def _event_is_emergency(event: MarketEvent, mis: Optional[int] = None) -> bool:
+    if event.event_type in EMERGENCY_EVENT_TYPES:
+        return True
+    blob = f"{event.event_type} {event.headline_metric or ''} {event.reason or ''} {event.name or ''}"
+    if is_emergency_text(blob):
+        return True
+    score = mis if mis is not None else event.mis
+    return int(score or 0) >= 85
 
 class XAgent:
     """
@@ -148,7 +162,11 @@ class XAgent:
         # 3. 画像アップロード & ツイート投稿
         try:
             media_id = self.x_notifier.upload_media(img_bytes)
-            tweet_id = self.x_notifier.post_tweet(text=text, media_id=media_id)
+            tweet_id = self.x_notifier.post_tweet(
+                text=text,
+                media_id=media_id,
+                is_emergency=_event_is_emergency(event, mis=event.mis),
+            )
             if tweet_id:
                 self._increment_category("ALPHA_CANDIDATE")
                 logger.info(f"[X-Agent] 💎 アルファ候補 (画像付き) 投稿成功: {tweet_id}")
@@ -156,7 +174,6 @@ class XAgent:
         except Exception as e:
             logger.warning(f"[X-Agent] アルファ候補投稿エラー: {e}")
         return None
-
     # -------------------------------------------------------------
     # 2. カテゴリA: 【速報ニュース】(70% 枠: 結論ファースト)
     # -------------------------------------------------------------
@@ -208,7 +225,11 @@ class XAgent:
                 pass
 
         try:
-            tweet_id = self.x_notifier.post_tweet(text=text, media_id=media_id)
+            tweet_id = self.x_notifier.post_tweet(
+                text=text,
+                media_id=media_id,
+                is_emergency=_event_is_emergency(event, mis=mis),
+            )
             if tweet_id:
                 self._increment_category("NEWS_FLASH")
                 logger.info(f"[X-Agent] 📢 速報ニュース投稿成功: {tweet_id}")
@@ -216,7 +237,6 @@ class XAgent:
         except Exception as e:
             logger.warning(f"[X-Agent] 速報ニュース投稿エラー: {e}")
         return None
-
     # -------------------------------------------------------------
     # 3. カテゴリC: 【運用成績・透明性報告】(10% 枠: 日次1〜2回)
     # -------------------------------------------------------------

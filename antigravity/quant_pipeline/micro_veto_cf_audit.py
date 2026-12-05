@@ -86,6 +86,7 @@ class MicroVetoCfAuditor:
             "resolved": 0,
             "skipped_no_side": 0,
             "skipped_sticky": 0,
+            "skipped_redundant": 0,  # CSR-558: decision HOLD + veto
             "strong_trend_veto": 0,  # strength>=0.95
             "wire": "NO",
             "enforce": 0,
@@ -105,9 +106,16 @@ class MicroVetoCfAuditor:
         pressure_score: float = 0.0,
         imbalance: float = 0.0,
         timestamp_ms: Optional[int] = None,
+        veto_effective: Optional[bool] = None,
     ) -> Optional[MicroVetoAuditRow]:
         if not veto:
             self._last_veto_key = None
+            return None
+        dec = str(decision_action or "hold").lower()
+        # CSR-558: only Effective Veto enters Veto CF economics
+        eff = bool(veto_effective) if veto_effective is not None else dec in ("buy", "sell")
+        if not eff:
+            self.stats["skipped_redundant"] += 1
             return None
         side = _side_from_trend(trend_direction, candidate_action)
         if side is None:
@@ -129,13 +137,14 @@ class MicroVetoCfAuditor:
             timestamp_ms=ts,
             veto_reason=reason,
             candidate_action=str(candidate_action or "hold").lower(),
-            decision_action=str(decision_action or "hold").lower(),
+            decision_action=dec,
             would_enter_side=side,
             hypothesis_direction=str(trend_direction or "neutral").lower(),
             entry_mid=float(mid),
             trend_strength=t_str,
             pressure_score=float(pressure_score or 0.0),
             imbalance=float(imbalance or 0.0),
+            schema_version="micro_veto_cf_csr558",
         )
         if t_str >= 0.95:
             self.stats["strong_trend_veto"] += 1

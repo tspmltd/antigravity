@@ -68,18 +68,14 @@ def compute_flow_burst(chunk: TapeChunk) -> Dict[str, np.ndarray]:
         imb_n = flow_imbalance(chunk.print_buy_n, chunk.print_sell_n, w)
         imb_use = np.where(np.abs(imb) >= np.abs(imb_n), imb, imb_n)
 
+        # Retire sparse 10s window (Stage1 N=None) and qty alias (duplicate signature).
+        if tag == "10s":
+            continue
         raw = np.zeros(n, dtype=np.float64)
         hit = (z > Z_TH) & (np.abs(imb_use) >= IMB_TH) & np.isfinite(z)
         # signed intensity = sign(imb) * z
         raw[hit] = np.sign(imb_use[hit]) * z[hit]
         out[f"flow_burst_{tag}"] = apply_event_cooldown(
             raw, chunk.wall_ms, COOLDOWN_S[tag]
-        )
-        # qty-focused alias for design inspect (same gate, z_q only)
-        raw_q = np.zeros(n, dtype=np.float64)
-        hit_q = (z_q > Z_TH) & (np.abs(imb) >= IMB_TH) & np.isfinite(z_q)
-        raw_q[hit_q] = np.sign(imb[hit_q]) * z_q[hit_q]
-        out[f"flow_burst_qty_{tag}"] = apply_event_cooldown(
-            raw_q, chunk.wall_ms, COOLDOWN_S[tag]
         )
     return out

@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import subprocess
 import sys
@@ -63,6 +64,27 @@ DEFAULT_DIGEST_HISTORY_PATH = ROOT / "data" / "audit" / "hourly_rd_digest_histor
 DEFAULT_UNIFIED_HOUR_SNAP_PATH = (
     ROOT / "data" / "mm_research" / "unified_dryrun" / "unified_hourly_boundary.jsonl"
 )
+
+
+def _finite_or_none(v: Any) -> Optional[float]:
+    """Return float(v) only when finite; None/NaN/inf/non-numeric → None."""
+    if v is None:
+        return None
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(x):
+        return None
+    return x
+
+
+def _fmt_num(v: Any, spec: str, na: str = "N/A") -> str:
+    """Safe numeric format for digest strings (None/NaN/inf → na)."""
+    x = _finite_or_none(v)
+    if x is None:
+        return na
+    return format(x, spec)
 
 
 def hour_aligned_bounds(now: Optional[datetime] = None) -> Tuple[datetime, datetime]:
@@ -397,6 +419,57 @@ def collect_live_waiting_summary(
                     "bad_skip_count": 0,
                 }
                 rolling_1h_lines.append(format_cf_line(alias, rid, metrics))
+            # PosEV 3-exit + EntryEV first (1024-char Discord field budget)
+            eev_lines: List[str] = []
+            try:
+                from scripts.research.position_ev_cf_1h import (
+                    format_digest_lines as _pos_ev_lines,
+                    run_cf as _pos_ev_cf,
+                )
+
+                _pcf = _pos_ev_cf(hour_start=hour_start, hour_end=hour_end)
+                eev_lines.extend(_pos_ev_lines(_pcf))
+            except Exception as _pev_exc:
+                eev_lines.append(
+                    f"**PosEV_Exit1_UnifiedMM** ERROR={type(_pev_exc).__name__}"
+                )
+            try:
+                from scripts.research.entry_ev_counterfactual_1h import (
+                    run_cf as _entry_ev_cf,
+                    run_cf_v3 as _entry_ev_cf_v3,
+                )
+
+                eev3 = _entry_ev_cf_v3(hour_start=hour_start, hour_end=hour_end)
+                eev_lines.append(
+                    f"**EntryEV_V3** (`Rule_ENTRY_V3_TOXIC_GATE`) "
+                    f"Pass_N={eev3.get('Pass_N', 0)} "
+                    f"Skip_N={eev3.get('Skip_N', 0)} "
+                    f"Net_Delta_bp={float(eev3.get('Net_Delta_bp') or 0.0):+.2f} "
+                    f"Remaining_Net_bp={float(eev3.get('Remaining_Net_bp') or 0.0):+.2f} "
+                    f"Prime_ZeroMFE={float(eev3.get('Prime_ZeroMFE_pct') or 0.0):.1f} "
+                    f"Toxic_ZeroMFE={float(eev3.get('Toxic_ZeroMFE_pct') or 0.0):.1f}"
+                )
+                eev = _entry_ev_cf(hour_start=hour_start, hour_end=hour_end)
+                eev_lines.append(
+                    f"**EntryEV_Observer** (`Rule_ENTRY_EV_GATE` V2) "
+                    f"Pass_N={eev.get('Pass_N', 0)} "
+                    f"Skip_N(Tail)={eev.get('Skip_N', 0)} "
+                    f"Watch_N={eev.get('Watch_N', 0)} "
+                    f"Net_Delta_bp={float(eev.get('Net_Delta_bp') or 0.0):+.2f} "
+                    f"Remaining_Net_bp={float(eev.get('Remaining_Net_bp') or 0.0):+.2f}"
+                )
+            except Exception as _eev_exc:
+                eev_lines.append(
+                    f"**EntryEV_V3** (`Rule_ENTRY_V3_TOXIC_GATE`) ERROR={type(_eev_exc).__name__}"
+                )
+            # Phase B: ContEV OR p vs p-only A/B + Entry-Aware IH on same UNIFIED_CF window
+            abv = cf_bundle.get("ab_variants") or {}
+            for key in ("Rule_P_ONLY", "Rule_CONTEV_OR_P", "Rule_ENTRY_AWARE_IH"):
+                m = abv.get(key)
+                if isinstance(m, dict):
+                    rolling_1h_lines.append(format_cf_line(key, key, m))
+            for _el in reversed(eev_lines):
+                rolling_1h_lines.insert(0, _el)
         except Exception:
             pass
 
@@ -528,6 +601,81 @@ def collect_tape_feature_queue_summary(backlog_path: Path) -> Dict[str, Any]:
         summary["total"] = int(counts.get("total") or 0)
         items = read_queue(backlog_path)
         summary["sample_ids"] = [q.id for q in items[:8]]
+    except Exception as exc:
+        summary["error"] = f"{type(exc).__name__}: {exc}"
+    return summary
+
+
+def collect_auto_discovery_summary(
+    out_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Phase C: auto_specs / promotions / latest scorecard peak_rss summary."""
+    out_dir = out_dir or (ROOT / "data" / "mm_research" / "tape_feature_lab")
+    summary: Dict[str, Any] = {
+        "active": 0,
+        "rejected": 0,
+        "tombstone": 0,
+        "new": 0,
+        "promoted_review": 0,
+        "peak_rss_mb": None,
+        "n_features": None,
+        "discover_skipped_rss": None,
+        "latest_scorecard": None,
+    }
+    try:
+        specs_path = out_dir / "auto_specs.jsonl"
+        if specs_path.exists():
+            by_status: Dict[str, int] = {}
+            n_new = 0
+            for line in specs_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    doc = json.loads(line)
+                except Exception:
+                    continue
+                st = str(doc.get("status") or "active")
+                by_status[st] = by_status.get(st, 0) + 1
+                # "new" ≈ created in last 24h by created_run_id prefix date
+                rid = str(doc.get("created_run_id") or "")
+                if len(rid) >= 8:
+                    try:
+                        from datetime import datetime as _dt
+
+                        created = _dt.strptime(rid[:8], "%Y%m%d").replace(tzinfo=JST)
+                        age_h = (datetime.now(JST) - created).total_seconds() / 3600.0
+                        if age_h <= 24.0 and st == "active":
+                            n_new += 1
+                    except Exception:
+                        pass
+            summary["active"] = int(by_status.get("active") or 0)
+            summary["rejected"] = int(by_status.get("rejected") or 0)
+            summary["tombstone"] = int(by_status.get("tombstone") or 0)
+            summary["new"] = int(n_new)
+
+        promo_path = out_dir / "promotions_pending.json"
+        if promo_path.exists():
+            try:
+                promo = json.loads(promo_path.read_text(encoding="utf-8"))
+                pending = promo.get("pending") if isinstance(promo, dict) else promo
+                summary["promoted_review"] = len(pending or [])
+            except Exception:
+                summary["promoted_review"] = 0
+
+        cards = sorted(out_dir.glob("stage*_scorecard_*.json"))
+        if cards:
+            latest = max(cards, key=lambda p: p.stat().st_mtime)
+            summary["latest_scorecard"] = latest.name
+            try:
+                doc = json.loads(latest.read_text(encoding="utf-8"))
+                summary["peak_rss_mb"] = doc.get("peak_rss_mb")
+                summary["n_features"] = doc.get("n_features")
+                disc = doc.get("discover") or doc.get("auto_discover") or {}
+                if isinstance(disc, dict) and "skipped_rss" in disc:
+                    summary["discover_skipped_rss"] = disc.get("skipped_rss")
+            except Exception:
+                pass
     except Exception as exc:
         summary["error"] = f"{type(exc).__name__}: {exc}"
     return summary
@@ -691,11 +839,13 @@ def build_hourly_digest_payload(
     sentinel: Dict[str, Any],
     live_waiting: Optional[Dict[str, Any]] = None,
     queue_summary: Optional[Dict[str, Any]] = None,
+    auto_summary: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Construct formatted Discord Embed payload strictly adhering to fact-only rules."""
     now_jst = datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST")
     live_waiting = live_waiting or {}
     queue_summary = queue_summary or {}
+    auto_summary = auto_summary or {}
 
     # Format 1h & 24h ledger counts
     h1 = ledger["h1_counts"]
@@ -704,11 +854,22 @@ def build_hourly_digest_payload(
     lp = ledger.get("latest_pass")
     if lp:
         lp_id = lp.get("hypothesis_id", "NONE")
-        lp_n = lp.get("n_oos") or lp.get("oos_n") or 0
-        lp_net = lp.get("net_delta_bp", 0.0)
-        lp_p = lp.get("p_value", 1.0)
-        lp_features = ", ".join(lp.get("features", []))
-        lp_txt = f"`{lp_id}` (Net={lp_net:+.2f}bp, N={lp_n}, p={lp_p:.4e})\nFeatures: `{lp_features}`"
+        lp_n = lp.get("n_oos") if lp.get("n_oos") is not None else lp.get("oos_n")
+        if lp_n is None:
+            lp_n = lp.get("n")
+        lp_net = lp.get("net_delta_bp")
+        if lp_net is None:
+            lp_net = lp.get("net_bp")
+        lp_p = lp.get("p_value")
+        feats = lp.get("features") or []
+        if not isinstance(feats, list):
+            feats = []
+        lp_features = ", ".join(str(x) for x in feats)
+        lp_txt = (
+            f"`{lp_id}` (Net={_fmt_num(lp_net, '+.2f')}bp, "
+            f"N={_fmt_num(lp_n, '.0f')}, p={_fmt_num(lp_p, '.4e')})\n"
+            f"Features: `{lp_features}`"
+        )
     else:
         lp_txt = "NONE"
 
@@ -718,6 +879,19 @@ def build_hourly_digest_payload(
         f"pending={q_by.get('pending', 0)} running={q_by.get('running', 0)} "
         f"pass_s1={q_by.get('pass_stage1', 0)} fail={q_by.get('fail', 0)} "
         f"pass_s2={q_by.get('pass_stage2', 0)} rejected={q_by.get('rejected', 0)}"
+    )
+    skip_rss = auto_summary.get("discover_skipped_rss")
+    skip_txt = "yes" if skip_rss is True else ("no" if skip_rss is False else "n/a")
+    peak = auto_summary.get("peak_rss_mb")
+    peak_txt = f"{float(peak):.1f}MB" if peak is not None else "n/a"
+    nfeat = auto_summary.get("n_features")
+    auto_line = (
+        f"• Auto discover: active=**{int(auto_summary.get('active') or 0)}** "
+        f"rejected={int(auto_summary.get('rejected') or 0)} "
+        f"new24h={int(auto_summary.get('new') or 0)} "
+        f"promoted_review={int(auto_summary.get('promoted_review') or 0)} "
+        f"n_features={nfeat if nfeat is not None else 'n/a'} "
+        f"peak_rss={peak_txt} discover_skip_rss={skip_txt}"
     )
     tf24 = ledger.get("tf_h24") or {}
     ltf = ledger.get("latest_tf")
@@ -737,6 +911,7 @@ def build_hourly_digest_payload(
     ledger_val = (
         f"• 累計実験数: **{tot}件** | 未検証バックログ(Next): **{backlog_count}件**\n"
         f"{q_line}\n"
+        f"{auto_line}\n"
         f"{tf_line}\n"
         f"• 直近1時間: PASS=**{h1.get('PASS',0)}** / FAIL=**{h1.get('FAIL',0)}** / NEED_DATA=**{h1.get('NEED_MORE_DATA',0)}**\n"
         f"• 直近24時間: PASS=**{h24.get('PASS',0)}** / FAIL=**{h24.get('FAIL',0)}** / NEED_DATA=**{h24.get('NEED_MORE_DATA',0)}**\n"
@@ -801,14 +976,14 @@ def build_hourly_digest_payload(
     shadow_val = (
         f"{peg_line}\n"
         f"• **UNIFIED Dryrun liveparity_v1 (直近1h / hour-aligned)**: "
-        f"N=**{uni.get('trades_count',0)}**, "
-        f"med=**{float(uni.get('median_bp',0.0)):+.2f}**, "
-        f"L3=**{float(uni.get('leave_top3_net_bp',0.0)):+.2f}**, "
-        f"PF=**{float(uni.get('PF',0.0)):.2f}**, "
-        f"maxDD=**{float(uni.get('maxDD',0.0)):+.2f}**, "
-        f"mean=**{float(uni.get('mean_ret_bp',0.0)):+.2f}bp**, "
-        f"sum=**{float(uni.get('pnl_bp',0.0)):+.2f}bp**, "
-        f"PnL=**{float(uni.get('pnl_jpy',0.0)):+.2f} JPY**\n"
+        f"N=**{_fmt_num(uni.get('trades_count'), '.0f', na='0')}**, "
+        f"med=**{_fmt_num(uni.get('median_bp'), '+.2f')}**, "
+        f"L3=**{_fmt_num(uni.get('leave_top3_net_bp'), '+.2f')}**, "
+        f"PF=**{_fmt_num(uni.get('PF'), '.2f')}**, "
+        f"maxDD=**{_fmt_num(uni.get('maxDD'), '+.2f')}**, "
+        f"mean=**{_fmt_num(uni.get('mean_ret_bp'), '+.2f')}bp**, "
+        f"sum=**{_fmt_num(uni.get('pnl_bp'), '+.2f')}bp**, "
+        f"PnL=**{_fmt_num(uni.get('pnl_jpy'), '+.2f')} JPY**\n"
         f"• window=`{uni_win}`\n"
         f"• {ab_line}"
     )
@@ -831,7 +1006,19 @@ def build_hourly_digest_payload(
     apex_reason_disp = demote_apex_baseline_reason(
         str(live_waiting.get("apex_reason") or "-")
     )
-    live_wait_val = (
+    # Prefer PosEV / EntryEV lines under Discord 1024 budget
+    def _is_ev_line(x: Any) -> bool:
+        s = str(x)
+        return (
+            "PosEV_Exit" in s
+            or "EntryEV_V3" in s
+            or "EntryEV_Observer" in s
+        )
+
+    eev_first = [x for x in rolling_lines if _is_ev_line(x)]
+    rest_lines = [x for x in rolling_lines if not _is_ev_line(x)]
+    ordered_roll = eev_first + rest_lines
+    header = (
         f"• SHADOW観測行数: **{live_waiting.get('waiting_count', 0)}** "
         f"(active_rules={live_waiting.get('shadow_active_n', 0)}; "
         f"**not** LIVE-waiting count)\n"
@@ -839,10 +1026,22 @@ def build_hourly_digest_payload(
         f"LIVE=`{live_waiting.get('apex_live', 'OFF')}`\n"
         f"• reason: {apex_reason_disp}\n"
         f"• **[1h Rolling UNIFIED_CF / APEX SHADOW · liveparity_v1]**\n"
-        + ("\n".join(f"  - {x}" for x in rolling_lines) if rolling_lines else "  - (none)")
-        + "\n• LIVE 昇格はユーザー明示 GO 後のみ (AUTO_APPLY_LIVE=False)"
-        + "\n• 旧オフライン累積KPIは通知非掲載"
     )
+    body = "\n".join(f"  - {x}" for x in ordered_roll) if ordered_roll else "  - (none)"
+    live_wait_val = header + body
+    if len(live_wait_val) > 1024:
+        # keep header + EntryEV + as many remaining as fit
+        kept = []
+        acc = header
+        for x in ordered_roll:
+            cand = acc + (("\n" if kept else "") + f"  - {x}" if not kept else f"\n  - {x}")
+            # rebuild properly
+            trial = header + "\n".join(f"  - {y}" for y in (kept + [x]))
+            if len(trial) > 1024:
+                break
+            kept.append(x)
+            acc = trial
+        live_wait_val = header + ("\n".join(f"  - {x}" for x in kept) if kept else "  - (none)")
 
     embed_color = 0x2ECC71 if ("SENTINEL_ALL_CLEAR" in str(sen_stat) and all(v == "active" for v in services.values())) else 0xE67E22
 
@@ -940,6 +1139,7 @@ def run_digest_cycle(
     ledger_summary = collect_ledger_summary(ledger_path)
     backlog_count = collect_backlog_remaining_count(backlog_path)
     queue_summary = collect_tape_feature_queue_summary(backlog_path)
+    auto_summary = collect_auto_discovery_summary()
     services_health = collect_systemd_services_health()
     active_rules = collect_active_shadow_rules(active_rules_path)
     shadow_eval = collect_shadow_eval_summary(apex_shadow_path, unified_ledger_path)
@@ -960,6 +1160,7 @@ def run_digest_cycle(
         sentinel=sentinel_stat,
         live_waiting=live_waiting,
         queue_summary=queue_summary,
+        auto_summary=auto_summary,
     )
 
     if dry_run:

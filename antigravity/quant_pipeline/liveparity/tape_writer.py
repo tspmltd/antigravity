@@ -23,9 +23,11 @@ DEFAULT_TAPE_DIR = Path(
 DEFAULT_INTERVAL_SEC = 0.20
 # Per-file soft cap before forced rotate (~64MB)
 DEFAULT_MAX_FILE_BYTES = 64 * 1024 * 1024
-# Total tape tree soft cap (~1.5GB) + retention hours
-DEFAULT_MAX_TOTAL_BYTES = int(1.5 * 1024 * 1024 * 1024)
-DEFAULT_RETENTION_HOURS = 72
+# Total tape tree soft cap (~3.5GB) for ~168h at ~200ms cadence
+DEFAULT_MAX_TOTAL_BYTES = int(3.5 * 1024 * 1024 * 1024)
+DEFAULT_RETENTION_HOURS = 168
+# Optional hot override (no process restart): same dir as state JSON
+OVERRIDE_FILENAME = "tape_retention_override.json"
 
 
 class LiveparityTapeWriter:
@@ -55,6 +57,8 @@ class LiveparityTapeWriter:
         self._fp_bytes = 0
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self._meta_path = self.out_dir / "tape_writer_state.json"
+        self._override_path = self.out_dir / OVERRIDE_FILENAME
+        self._apply_override_file()
 
     def _hour_path(self, now: Optional[float] = None) -> Path:
         ts = datetime.fromtimestamp(now or time.time(), JST)
@@ -144,8 +148,35 @@ class LiveparityTapeWriter:
             self.write_state()
         return True
 
+    def _apply_override_file(self) -> None:
+        """Hot-reload retention/size caps from override JSON if present."""
+        path = getattr(self, "_override_path", None)
+        if path is None or not path.exists():
+            return
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return
+        if not isinstance(raw, dict):
+            return
+        if "retention_hours" in raw:
+            try:
+                rh = int(raw["retention_hours"])
+                if rh > 0:
+                    self.retention_hours = rh
+            except Exception:
+                pass
+        if "max_total_bytes" in raw:
+            try:
+                mb = int(raw["max_total_bytes"])
+                if mb > 0:
+                    self.max_total_bytes = mb
+            except Exception:
+                pass
+
     def gc(self) -> None:
         """Drop old partitions and enforce total size cap (oldest first)."""
+        self._apply_override_file()
         cutoff = time.time() - self.retention_hours * 3600.0
         files: List[Path] = sorted(self.out_dir.rglob("*.jsonl"))
         # retention by mtime
@@ -181,6 +212,7 @@ class LiveparityTapeWriter:
                 continue
 
     def write_state(self) -> None:
+        self._apply_override_file()
         payload = {
             "ts_jst": datetime.now(JST).isoformat(),
             "rows_written": self.rows_written,

@@ -95,18 +95,65 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional Stage1 scorecard JSON for --stage stage2",
     )
+    ap.add_argument(
+        "--discover",
+        action="store_true",
+        default=False,
+        help="Run auto feature discover before Stage1 (Phase B; timer wiring = Phase C)",
+    )
+    ap.add_argument(
+        "--max-new-specs",
+        type=int,
+        default=5,
+        help="Max new auto specs per discover run (capped at 5)",
+    )
     args = ap.parse_args(argv)
 
     write_ledger = (not args.dry_run) and (args.stage in ("stage2", "all"))
     print(
         f"[tape_feature_lab] stage={args.stage} hours={args.hours} "
         f"dry_run={bool(args.dry_run)} write_ledger={write_ledger} "
+        f"discover={bool(args.discover)} max_new_specs={int(args.max_new_specs)} "
         f"WIRE={WIRE} LIVE={LIVE} AUTO_APPLY_LIVE={AUTO_APPLY_LIVE}",
         flush=True,
     )
 
     stage1_report = None
     try:
+        if args.discover:
+            from scripts.research.tape_feature_lab.auto_gen.generator import (
+                MAX_NEW_SPECS_PER_RUN,
+                run_discover,
+            )
+
+            max_new = max(0, min(int(args.max_new_specs), MAX_NEW_SPECS_PER_RUN))
+            try:
+                disc = run_discover(
+                    max_new_specs=max_new,
+                    tape_root=Path(args.tape_root),
+                    backlog_path=Path(args.backlog),
+                    strict=not args.relaxed_schema,
+                )
+                print(
+                    f"[tape_feature_lab] DISCOVER DONE "
+                    f"registered={disc.get('n_registered')} "
+                    f"causal_pass={disc.get('n_causal_pass')} "
+                    f"causal_fail={disc.get('n_causal_fail')} "
+                    f"dedup_skip={disc.get('n_dedup_skipped')} "
+                    f"skipped_rss={disc.get('skipped_rss')} "
+                    f"error={disc.get('error')} "
+                    f"new={disc.get('new_names')} "
+                    f"peak_rss_mb={disc.get('peak_rss_mb')} "
+                    f"elapsed_s={disc.get('elapsed_sec')}",
+                    flush=True,
+                )
+            except Exception as disc_exc:
+                print(
+                    f"[tape_feature_lab] DISCOVER FAILED (continuing scoring): "
+                    f"{type(disc_exc).__name__}: {disc_exc}",
+                    flush=True,
+                )
+
         if args.stage in ("stage1", "all"):
             stage1_report = run_stage1(
                 hours=float(args.hours),

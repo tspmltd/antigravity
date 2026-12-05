@@ -31,7 +31,7 @@
 
 | # | 条件 | 判定 | 根拠（読み取り） | Phase で閉じる穴 |
 |---|------|------|------------------|------------------|
-| 1 | 残玉あり再起動で BUY しない | **① + ②** | soak は lock 後 `begin_reconcile` → `get_positions` → `apply_reconcile`。`LONG` なら `additional_buy=BLOCK`。`can_submit_buy` は `READY_FLAT` 以外拒否。SIGTERM は flatten せずループ離脱 | **②** クラッシュ再起動30回の機械試験なし。systemd/Watchdog が pid=None で unit start する経路は、復旧としては正しいが「Gate 3 で証明」が未実施 |
+| 1 | 残玉あり再起動で BUY しない | **①** | soak は lock 後 `begin_reconcile` → `get_positions` → `apply_reconcile`。`LONG` なら `additional_buy=BLOCK`。`can_submit_buy` は `READY_FLAT` 以外拒否。SIGTERM は flatten せずループ離脱 | **閉じた（CSR-610）** kill-9 後の新SM+soak は venue 0.001 を LONG adopt · send_order BUY=0 |
 | 2 | POSITIONED 中 BUY ゼロ | **① + ②** | `can_submit_buy`: state≠READY_FLAT / venue_net≠0 / entry_halt → Drop。送信はゲート後だけ | **②** 強制 BUY 注入の自動試験なし（単体 SM テストは別ファイルにあり、soak 結合は未証明） |
 | 3 | 静かな板 + 生きた hb → 殺さない | **① + ②** | TF2BP は log mtime を見ない。`explicit_file`。`kill_on_heartbeat_stall=False` で `allow_kill` を再強制 False。ログ静止でも SIGTERM しない | **②** 120s/300s 無取引の実測ログなし。他サービスは今も mtime→SIGTERM（TF2BP 以外。混同注意） |
 | 4 | 誤 STALL → SAFE_HALT。flatten しない | **①部分 + ②** | soak 停止: `no_auto_flatten`。SIGTERM ハンドラは shutdown のみ。Watchdog stall は ENTRY_HALT **旗** + アラート。venue 不明の再チェックは `SAFE_HALT` | **②** 建玉中 stall の遷移先が `SAFE_HALT` ではなく `LONG` のまま + BUY ブロック、になり得る。自動 flatten 0 は①、状態名は未一致 |
@@ -46,9 +46,9 @@
 |----|------|------|--------|
 | R1 | `runtime/client.py` | soak 非使用の第二クライアント。POST 再送防止も `-205` 分類も無い | 5 迂回 |
 | R2 | 板 429 | Phase 1: 連続5回で `on_entry_halt(consecutive_429)`。BUY/STALL に使わない。GET 429 再試行は読み取りのみ | **閉じた（CSR-608）**。feeder 一本化は路線 B |
-| R3 | Watchdog `pid is None` + `enable_auto_restart` | プロセス死亡後に `systemctl --user start`。Popen フォールバックは TF2BP では拒否 | 1 の復旧経路。殺す機械ではないが、自動再起動は Gate 3 で証明が要る |
+| R3 | Watchdog `pid is None` + `enable_auto_restart` | プロセス死亡後に `systemctl --user start`。Popen フォールバックは TF2BP では拒否 | **閉じた（CSR-610）** 復旧は新SM reconcile。本番 Watchdog は建玉中に殺さない（変更なし）。殺された場合の adopt を Sandbox 証明 |
 | R4 | `max_order_size=max(size, 0.05)` | soak は 0.001 を送る。クライアント上限は 0.05 | 6 の脇。呼び出しサイズが漏れても 0.05 まで通る |
-| R5 | start.sh `MAX_TRADES` 既定 0 | 無制限。GO2 ゲートは①。本数上限は採点表外 | 統治。Phase 4 審査で見る |
+| R5 | start.sh `MAX_TRADES` 既定 0 | paper は 0 可。REAL / soak `--real` / systemd は 1..20 | **閉じた（CSR-612）** |
 | R6 | 旧 `will retry` ログ | 現行コードに無し。採点表 FAIL キーが旧ログに当たると誤失格 | 観測手順で「現行ラン」だけを見る |
 
 ---
@@ -67,4 +67,7 @@
 
 - 文言 LOCK: CSR-606 済み
 - ギャップ表: 本ファイル
-- **実装着手はまだしない。** 次は Phase 1（外枠）で R2 の連続 429 halt と、条件 3/5 のスタブ試験から。
+- Gate 2（CSR-609）: 残玉 adopt / 強制 BUY 0 / 二重 REFUSE / 建玉中 SAFE_HALT をスタブ証明。人手手順 `docs/ops/tf2bp_live_safe_flatten_playbook.md`。
+- Gate 3（CSR-610）: Sandbox カオス PASS。`tests/test_tf2bp_live_phase3_chaos.py` · `docs/ops/tf2bp_live_phase3_chaos.md`。
+- Gate 4（CSR-612）: 統治 PASS。正本 `docs/ops/tf2bp_live_phase4_lifecycle_review.md`。
+- 路線 B Gate B0（CSR-613）: `docs/ops/tf2bp_route_b_scorecard.md` · `docs/ops/tf2bp_route_b_gap_audit.md`。B1 は次 GO。

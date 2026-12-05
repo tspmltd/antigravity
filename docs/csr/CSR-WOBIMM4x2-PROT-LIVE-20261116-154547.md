@@ -1,0 +1,23 @@
+# CSR-WOBIMM4x2-PROT-LIVE-20261116-154547
+
+- ts_jst: 2026-11-16T15:45:47+0900
+- event: LIVE_PROMOTION
+- strategy: WOBIMM4x2_PROT
+- product: FX_BTC_JPY
+- size_btc: 0.001
+- maker: LIMIT
+- wire: YES
+- operator_go: YES (user explicit LIVE GO)
+- AUTO_APPLY_LIVE: false
+- kill_switches:
+  - SIZE_BTC=0.001
+  - MIN_COLLATERAL_JPY=2000.0 (getcollateral)
+  - STOP_PNL_JPY=-300.0
+  - STOP_PNL_BP=-80.0
+  - STOP_CONSEC_LOSS=4
+  - MAX_API_ERRORS=8
+- runner: antigravity.quant_pipeline.run_wobimm4x2_prot_live
+- starter: scripts/start-wobimm4x2-prot-live.sh
+- go_flag: data/GO_WOBIMM_LIVE.flag status=ACTIVE strategy=WOBIMM4x2_PROT
+- stop_flag_archived: data/archive/WOBIMM_LIVE_STOP_20261030.flag
+- single_strategy_restriction: ONLY WOBIMM4x2_PROT LIVE; all others OFF

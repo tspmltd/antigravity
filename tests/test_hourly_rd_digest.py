@@ -32,6 +32,7 @@ from scripts.research.hourly_rd_digest import (
     annotate_stale_non_liveparity,
     build_hourly_digest_payload,
     collect_active_shadow_rules,
+    collect_auto_discovery_summary,
     collect_backlog_remaining_count,
     collect_ledger_summary,
     collect_sentinel_status,
@@ -144,6 +145,15 @@ class TestHourlyRDDigest(unittest.TestCase):
                 )
             ],
         }
+        auto_summary = {
+            "active": 12,
+            "rejected": 8,
+            "new": 2,
+            "promoted_review": 0,
+            "peak_rss_mb": 1450.0,
+            "n_features": 71,
+            "discover_skipped_rss": False,
+        }
         payload = build_hourly_digest_payload(
             ledger=ledger,
             backlog_count=3,
@@ -152,11 +162,15 @@ class TestHourlyRDDigest(unittest.TestCase):
             shadow_eval=shadow_eval,
             sentinel=sentinel,
             live_waiting=live_waiting,
+            auto_summary=auto_summary,
         )
 
         self.assertIn("embeds", payload)
         embed = payload["embeds"][0]
         json_str = json.dumps(embed, ensure_ascii=False)
+        self.assertIn("Auto discover", json_str)
+        self.assertIn("active=**12**", json_str)
+        self.assertIn("promoted_review=0", json_str)
 
         forbidden = ["驚異的", "圧倒的", "完璧", "劇的", "大成功", "有望", "画期的", "要塞のような"]
         for word in forbidden:
@@ -194,6 +208,71 @@ class TestHourlyRDDigest(unittest.TestCase):
         plain = demote_apex_baseline_reason("entry enabled for shadow observe")
         self.assertEqual(plain, "entry enabled for shadow observe")
 
+    def test_02c_latest_pass_none_numeric_formats(self) -> None:
+        """latest_pass p_value/net/n=None must not raise; render N/A."""
+        ledger = {
+            "total_records": 1,
+            "h1_counts": {"PASS": 0, "FAIL": 0, "NEED_MORE_DATA": 0},
+            "h24_counts": {"PASS": 1, "FAIL": 0, "NEED_MORE_DATA": 0},
+            "latest_pass": {
+                "hypothesis_id": "TEST_NONE_P",
+                "p_value": None,
+                "net_bp": None,
+                "net_delta_bp": None,
+                "n": None,
+                "n_oos": None,
+                "oos_n": None,
+                "features": [],
+            },
+        }
+        services = {
+            "agy-shadow-sync.service": "active",
+            "apex-evolution.service": "inactive",
+            "agy-ml-trainer.timer": "inactive",
+            "agy-critic-sentinel.timer": "active",
+        }
+        active_rules = {
+            "active_count": 0,
+            "rule_ids": [],
+            "governance_lock": "WIRE=NO / ENFORCE=0 / LIVE=OFF",
+            "target_env": "UNIFIED_DRYRUN_SHADOW",
+        }
+        shadow_eval = {
+            "apex_micro_latest": {"n": 0, "pf": None, "net_bp": None, "verdict": "NO_DATA"},
+            "unified_dryrun_1h": {
+                "trades_count": 0,
+                "pnl_jpy": None,
+                "mean_ret_bp": None,
+                "median_bp": None,
+                "leave_top3_net_bp": None,
+                "PF": None,
+                "maxDD": None,
+                "pnl_bp": None,
+            },
+        }
+        sentinel = {
+            "status": "SENTINEL_ALL_CLEAR",
+            "alert_count": 0,
+            "stdout_sha256": "deadbeef",
+            "timestamp": "2026-12-01T18:00:00+09:00",
+        }
+        payload = build_hourly_digest_payload(
+            ledger=ledger,
+            backlog_count=0,
+            services=services,
+            active_rules=active_rules,
+            shadow_eval=shadow_eval,
+            sentinel=sentinel,
+            live_waiting={},
+            auto_summary={},
+        )
+        embed = payload["embeds"][0]
+        json_str = json.dumps(embed, ensure_ascii=False)
+        self.assertIn("TEST_NONE_P", json_str)
+        self.assertIn("N/A", json_str)
+        self.assertIn("p=N/A", json_str)
+        self.assertIn("Net=N/Abp", json_str)
+
     def test_03_governance_invariants(self) -> None:
         """3. ガバナンス定数が常にハードロックされていること。"""
         import scripts.research.hourly_rd_digest as hrd
@@ -202,6 +281,47 @@ class TestHourlyRDDigest(unittest.TestCase):
         self.assertEqual(hrd.ENFORCE, 0)
         self.assertEqual(hrd.LIVE, "OFF")
         self.assertIs(hrd.AUTO_APPLY_LIVE, False)
+
+    def test_03b_collect_auto_discovery_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            (out / "auto_specs.jsonl").write_text(
+                json.dumps(
+                    {
+                        "name": "auto_x",
+                        "status": "active",
+                        "created_run_id": "20991231_000000",
+                        "gates": [],
+                    }
+                )
+                + "\n"
+                + json.dumps({"name": "auto_y", "status": "rejected", "gates": []})
+                + "\n",
+                encoding="utf-8",
+            )
+            (out / "promotions_pending.json").write_text(
+                json.dumps(
+                    {
+                        "governance": {
+                            "WIRE": "NO",
+                            "LIVE": "OFF",
+                            "AUTO_APPLY_LIVE": False,
+                        },
+                        "pending": [{"feature": "auto_x", "AUTO_APPLY_LIVE": False}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (out / "stage1_scorecard_test.json").write_text(
+                json.dumps({"peak_rss_mb": 1200.0, "n_features": 60}),
+                encoding="utf-8",
+            )
+            s = collect_auto_discovery_summary(out)
+            self.assertEqual(s["active"], 1)
+            self.assertEqual(s["rejected"], 1)
+            self.assertEqual(s["promoted_review"], 1)
+            self.assertEqual(s["peak_rss_mb"], 1200.0)
+            self.assertEqual(s["n_features"], 60)
 
     @patch("urllib.request.urlopen")
     def test_04_http_mock_dispatch_status_204(self, mock_urlopen: MagicMock) -> None:

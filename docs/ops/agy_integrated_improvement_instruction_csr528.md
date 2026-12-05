@@ -68,7 +68,10 @@
 ## 11–12. FROZEN / PEG研究縮小
 
 - TF2BP: threshold/exit/size/spread/execution/4AGENT結合 **一切変更禁止**（ログのみ増やす）
-- PEG: v4/v5/v6 フル戦略禁止 · **PEG ENTRY QUALITY** のみ（ExitはBaseline CFで分離）
+- PEG: v4/v5/v6 フル戦略禁止 · 研究は **Exit / Opportunity Cost 分解のみ**
+  - 問い: 「良い AE を最終 PnL へ変換できないのはなぜか」
+  - Entry品質比較は本線から外す（CSR-530） · **核心矛盾: Maker→AE↑ / PnL↓** — AgingGuard Exit CFで回収（Entryで誤魔化し禁止）
+  - 実績値の正本: **今回提示レポート**（M365に時系列対応アーカイブ無し）
 
 ## 13–15. Arena / Discovery
 
@@ -101,3 +104,9 @@ Economic PASS順序:
 目的は既存Alphaを壊す Execution / Inventory / Adverse 要因の除去。  
 最重要Control=TF2BP · 最大改善対象=UMM Inventory Control ·  
 最重要研究=CSR-521 Conditional Unwind / Micro Veto CF / Adverse Shadow。
+
+## CSR-533 PEG研究一本化（2026-09-26 23:04:50 JST）
+
+問い: **PEGで得た AE_3s +1.20bp はどこで失われるか？**（儲かるか？ではない）  
+v2/v3共通: AE_3s改善 + 最終PnL悪化。昇格REJECT。Capture Rate=INVALID_PENDING_AUDIT。Toxic=CONTEXT ONLY。  
+P7 = A Entry Value · B Exit Friction · C Opportunity Cost。**PEG_v4禁止**。

@@ -3,7 +3,7 @@
 - **戦略ID**: `test_golden_001`
 - **戦略名**: `GoldenStrategy`
 - **バージョン**: `v1.0`
-- **認定日時**: 2026-09-18 16:25:57
+- **認定日時**: 2026-11-16 17:41:50
 - **承認コード配置先**: `strategies/approved/test_golden_001_approved.py`
 - **適用プロファイル**: `N/A`
 

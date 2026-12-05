@@ -3,10 +3,13 @@
 
 Profiles:
   - maker_patient: Maker entry (QUOTE_HOLD=60s) + Maker TP exit; SL/horizon FORCE_CROSS -1.5
+    knobs TP=+8 / SL=-20
+  - maker_patient_wide: same Maker path; knobs TP=+15 / SL=-35 (overheat 72h IS+OOS stable)
+  - maker_repeg_wide: Maker entry TP=+15 / SL=-35; every 10s cancel→rejoin current bb/ba queue tail
+  - maker_exit_pfill_repeg_wide: Maker entry like patient_wide; exit TP only P_fill<0.50
+    (CD=2.5s) cancel→rejoin bb/ba queue tail (BT-stable exit_only)
   - taker_entry_maker_exit: Taker entry (-1.5) + Maker TP/near-horizon exit; SL/horizon FORCE_CROSS -1.5
-
-Defaults (72h sensitivity pass: user_gate + eng_gate):
-  QUOTE_HOLD_S=60.0, TP_BP=+8.0, SL_BP=-20.0
+    knobs TP=+8 / SL=-20
 
 Simulator: HonestPaperBook(strict_own_size=True) + ToxicFillBias + FORCE_CROSS=-1.5.
 No CH_* clones. No elite-lane injection. LIVE=OFF.
@@ -24,11 +27,19 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from scipy import stats
 
-from antigravity.quant_pipeline.honest_paper_fill import HonestPaperBook
+from antigravity.quant_pipeline.honest_paper_fill import HonestPaperBook, queue_ahead
 from antigravity.quant_pipeline.liveparity import ToxicFillBias
 
 from scripts.research.tape_feature_lab.features import compute_all_features
 from scripts.research.tape_feature_lab.loaders import DEFAULT_TAPE_ROOT, TapeChunk
+from scripts.research.tape_feature_lab.pfill import (
+    PFILL_THETA,
+    REPEG_COOLDOWN_S as PFILL_REPEG_COOLDOWN_S,
+    VEL_LOOKBACK_S,
+    estimate_p_fill,
+    opp_velocity_series,
+    should_exit_pfill_repeg,
+)
 from scripts.research.tape_feature_lab.queue_io import QueueItem, upsert_queue_item
 from scripts.research.tape_feature_lab.schema import assert_no_leak_feature_name
 from scripts.research.tape_feature_lab.stage1_ic import (
@@ -46,21 +57,69 @@ PASS_MIN_L3 = 0.0
 PASS_MIN_PF = 1.2
 PASS_MAX_P = 0.05
 MAX_STAGE2_HYPS = 6  # leave room for v2 experience features in one cycle
+# Phase C: reserve Stage2 slots so auto Stage1 passers are not always crowded out
+AUTO_RESERVED_SLOTS = 2  # fill up to this many auto hyps when available
+HAND_MAX_SLOTS = MAX_STAGE2_HYPS - AUTO_RESERVED_SLOTS  # 4 when defaults
 
 # Trend-capable exit/entry thresholds (no TP force-cross self-destruct)
-# 72h sensitivity: maker_patient qh=60 / TP=+8 / SL=-20 passed user+eng gates.
+# maker_patient: 72h sensitivity qh=60 / TP=+8 / SL=-20
+# maker_patient_wide: overheat_stall_rev IS+OOS stable qh=60 / TP=+15 / SL=-35
 TP_BP = 8.0
 SL_BP = -20.0
+TP_BP_WIDE = 15.0
+SL_BP_WIDE = -35.0
 COOLDOWN_S = 2.0
-QUOTE_HOLD_S = 60.0  # maker_patient entry TTL
+QUOTE_HOLD_S = 60.0  # maker entry TTL (all maker_* profiles)
 MAKER_EXIT_LEAD_S = 10.0  # taker_entry_maker_exit: start maker exit this long before horizon
+REPEG_INTERVAL_S = 10.0  # maker_repeg_wide: cancel→rejoin BBO queue tail
 
 PROFILE_MAKER_PATIENT = "maker_patient"
+PROFILE_MAKER_PATIENT_WIDE = "maker_patient_wide"
+PROFILE_MAKER_REPEG_WIDE = "maker_repeg_wide"
+PROFILE_MAKER_EXIT_PFILL_REPEG_WIDE = "maker_exit_pfill_repeg_wide"
 PROFILE_TAKER_ENTRY_MAKER_EXIT = "taker_entry_maker_exit"
 DEFAULT_PROFILES: Tuple[str, ...] = (
     PROFILE_MAKER_PATIENT,
+    PROFILE_MAKER_PATIENT_WIDE,
+    PROFILE_MAKER_REPEG_WIDE,
+    PROFILE_MAKER_EXIT_PFILL_REPEG_WIDE,
     PROFILE_TAKER_ENTRY_MAKER_EXIT,
 )
+MAKER_ENTRY_PROFILES: Tuple[str, ...] = (
+    PROFILE_MAKER_PATIENT,
+    PROFILE_MAKER_PATIENT_WIDE,
+    PROFILE_MAKER_REPEG_WIDE,
+    PROFILE_MAKER_EXIT_PFILL_REPEG_WIDE,
+)
+WIDE_PROFILES: Tuple[str, ...] = (
+    PROFILE_MAKER_PATIENT_WIDE,
+    PROFILE_MAKER_REPEG_WIDE,
+    PROFILE_MAKER_EXIT_PFILL_REPEG_WIDE,
+)
+
+
+def profile_knobs(profile: str) -> Dict[str, float]:
+    """Per-profile TP/SL/quote-hold. SL/horizon always FORCE_CROSS -1.5 regardless."""
+    if profile in WIDE_PROFILES:
+        out = {
+            "tp_bp": float(TP_BP_WIDE),
+            "sl_bp": float(SL_BP_WIDE),
+            "quote_hold_s": float(QUOTE_HOLD_S),
+        }
+        if profile == PROFILE_MAKER_REPEG_WIDE:
+            out["repeg_interval_s"] = float(REPEG_INTERVAL_S)
+        if profile == PROFILE_MAKER_EXIT_PFILL_REPEG_WIDE:
+            out["pfill_theta"] = float(PFILL_THETA)
+            out["repeg_cooldown_s"] = float(PFILL_REPEG_COOLDOWN_S)
+            out["vel_lookback_s"] = float(VEL_LOOKBACK_S)
+        return out
+    if profile in (PROFILE_MAKER_PATIENT, PROFILE_TAKER_ENTRY_MAKER_EXIT):
+        return {
+            "tp_bp": float(TP_BP),
+            "sl_bp": float(SL_BP),
+            "quote_hold_s": float(QUOTE_HOLD_S),
+        }
+    raise ValueError(f"unknown profile={profile!r}; expected one of {DEFAULT_PROFILES}")
 
 WIRE = "NO"
 ENFORCE = 0
@@ -176,12 +235,32 @@ def p_value_greater_zero(pnls: Sequence[float]) -> float:
     return float(res.pvalue)
 
 
+def _cand_sort_key(c: Dict[str, Any]) -> Tuple[int, float]:
+    """Higher streak / L3 first (auto sub-list)."""
+    return (
+        -int(c.get("forward_pass_streak") or 0),
+        -float((c.get("stage1_oos") or {}).get("leave_top3_net_bp") or -1e18),
+    )
+
+
 def select_stage1_passers(
     stage1_report: Dict[str, Any],
     *,
     max_hyps: int = MAX_STAGE2_HYPS,
+    auto_reserved: int = AUTO_RESERVED_SLOTS,
 ) -> List[Dict[str, Any]]:
-    """Pick Stage1 features with OOS_pass on at least one horizon (best by L3)."""
+    """Pick Stage1 OOS passers for Stage2.
+
+    Phase C: if any auto passers exist, reserve up to ``auto_reserved`` slots
+    (default 2) for them (streak → Stage1 L3). Remaining slots go to hand-written
+    features (L3 order). Total always ``<= max_hyps``.
+    """
+    try:
+        from scripts.research.tape_feature_lab.auto_gen.lifecycle import max_forward_streak
+    except Exception:  # pragma: no cover
+        def max_forward_streak(feat: str) -> int:  # type: ignore
+            return 0
+
     cands: List[Dict[str, Any]] = []
     for row in stage1_report.get("results") or []:
         if not row.get("any_oos_pass"):
@@ -199,18 +278,42 @@ def select_stage1_passers(
             continue
         feat = str(row.get("feature") or "")
         assert_no_leak_feature_name(feat)
+        origin = str(row.get("origin") or ("auto" if feat.startswith("auto_") else "hand"))
+        streak = int(max_forward_streak(feat)) if origin == "auto" else 0
         cands.append(
             {
                 "feature": feat,
+                "origin": origin,
+                "forward_pass_streak": streak,
                 "horizon_s": int(best.get("horizon_s") or 60),
                 "stage1_oos": best.get("OOS") or {},
             }
         )
-    cands.sort(
-        key=lambda c: float((c.get("stage1_oos") or {}).get("leave_top3_net_bp") or -1e18),
-        reverse=True,
+
+    max_hyps = max(0, int(max_hyps))
+    if max_hyps == 0:
+        return []
+
+    hand = [c for c in cands if c.get("origin") != "auto"]
+    auto = [c for c in cands if c.get("origin") == "auto"]
+    hand.sort(
+        key=lambda c: -float((c.get("stage1_oos") or {}).get("leave_top3_net_bp") or -1e18)
     )
-    return cands[: max(0, int(max_hyps))]
+    auto.sort(key=_cand_sort_key)
+
+    reserve = min(max(0, int(auto_reserved)), max_hyps)
+    n_auto_take = min(len(auto), reserve) if auto else 0
+    hand_cap = max_hyps - n_auto_take
+    # If fewer hand than hand_cap, fill remainder with extra auto (still ≤ max_hyps)
+    selected_hand = hand[:hand_cap]
+    selected_auto = auto[:n_auto_take]
+    remaining = max_hyps - len(selected_hand) - len(selected_auto)
+    if remaining > 0 and len(auto) > n_auto_take:
+        selected_auto = auto[: n_auto_take + remaining]
+
+    # Preserve hand-first ordering in the returned list for readability / ledger
+    out = list(selected_hand) + list(selected_auto)
+    return out[:max_hyps]
 
 
 def _enrich_score(sc: Dict[str, Any], pnls: Sequence[float]) -> Dict[str, Any]:
@@ -266,18 +369,23 @@ def simulate_feature_strategy(
     horizon_s: int,
     split_mask: Optional[np.ndarray] = None,
     profile: str = PROFILE_MAKER_PATIENT,
-    tp_bp: float = TP_BP,
-    sl_bp: float = SL_BP,
-    quote_hold_s: float = QUOTE_HOLD_S,
+    tp_bp: Optional[float] = None,
+    sl_bp: Optional[float] = None,
+    quote_hold_s: Optional[float] = None,
     maker_exit_lead_s: float = MAKER_EXIT_LEAD_S,
 ) -> List[Trade]:
     """Single-position strategy for one execution profile.
 
     Maker exits (TP / near-horizon) go through HonestPaperBook + ToxicFillBias.
     SL and hard horizon always pay FORCE_CROSS -1.5. No free 0bp exit.
+    TP/SL/qh default from profile_knobs(profile); explicit overrides allowed.
     """
     if profile not in DEFAULT_PROFILES:
         raise ValueError(f"unknown profile={profile!r}; expected one of {DEFAULT_PROFILES}")
+    knobs = profile_knobs(profile)
+    tp_bp = float(knobs["tp_bp"] if tp_bp is None else tp_bp)
+    sl_bp = float(knobs["sl_bp"] if sl_bp is None else sl_bp)
+    quote_hold_s = float(knobs["quote_hold_s"] if quote_hold_s is None else quote_hold_s)
 
     n = chunk.n
     paper = HonestPaperBook(strict_own_size=True)
@@ -287,9 +395,24 @@ def simulate_feature_strategy(
     cool_until = 0.0
     last_sig_side: Optional[str] = None
     last_sig_t = -1e18
+    last_repeg_t = -1e18
+    last_exit_repeg_t = -1e18
     t_sec = chunk.wall_ms.astype(np.float64) / 1000.0
-    is_maker_entry = profile == PROFILE_MAKER_PATIENT
+    is_maker_entry = profile in MAKER_ENTRY_PROFILES
     is_taker_entry = profile == PROFILE_TAKER_ENTRY_MAKER_EXIT
+    is_repeg = profile == PROFILE_MAKER_REPEG_WIDE
+    is_exit_pfill_repeg = profile == PROFILE_MAKER_EXIT_PFILL_REPEG_WIDE
+    repeg_interval_s = float(knobs.get("repeg_interval_s") or REPEG_INTERVAL_S)
+    pfill_theta = float(knobs.get("pfill_theta") or PFILL_THETA)
+    pfill_cd = float(knobs.get("repeg_cooldown_s") or PFILL_REPEG_COOLDOWN_S)
+    vel_buy = vel_sell = None
+    if is_exit_pfill_repeg:
+        vel_buy, vel_sell = opp_velocity_series(
+            t_sec,
+            chunk.print_buy_qty,
+            chunk.print_sell_qty,
+            lookback_s=float(knobs.get("vel_lookback_s") or VEL_LOOKBACK_S),
+        )
 
     for i in range(n):
         now = float(t_sec[i])
@@ -402,7 +525,42 @@ def simulate_feature_strategy(
         feat = float(feature[i]) if np.isfinite(feature[i]) else 0.0
 
         if pos is not None and pos.want_maker_exit:
-            # Maker exit: flatten via opposite join
+            # Maker exit: flatten via opposite join (+ optional exit-only P_fill re-peg)
+            if is_exit_pfill_repeg and vel_buy is not None and vel_sell is not None:
+                exit_side = "SELL" if pos.side == "BUY" else "BUY"
+                exit_px = ba if exit_side == "SELL" else bb
+                levels = asks if exit_side == "SELL" else bids
+                live = paper.ask if exit_side == "SELL" else paper.bid
+                if live is not None and live.cancel_at is None:
+                    q_left = float(live.queue_left)
+                    o_left = float(live.own_left)
+                    qpx = float(live.price)
+                else:
+                    q_left = queue_ahead(levels, exit_px, exit_side)
+                    o_left = SIZE_BTC
+                    qpx = float(exit_px)
+                rem_ttl = max(0.0, float(horizon_s) - (now - pos.entry_t))
+                opp = float(vel_sell[i] if exit_side == "SELL" else vel_buy[i])
+                p_f = estimate_p_fill(
+                    side=exit_side,
+                    quote_px=qpx,
+                    bb=bb,
+                    ba=ba,
+                    queue_left=q_left,
+                    own_left=o_left,
+                    opp_vel=opp,
+                    rem_ttl_s=rem_ttl,
+                )
+                if should_exit_pfill_repeg(
+                    p_f,
+                    now=now,
+                    last_repeg_t=last_exit_repeg_t,
+                    theta=pfill_theta,
+                    cooldown_s=pfill_cd,
+                ):
+                    paper.kill_side("BUY")
+                    paper.kill_side("SELL")
+                    last_exit_repeg_t = now
             if pos.side == "BUY":
                 # sell to exit → join ask
                 paper.sync_quote(False, 0.0, 0.0, True, ba, SIZE_BTC, bids, asks, now)
@@ -426,7 +584,7 @@ def simulate_feature_strategy(
                 paper.sync_quote(False, 0.0, 0.0, False, 0.0, 0.0, bids, asks, now)
             continue
 
-        # maker_patient entry quoting
+        # maker_* entry quoting (patient / patient_wide / repeg_wide)
         if feat > 0:
             last_sig_side = "BUY"
             last_sig_t = now
@@ -436,14 +594,22 @@ def simulate_feature_strategy(
         hold_alive = last_sig_side is not None and (now - last_sig_t) <= float(quote_hold_s)
         want_buy = allow_entry and hold_alive and last_sig_side == "BUY"
         want_sell = allow_entry and hold_alive and last_sig_side == "SELL"
-        if want_buy:
-            paper.sync_quote(True, bb, SIZE_BTC, False, 0.0, 0.0, bids, asks, now)
-        elif want_sell:
-            paper.sync_quote(False, 0.0, 0.0, True, ba, SIZE_BTC, bids, asks, now)
+        if want_buy or want_sell:
+            # maker_repeg_wide: every REPEG_INTERVAL_S, hard-cancel then rejoin
+            # current BBO queue tail (never keep stale queue_ahead snapshot).
+            if is_repeg and (now - last_repeg_t) >= float(repeg_interval_s):
+                paper.kill_side("BUY")
+                paper.kill_side("SELL")
+                last_repeg_t = now
+            if want_buy:
+                paper.sync_quote(True, bb, SIZE_BTC, False, 0.0, 0.0, bids, asks, now)
+            else:
+                paper.sync_quote(False, 0.0, 0.0, True, ba, SIZE_BTC, bids, asks, now)
         elif pos is None:
             paper.sync_quote(False, 0.0, 0.0, False, 0.0, 0.0, bids, asks, now)
             if not hold_alive:
                 last_sig_side = None
+                last_repeg_t = -1e18
 
     if pos is not None and n > 0:
         now = float(t_sec[-1])
@@ -470,12 +636,27 @@ def evaluate_hypothesis(
     *,
     profile: str = PROFILE_MAKER_PATIENT,
 ) -> Dict[str, Any]:
+    knobs = profile_knobs(profile)
     is_m, oos_m = time_split_mask(chunk.wall_ms)
     is_trades = simulate_feature_strategy(
-        chunk, feature, horizon_s=horizon_s, split_mask=is_m, profile=profile
+        chunk,
+        feature,
+        horizon_s=horizon_s,
+        split_mask=is_m,
+        profile=profile,
+        tp_bp=knobs["tp_bp"],
+        sl_bp=knobs["sl_bp"],
+        quote_hold_s=knobs["quote_hold_s"],
     )
     oos_trades = simulate_feature_strategy(
-        chunk, feature, horizon_s=horizon_s, split_mask=oos_m, profile=profile
+        chunk,
+        feature,
+        horizon_s=horizon_s,
+        split_mask=oos_m,
+        profile=profile,
+        tp_bp=knobs["tp_bp"],
+        sl_bp=knobs["sl_bp"],
+        quote_hold_s=knobs["quote_hold_s"],
     )
     for t in is_trades:
         t.split = "IS"
@@ -492,9 +673,9 @@ def evaluate_hypothesis(
         "feature": feature_name,
         "horizon_s": int(horizon_s),
         "profile": profile,
-        "tp_bp": float(TP_BP),
-        "sl_bp": float(SL_BP),
-        "quote_hold_s": float(QUOTE_HOLD_S),
+        "tp_bp": float(knobs["tp_bp"]),
+        "sl_bp": float(knobs["sl_bp"]),
+        "quote_hold_s": float(knobs["quote_hold_s"]),
         "IS": is_sc,
         "OOS": oos_sc,
         "p_value": p_val,
@@ -569,8 +750,11 @@ def run_stage2(
             + ",".join(profs)
         ),
         "profiles": list(profs),
+        "profile_knobs": {p: profile_knobs(p) for p in profs},
         "tp_bp": TP_BP,
         "sl_bp": SL_BP,
+        "tp_bp_wide": TP_BP_WIDE,
+        "sl_bp_wide": SL_BP_WIDE,
         "quote_hold_s": QUOTE_HOLD_S,
         "maker_exit_lead_s": MAKER_EXIT_LEAD_S,
         "max_hyps": int(max_hyps),
@@ -633,6 +817,8 @@ def run_stage2(
                 )
 
             if write_ledger and ledger_path is not None:
+                import hashlib
+
                 o = ev.get("OOS") or {}
                 row = {
                     "ts_jst": datetime.now(JST).isoformat(),
@@ -667,6 +853,22 @@ def run_stage2(
                         "TP maker / SL+horizon cross-1.5; no LIVE promote"
                     ),
                 }
+                # Deterministic content hash (no stdout blob for lab Stage2)
+                canon = json.dumps(
+                    {
+                        "hypothesis_id": hyp_id,
+                        "feature": fname,
+                        "horizon_s": h,
+                        "profile": profile,
+                        "verdict": verdict,
+                        "OOS": o,
+                        "p_value": ev.get("p_value"),
+                    },
+                    sort_keys=True,
+                    ensure_ascii=False,
+                    default=str,
+                )
+                row["stdout_sha256"] = hashlib.sha256(canon.encode("utf-8")).hexdigest()
                 append_ledger_row(row, ledger_path)
 
     t1 = datetime.now(JST)
@@ -679,6 +881,14 @@ def run_stage2(
         "n_rows": int(chunk.n),
         "cost_cross_bp": FORCE_CROSS_SLIP_BP,
     }
+    try:
+        from scripts.research.tape_feature_lab.auto_gen.lifecycle import (
+            apply_stage2_lifecycle,
+        )
+
+        report["auto_lifecycle"] = apply_stage2_lifecycle(report)
+    except Exception as exc:
+        report["auto_lifecycle"] = {"error": f"{type(exc).__name__}: {exc}"}
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"stage2_scorecard_{run_id}.json"
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

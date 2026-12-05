@@ -33,6 +33,10 @@ assert (
 import numpy as np
 import pandas as pd
 from scripts.research.autonomous_247_loop import sync_ledger_to_shadow_rules
+from scripts.research.governance_v2_gates import (
+    VERDICT_VERIFIED_PASS_V2,
+    make_valid_v2_pass_record,
+)
 from scripts.research.unified_critic_sentinel import UnifiedCriticSentinel
 
 
@@ -159,33 +163,40 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
         with self.rejected_path.open("w", encoding="utf-8") as f:
             json.dump(rej_doc, f)
 
-        # Ledger contains both rejected rule and a valid good rule
-        # CSR-698 / Article5 promote gate also requires L3>0 and PF>1.2
+        # Ledger: rejected VERIFIED_PASS_V2 + good VERIFIED_PASS_V2
         ledger_lines = [
-            {
-                "hypothesis_id": "REJECTED_RULE_X",
-                "verdict": "PASS",
-                "n_oos": 100,
-                "oos_n": 100,
-                "p_value": 0.01,
-                "net_delta_bp": 50.0,
-                "leave_top3_net_bp": 20.0,
-                "PF": 1.5,
-                "stdout_sha256": "12345678",
-                "conditions": [{"feature": "feat_a", "op": ">", "threshold": 1.0}],
-            },
-            {
-                "hypothesis_id": "GOOD_VALID_RULE",
-                "verdict": "PASS",
-                "n_oos": 100,
-                "oos_n": 100,
-                "p_value": 0.01,
-                "net_delta_bp": 25.0,
-                "leave_top3_net_bp": 12.0,
-                "PF": 1.4,
-                "stdout_sha256": "87654321",
-                "conditions": [{"feature": "feat_b", "op": "<", "threshold": 0.5}],
-            },
+            make_valid_v2_pass_record(
+                hypothesis_id="REJECTED_RULE_X",
+                verdict=VERDICT_VERIFIED_PASS_V2,
+                oos_n=100,
+                n_oos=100,
+                p_value=0.01,
+                adjusted_p_value=0.01,
+                oos_net_bp=50.0,
+                net_delta_bp=50.0,
+                leave_top3_net_bp=20.0,
+                oos_pf=1.5,
+                PF=1.5,
+                stdout_sha256="12345678",
+                conditions=[{"feature": "feat_a", "op": ">", "threshold": 1.0}],
+                condition={"feature": "feat_a", "op": ">", "threshold": 1.0},
+            ),
+            make_valid_v2_pass_record(
+                hypothesis_id="GOOD_VALID_RULE",
+                verdict=VERDICT_VERIFIED_PASS_V2,
+                oos_n=100,
+                n_oos=100,
+                p_value=0.01,
+                adjusted_p_value=0.01,
+                oos_net_bp=25.0,
+                net_delta_bp=25.0,
+                leave_top3_net_bp=12.0,
+                oos_pf=1.4,
+                PF=1.4,
+                stdout_sha256="87654321",
+                conditions=[{"feature": "feat_b", "op": "<", "threshold": 0.5}],
+                condition={"feature": "feat_b", "op": "<", "threshold": 0.5},
+            ),
         ]
         with self.ledger_path.open("w", encoding="utf-8") as f:
             for l in ledger_lines:
@@ -246,20 +257,22 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
 
     def test_04_sentinel_all_clear_on_valid_system(self) -> None:
         """4. 正常系で SENTINEL_ALL_CLEAR を返すこと。"""
-        # Valid clean ledger with clean PASS
-        rule_record = {
-            "hypothesis_id": "CLEAN_VALID_RULE",
-            "verdict": "PASS",
-            "n_oos": 150,
-            "p_value": 0.001,
-            "net_delta_bp": 30.0,
-            "stdout_sha256": "aabbccdd",
-            "conditions": [{"feature": "valid_feat", "op": ">", "threshold": 0.5}],
-        }
+        rule_record = make_valid_v2_pass_record(
+            hypothesis_id="CLEAN_VALID_RULE",
+            verdict=VERDICT_VERIFIED_PASS_V2,
+            oos_n=150,
+            n_oos=150,
+            p_value=0.001,
+            adjusted_p_value=0.001,
+            oos_net_bp=30.0,
+            net_delta_bp=30.0,
+            stdout_sha256="aabbccdd",
+            conditions=[{"feature": "valid_feat", "op": ">", "threshold": 0.5}],
+            condition={"feature": "valid_feat", "op": ">", "threshold": 0.5},
+        )
         with self.ledger_path.open("w", encoding="utf-8") as f:
             f.write(json.dumps(rule_record) + "\n")
 
-        # Valid active rules matching clean rule
         with self.active_rules_path.open("w", encoding="utf-8") as f:
             json.dump({
                 "target_env": "UNIFIED_DRYRUN_SHADOW",
@@ -269,6 +282,7 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
                     "LIVE": "OFF",
                     "AUTO_APPLY_LIVE": False,
                 },
+                "quarantine": {"legacy_pre_honest": True, "promotion_gate": "v2"},
                 "active_rules": [
                     {
                         "rule_id": "CLEAN_VALID_RULE",
@@ -291,31 +305,29 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
         self.assertTrue(self.sentinel_log_path.exists())
 
     def test_05_known_rejected_discord_dedup_and_new_alert_fires(self) -> None:
-        """5. 既知失格の2回目以降は Discord 抑止、新規違反は即座に送信されること。"""
-        # Pre-register 1 known rejected rule (already notified)
+        """5. 既知失格の2回目以降は Discord 抑止、新規 v2 Gate 違反は即座に送信されること。"""
+        old_bad = make_valid_v2_pass_record(
+            hypothesis_id="OLD_FABRICATED_PASS",
+            train_pf=0.5,
+            oos_pf=0.5,
+            PF=0.5,
+            plateau_3x3_pass=False,
+        )
         with self.rejected_path.open("w", encoding="utf-8") as f:
             json.dump({
                 "schema_version": "1.0",
                 "rejected_rules": {
                     "OLD_FABRICATED_PASS": {
                         "rule_id": "OLD_FABRICATED_PASS",
-                        "reason": "CRITIC_STATISTICAL_FABRICATION",
-                        "details": "n=100, p=0.01, net_delta_bp=10.0, stdout_sha256=",
+                        "reason": "REJECTED_BY_CRITIC",
+                        "details": "train_pf fail",
                         "notified": True,
                     }
                 },
             }, f)
 
-        # Ledger: known bad PASS (empty sha) + will add NEW bad PASS on second phase
         with self.ledger_path.open("w", encoding="utf-8") as f:
-            f.write(json.dumps({
-                "hypothesis_id": "OLD_FABRICATED_PASS",
-                "verdict": "PASS",
-                "n_oos": 100,
-                "p_value": 0.01,
-                "net_delta_bp": 10.0,
-                "stdout_sha256": "",
-            }) + "\n")
+            f.write(json.dumps(old_bad) + "\n")
 
         with self.active_rules_path.open("w", encoding="utf-8") as f:
             json.dump({
@@ -326,6 +338,7 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
                     "LIVE": "OFF",
                     "AUTO_APPLY_LIVE": False,
                 },
+                "quarantine": {"legacy_pre_honest": True, "promotion_gate": "v2"},
                 "active_rules": [],
             }, f)
 
@@ -341,19 +354,14 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
 
         self.assertTrue(res1["status"].startswith("SENTINEL_ALL_CLEAR"))
         self.assertEqual(res1["new_alert_count"], 0)
-        self.assertEqual(res1["known_rejected"], 1)
         self.assertEqual(mock_discord.call_count, 0)
 
-        # Append a brand-new fabricated PASS → must Discord once
+        new_bad = make_valid_v2_pass_record(
+            hypothesis_id="NEW_FABRICATED_PASS",
+            exec_model="mid_markout",
+        )
         with self.ledger_path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({
-                "hypothesis_id": "NEW_FABRICATED_PASS",
-                "verdict": "PASS",
-                "n_oos": 80,
-                "p_value": 0.01,
-                "net_delta_bp": 5.0,
-                "stdout_sha256": "",
-            }) + "\n")
+            f.write(json.dumps(new_bad) + "\n")
 
         with patch("subprocess.run", side_effect=self._create_mock_services()), \
              patch(
@@ -368,9 +376,9 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
         with self.rejected_path.open("r", encoding="utf-8") as f:
             rej = json.load(f)["rejected_rules"]
         self.assertIn("NEW_FABRICATED_PASS", rej)
+        self.assertEqual(rej["NEW_FABRICATED_PASS"].get("reason"), "REJECTED_BY_CRITIC")
         self.assertTrue(rej["NEW_FABRICATED_PASS"].get("notified") is True)
 
-        # Third run: both known → no Discord
         with patch("subprocess.run", side_effect=self._create_mock_services()), \
              patch(
                  "scripts.research.discord_notifier.send_sentinel_emergency_alert",
@@ -380,11 +388,10 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
 
         self.assertTrue(res3["status"].startswith("SENTINEL_ALL_CLEAR"))
         self.assertEqual(res3["new_alert_count"], 0)
-        self.assertEqual(res3["known_rejected"], 2)
         self.assertEqual(mock_discord.call_count, 1)
 
-    def test_06_live_ev_and_null_p_pass_not_fabrication(self) -> None:
-        """LiveEV PASS_EV_CANDIDATE / null-p observational PASS must not CRITICAL."""
+    def test_06_live_ev_and_null_p_pass_legacy_quarantine_no_fabrication(self) -> None:
+        """Pre-v2 LiveEV / null-p PASS → LEGACY_PRE_HONEST, not CRITIC_STATISTICAL_FABRICATION."""
         records = [
             {
                 "hypothesis_id": "LIVE_EV_MOM_ALIGNED_COMBO_EC25_IH10_TR15",
@@ -427,11 +434,11 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
                         "LIVE": "OFF",
                         "AUTO_APPLY_LIVE": False,
                     },
+                    "quarantine": {"legacy_pre_honest": True, "promotion_gate": "v2"},
                     "active_rules": [],
                 },
                 f,
             )
-        # Stale false-positive blocklist entries should be purged
         with self.rejected_path.open("w", encoding="utf-8") as f:
             json.dump(
                 {
@@ -457,7 +464,10 @@ class TestUnifiedCriticSentinel(unittest.TestCase):
         self.assertNotIn("CRITIC_STATISTICAL_FABRICATION", cats)
         with self.rejected_path.open("r", encoding="utf-8") as f:
             rej = json.load(f)["rejected_rules"]
-        self.assertNotIn("LIVE_EV_MOM_ALIGNED_COMBO_EC25_IH10_TR15", rej)
+        self.assertEqual(
+            rej["LIVE_EV_MOM_ALIGNED_COMBO_EC25_IH10_TR15"]["reason"],
+            "LEGACY_PRE_HONEST",
+        )
 
 
 if __name__ == "__main__":

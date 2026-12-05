@@ -10,7 +10,8 @@ from dataclasses import asdict
 
 from .event_bus import EventBus
 from .parquet_logger import ParquetBatchLogger
-from .schema import FusionDecisionLog
+from .schema import FusionDecisionLog, OrderbookMicroSnapshot
+from .fusion_pnl_labeler import FusionPnlLabeler
 
 
 class SignalFusionEngine:
@@ -23,6 +24,10 @@ class SignalFusionEngine:
         self.bus = bus
         self.logger = logger
         self.confidence_threshold = confidence_threshold
+        # CSR-529: realized_pnl 事後紐付け（ロギングのみ · 執行パラメータ非改変）
+        self.pnl_labeler = FusionPnlLabeler(logger=logger, horizon_sec=30.0)
+        self._last_mid: float = 0.0
+        self.bus.subscribe("orderbook_micro", self._on_book_for_label)
 
         self.latest_trend: Dict[str, Any] = {
             "trend_direction": "neutral",
@@ -69,6 +74,23 @@ class SignalFusionEngine:
         self.bus.subscribe("micro_state", self._on_micro_update)
         self.bus.subscribe("adverse_research_state", self._on_adverse_update)
         self.bus.subscribe("mm_inventory", self._on_mm_inventory)
+
+    def _on_book_for_label(self, snap: Any) -> None:
+        """mid tick で deferred realized_pnl を解決（執行は触らない）。"""
+        try:
+            if isinstance(snap, OrderbookMicroSnapshot):
+                mid = float(snap.mid_price)
+                ts = int(getattr(snap, "timestamp", 0) or 0)
+            elif isinstance(snap, dict):
+                mid = float(snap.get("mid_price") or 0)
+                ts = int(snap.get("timestamp") or 0)
+            else:
+                return
+            if mid > 0:
+                self._last_mid = mid
+                self.pnl_labeler.on_mid(mid, ts_ms=ts if ts > 0 else None)
+        except Exception:
+            pass
 
     def _on_mm_inventory(self, data: Dict[str, Any]) -> None:
         if isinstance(data, dict):
@@ -258,6 +280,12 @@ class SignalFusionEngine:
             adverse_risk_score=round(adverse_score, 3)
         )
         self.logger.log("fusion_log", decision)
+        # CSR-529: buy/sell のみ 30s 後 mid 前方リターンを fusion_log_labeled へ紐付け
+        if action in ("buy", "sell") and self._last_mid > 0:
+            try:
+                self.pnl_labeler.schedule(decision, self._last_mid)
+            except Exception:
+                pass
 
         # 6. シグナルを配信 (buy/sell/exit/cancel) — Trend 経路（MM と分離）
         if action in ["buy", "sell", "exit", "cancel"]:

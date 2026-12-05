@@ -25,6 +25,8 @@ JST = timezone(timedelta(hours=9))
 DEFAULT_TAPE_ROOT = (
     Path(__file__).resolve().parents[3] / "data" / "mm_research" / "liveparity_tape"
 )
+# Individual print size floor for whale aggregates (BTC)
+WHALE_SIZE_BTC = 0.25
 
 
 @dataclass
@@ -49,6 +51,12 @@ class TapeChunk:
     print_sell_n: np.ndarray
     path: str
     n: int
+    # optional micro-alpha aggregates (None → treat as zeros)
+    whale_buy_qty: Optional[np.ndarray] = None
+    whale_sell_qty: Optional[np.ndarray] = None
+    whale_buy_n: Optional[np.ndarray] = None
+    whale_sell_n: Optional[np.ndarray] = None
+    print_notional: Optional[np.ndarray] = None  # Σ(price*size) for VWAP
 
 
 def _depth_sum(levels: Sequence[Dict[str, float]]) -> float:
@@ -109,6 +117,11 @@ def iter_tape_chunks(
         p_sq: List[float] = []
         p_bn: List[float] = []
         p_sn: List[float] = []
+        w_bq: List[float] = []
+        w_sq: List[float] = []
+        w_bn: List[float] = []
+        w_sn: List[float] = []
+        p_notional: List[float] = []
 
         with fp.open("r", encoding="utf-8", errors="replace") as f:
             for line_i, line in enumerate(f, 1):
@@ -139,6 +152,27 @@ def iter_tape_chunks(
                 sell_qty = sum(p["size"] for p in prints if p["side"] == "SELL")
                 buy_n = sum(1 for p in prints if p["side"] == "BUY")
                 sell_n = sum(1 for p in prints if p["side"] == "SELL")
+                whale_buy_qty = sum(
+                    p["size"]
+                    for p in prints
+                    if p["side"] == "BUY" and float(p["size"]) >= WHALE_SIZE_BTC
+                )
+                whale_sell_qty = sum(
+                    p["size"]
+                    for p in prints
+                    if p["side"] == "SELL" and float(p["size"]) >= WHALE_SIZE_BTC
+                )
+                whale_buy_n = sum(
+                    1
+                    for p in prints
+                    if p["side"] == "BUY" and float(p["size"]) >= WHALE_SIZE_BTC
+                )
+                whale_sell_n = sum(
+                    1
+                    for p in prints
+                    if p["side"] == "SELL" and float(p["size"]) >= WHALE_SIZE_BTC
+                )
+                notional = sum(float(p["price"]) * float(p["size"]) for p in prints)
 
                 wall.append(w)
                 mid.append(row["mid"])
@@ -154,6 +188,11 @@ def iter_tape_chunks(
                 p_sq.append(float(sell_qty))
                 p_bn.append(float(buy_n))
                 p_sn.append(float(sell_n))
+                w_bq.append(float(whale_buy_qty))
+                w_sq.append(float(whale_sell_qty))
+                w_bn.append(float(whale_buy_n))
+                w_sn.append(float(whale_sell_n))
+                p_notional.append(float(notional))
 
                 if max_rows_per_chunk and len(wall) >= max_rows_per_chunk:
                     break
@@ -178,7 +217,25 @@ def iter_tape_chunks(
             print_sell_n=np.asarray(p_sn, dtype=np.float64),
             path=str(fp),
             n=len(wall),
+            whale_buy_qty=np.asarray(w_bq, dtype=np.float64),
+            whale_sell_qty=np.asarray(w_sq, dtype=np.float64),
+            whale_buy_n=np.asarray(w_bn, dtype=np.float64),
+            whale_sell_n=np.asarray(w_sn, dtype=np.float64),
+            print_notional=np.asarray(p_notional, dtype=np.float64),
         )
+
+
+def _concat_optional(chunks: Sequence[TapeChunk], name: str, n: int) -> np.ndarray:
+    parts: List[np.ndarray] = []
+    for c in chunks:
+        v = getattr(c, name, None)
+        if v is None:
+            parts.append(np.zeros(c.n, dtype=np.float64))
+        else:
+            parts.append(np.asarray(v, dtype=np.float64))
+    if not parts:
+        return np.zeros(n, dtype=np.float64)
+    return np.concatenate(parts, axis=0)
 
 
 def concat_chunks(chunks: Sequence[TapeChunk]) -> TapeChunk:
@@ -203,8 +260,14 @@ def concat_chunks(chunks: Sequence[TapeChunk]) -> TapeChunk:
     data: Dict[str, np.ndarray] = {
         k: np.concatenate([getattr(c, k) for c in chunks], axis=0) for k in keys
     }
+    n = int(sum(c.n for c in chunks))
     return TapeChunk(
         **data,
         path="+".join(c.path for c in chunks[:3]) + ("..." if len(chunks) > 3 else ""),
-        n=int(sum(c.n for c in chunks)),
+        n=n,
+        whale_buy_qty=_concat_optional(chunks, "whale_buy_qty", n),
+        whale_sell_qty=_concat_optional(chunks, "whale_sell_qty", n),
+        whale_buy_n=_concat_optional(chunks, "whale_buy_n", n),
+        whale_sell_n=_concat_optional(chunks, "whale_sell_n", n),
+        print_notional=_concat_optional(chunks, "print_notional", n),
     )

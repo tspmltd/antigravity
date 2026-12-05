@@ -27,18 +27,23 @@ class TestVR1Gates(unittest.TestCase):
 
     def test_constants(self):
         self.assertEqual(VR1WobiHonestDryRun.LANE_NAME, "VR1_WOBI_HONEST")
-        self.assertGreaterEqual(vr1.TAKER_BURST_BTC, 0.5)
-        self.assertGreaterEqual(vr1.MIN_VACUUM_SPREAD_BP, 3.0)
+        self.assertEqual(vr1.TAKER_BURST_BTC, 0.20)
+        self.assertEqual(vr1.MIN_VACUUM_SPREAD_BP, 2.0)
         self.assertEqual(vr1.TIME_CUT_SEC, 2.5)
+        self.assertEqual(vr1.ENTRY_OFFSET_TICKS, 0)
+        self.assertEqual(vr1.QUOTE_TTL_SEC, 8.0)
+        self.assertEqual(vr1.ARM_EXPIRE_SEC, 5.0)
+        self.assertFalse(VR1WobiHonestDryRun.LIVE_PARITY)
+        self.assertEqual(VR1WobiHonestDryRun.FILL_MODEL, "BOARD_IMITATION")
         self.assertGreaterEqual(vr1.CHASE_WINDOW_SEC, 0.5)
 
     def test_vacuum_signal_requires_burst_and_wide_spread(self):
         r = self._runner()
         now = time.time()
-        r._tape.append((now, 0.6, 0.0))
-        ok, sell, _ = VR1WobiHonestDryRun._vacuum_signal(r, now, 3.5)
+        r._tape.append((now, 0.22, 0.0))
+        ok, sell, _ = VR1WobiHonestDryRun._vacuum_signal(r, now, 2.1)
         self.assertTrue(ok)
-        self.assertGreaterEqual(sell, 0.5)
+        self.assertGreaterEqual(sell, 0.20)
         ok2, _, why = VR1WobiHonestDryRun._vacuum_signal(r, now, 1.5)
         self.assertFalse(ok2)
         self.assertIn("spread", why)
@@ -46,7 +51,7 @@ class TestVR1Gates(unittest.TestCase):
     def test_chase_blocked_when_sell_continues(self):
         r = self._runner()
         now = time.time()
-        r._tape.append((now, 0.20, 0.0))  # > CHASE_SELL_MAX_BTC
+        r._tape.append((now, 0.25, 0.0))  # > CHASE_SELL_MAX_BTC (0.20)
         blocked, why = VR1WobiHonestDryRun._chase_blocked(r, now)
         self.assertTrue(blocked)
         self.assertIn("chase_sell", why)
@@ -54,6 +59,10 @@ class TestVR1Gates(unittest.TestCase):
         r2._tape.append((now, 0.05, 0.0))
         blocked2, _ = VR1WobiHonestDryRun._chase_blocked(r2, now)
         self.assertFalse(blocked2)
+
+    def test_entry_px_joins_bid(self):
+        r = self._runner()
+        self.assertEqual(VR1WobiHonestDryRun._entry_px(r, 10_000_000.0), 10_000_000.0)
 
     def test_time_cut_and_tp(self):
         r = self._runner()

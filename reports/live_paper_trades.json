@@ -1,32 +1,52 @@
 [
   {
-    "timestamp": "2026-09-18T11:55:26.335036",
+    "timestamp": "2026-10-03T02:50:18.056052",
     "reason": "STOP_LOSS_SHORT",
     "direction": "SHORT",
-    "entry_price": 12024325.0,
-    "exit_price": 12050871.0,
+    "entry_price": 13363955.0,
+    "exit_price": 13391521.0,
     "size": 0.001,
-    "pnl": -26.5,
-    "hold_duration_sec": 62.4
+    "pnl": -27.6,
+    "hold_duration_sec": 162.7
   },
   {
-    "timestamp": "2026-09-18T12:07:35.714550",
-    "reason": "STOP_LOSS_SHORT",
+    "timestamp": "2026-10-03T03:10:27.386351",
+    "reason": "TIMEOUT_EXIT_SHORT",
     "direction": "SHORT",
-    "entry_price": 12049453.0,
-    "exit_price": 12076368.0,
+    "entry_price": 13388314.0,
+    "exit_price": 13391371.0,
     "size": 0.001,
-    "pnl": -26.9,
-    "hold_duration_sec": 723.7
+    "pnl": -3.1,
+    "hold_duration_sec": 1204.2
   },
   {
-    "timestamp": "2026-09-18T13:59:44.734783",
-    "reason": "STOP_LOSS_SHORT",
+    "timestamp": "2026-10-03T03:25:38.988905",
+    "reason": "TAKE_PROFIT_SHORT",
     "direction": "SHORT",
-    "entry_price": 12150903.0,
-    "exit_price": 12177726.0,
+    "entry_price": 13401723.0,
+    "exit_price": 13363919.0,
     "size": 0.001,
-    "pnl": -26.8,
-    "hold_duration_sec": 889.8
+    "pnl": 37.8,
+    "hold_duration_sec": 661.5
+  },
+  {
+    "timestamp": "2026-10-03T03:35:03.742509",
+    "reason": "TAKE_PROFIT_SHORT",
+    "direction": "SHORT",
+    "entry_price": 13357656.0,
+    "exit_price": 13339742.0,
+    "size": 0.001,
+    "pnl": 17.9,
+    "hold_duration_sec": 549.4
+  },
+  {
+    "timestamp": "2026-10-03T04:33:20.130291",
+    "reason": "SESSION_END_FLATTEN",
+    "direction": "SHORT",
+    "entry_price": 13286241.0,
+    "exit_price": 13282880.0,
+    "size": 0.001,
+    "pnl": 3.4,
+    "hold_duration_sec": 510.3
   }
 ]

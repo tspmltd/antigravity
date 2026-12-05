@@ -8,6 +8,7 @@ WIRE=NO / ENFORCE=0 / 重み自動適用なし / 経済 PASS/FAIL 禁止
 """
 from __future__ import annotations
 
+import glob
 import json
 import os
 import time
@@ -247,13 +248,19 @@ class DuckDBResearchLibrarian:
 
         advise = []
         if u_dir == "NOT_USEFUL":
-            advise.append("direction: peg_diff/mom 特徴の再設計か horizon 固定を見直し（現状ベースライン以下）")
+            advise.append(
+                "Peg NOT_USEFUL(v2): Maker Entry ablation / Aging CF / opportunity attribution"
+                "（threshold·PEG_v4·promotion 禁止）"
+            )
         elif u_dir == "NEED_MORE":
             advise.append("direction: 継続蓄積。特徴コントラスト（勝ち/負け）を日次で出す")
         if u_cont in ("NOT_USEFUL", "NEED_MORE") and n_cont < 100:
             advise.append("trend_continue: n増やす（継続ゲートを緩めずラベル品質維持）")
         if u_end == "NOT_USEFUL" or (n_end >= 20 and (rate_end or 0) < 0.4):
-            advise.append("trend_end: exhaust/逆行定義を Microstructure tip枯渇パターンと突合")
+            advise.append(
+                "Peg NOT_USEFUL(v2): metric audit + failure_class attribution"
+                "（FILTERED/NO_POST/NO_FILL/AGING_EXIT）· thr retune禁止"
+            )
         if not advise:
             advise.append("Peg: 現状維持観測。Council への執行提案はまだ出さない")
 
@@ -300,7 +307,10 @@ class DuckDBResearchLibrarian:
         if not (daily.get("decisive_pre_features") or state.get("today_decisive")):
             advise.append("decisive_pre_features が空 — toxic vs normal コントラストが出るまで特徴採択禁止")
         if u_adv == "NOT_USEFUL":
-            advise.append("先回りスコア閾値/特徴を再設計（現状ヒットが偶然以下）")
+            advise.append(
+                "Adverse NOT_USEFUL: root-cause / feature audit のみ"
+                "（thr retune禁止 · NULL→0禁止 · health gate前の経済評価禁止）"
+            )
         if not advise:
             advise.append("Adverse: 健全性ゲート通過後にのみ経済評価を検討")
 
@@ -397,59 +407,127 @@ class DuckDBResearchLibrarian:
         }
 
     def _review_fusion_parquet(self) -> Dict[str, Any]:
-        """Fusion ログのラベル健全性（realized_pnl が埋まっているか）。直近日付のみ軽量スキャン。"""
+        """Fusion ログのラベル健全性（realized_pnl が埋まっているか）。
+
+        CSR-529: `fusion_log_labeled`（事後紐付け済み）を優先。無ければ raw fusion_log。
+        直近日付のみ・軽量スキャン（全 part 走査は禁止）。
+        """
+        labeled_root = os.path.join(BASE, "data", "parquet", "fusion_log_labeled")
         fusion_root = os.path.join(BASE, "data", "parquet", "fusion_log")
+        source = "fusion_log_labeled" if os.path.isdir(labeled_root) else "fusion_log"
+        root = labeled_root if source == "fusion_log_labeled" else fusion_root
+
         date_dirs = []
-        if os.path.isdir(fusion_root):
+        if os.path.isdir(root):
             date_dirs = sorted(
-                [d for d in os.listdir(fusion_root) if d.startswith("date=")],
+                [d for d in os.listdir(root) if d.startswith("date=")],
                 reverse=True,
-            )[:3]
-        globs = [os.path.join(fusion_root, d, "*.parquet") for d in date_dirs] or [
-            os.path.join(fusion_root, "*", "*.parquet")
-        ]
+            )[:2]
+        if not date_dirs and source == "fusion_log_labeled" and os.path.isdir(fusion_root):
+            # labeled 空 → raw にフォールバック
+            source = "fusion_log"
+            root = fusion_root
+            date_dirs = sorted(
+                [d for d in os.listdir(root) if d.startswith("date=")],
+                reverse=True,
+            )[:2]
+
+        # 軽量: 各日の末尾最大 40 part のみ（11k part 全走査は VM 破壊）
+        part_globs = []
+        for d in date_dirs:
+            parts = sorted(glob.glob(os.path.join(root, d, "*.parquet")))
+            if not parts:
+                continue
+            if len(parts) > 40:
+                parts = parts[-40:]
+            for p in parts:
+                part_globs.append(p)
+
+        if not part_globs:
+            return {
+                "lane": "FusionParquet",
+                "usable": "NEED_MORE",
+                "reason": "fusion parquet なし",
+                "advise": ["pipeline 稼働で fusion_log 蓄積 → CSR-529 ラベルバックフィル"],
+                "source": source,
+                "wire": "NO",
+            }
+
         try:
             import duckdb
 
             conn = duckdb.connect()
-            parts = " UNION ALL ".join(
-                [f"SELECT realized_pnl, action FROM '{g}'" for g in globs]
-            )
-            row = conn.execute(
-                f"""
-                SELECT
-                  COUNT(*) AS n,
-                  COUNT(CASE WHEN realized_pnl IS NOT NULL AND realized_pnl != 0 THEN 1 END) AS labeled_n,
-                  COUNT(CASE WHEN action IN ('buy','sell') THEN 1 END) AS action_n
-                FROM ({parts})
-                """
-            ).fetchone()
+            if source == "fusion_log_labeled":
+                union = " UNION ALL ".join(
+                    [
+                        f"SELECT realized_pnl, action, label_source FROM read_parquet('{p}')"
+                        for p in part_globs
+                    ]
+                )
+                row = conn.execute(
+                    f"""
+                    SELECT
+                      COUNT(*) AS n,
+                      COUNT(CASE WHEN label_source IS NOT NULL AND CAST(label_source AS VARCHAR) != '' THEN 1 END) AS labeled_n,
+                      COUNT(CASE WHEN lower(CAST(action AS VARCHAR)) IN ('buy','sell') THEN 1 END) AS action_n,
+                      COUNT(CASE WHEN realized_pnl IS NOT NULL AND realized_pnl != 0 THEN 1 END) AS nonzero_n
+                    FROM ({union})
+                    """
+                ).fetchone()
+                n = int(row[0] or 0)
+                labeled_n = int(row[1] or 0)
+                action_n = int(row[2] or 0)
+                nonzero_n = int(row[3] or 0)
+            else:
+                union = " UNION ALL ".join(
+                    [f"SELECT realized_pnl, action FROM read_parquet('{p}')" for p in part_globs]
+                )
+                row = conn.execute(
+                    f"""
+                    SELECT
+                      COUNT(*) AS n,
+                      COUNT(CASE WHEN realized_pnl IS NOT NULL AND realized_pnl != 0 THEN 1 END) AS labeled_n,
+                      COUNT(CASE WHEN lower(CAST(action AS VARCHAR)) IN ('buy','sell') THEN 1 END) AS action_n
+                    FROM ({union})
+                    """
+                ).fetchone()
+                n = int(row[0] or 0)
+                labeled_n = int(row[1] or 0)
+                action_n = int(row[2] or 0)
+                nonzero_n = labeled_n
             conn.close()
-            n, labeled_n, action_n = int(row[0] or 0), int(row[1] or 0), int(row[2] or 0)
         except Exception as e:
             return {
                 "lane": "FusionParquet",
                 "usable": "NEED_MORE",
                 "reason": f"parquet query failed: {e}",
                 "advise": ["fusion_log parquet パス/スキーマを確認"],
+                "source": source,
                 "wire": "NO",
             }
 
-        label_rate = (labeled_n / action_n) if action_n else 0.0
-        if action_n < 50:
-            usable, reason = "NEED_MORE", f"action_n={action_n}<50"
-            advise = ["Fusion 意思決定ログの蓄積を継続"]
-        elif label_rate < 0.05:
+        # labeled テーブルは buy/sell のみのため action_n≈n。raw は hold/exit 混在。
+        # CSR-529: fusion_log_labeled では realized_pnl=0（フラット）も「ラベル済み」。
+        denom = action_n if action_n > 0 else n
+        label_rate = (labeled_n / denom) if denom else 0.0
+        if denom < 50:
+            usable, reason = "NEED_MORE", f"action_n={denom}<50 (source={source})"
+            advise = ["Fusion 意思決定ログの蓄積を継続", "CSR-529 online labeler 稼働確認"]
+        elif source != "fusion_log_labeled" and label_rate < 0.05:
             usable, reason = "NOT_USEFUL", f"realized_pnl ラベル率 {label_rate:.1%} — 重み学習に使えない"
             advise = [
                 "FusionDecisionLog.realized_pnl の事後紐付けを修復（学習閉ループの前提）",
                 "ラベル修復まで ΔW / approved_weights 更新を禁止（現状維持）",
+                "python3 -m antigravity.quant_pipeline.fusion_pnl_labeler --days 2",
             ]
+        elif source == "fusion_log_labeled" and label_rate < 0.30:
+            usable, reason = "NEED_MORE", f"labeled rows {label_rate:.1%} (source={source})"
+            advise = ["online FusionPnlLabeler resolve 継続", "ΔW禁止維持"]
         elif label_rate < 0.3:
-            usable, reason = "NEED_MORE", f"ラベル率 {label_rate:.1%} — 学習には薄い"
-            advise = ["決済時の PnL バックフィルを強化"]
+            usable, reason = "NEED_MORE", f"ラベル率 {label_rate:.1%} — 学習には薄い (source={source})"
+            advise = ["決済時の PnL バックフィルを強化", "online FusionPnlLabeler の resolve を確認"]
         else:
-            usable, reason = "USEFUL", f"ラベル率 {label_rate:.1%} — 研究用に使える母集団"
+            usable, reason = "USEFUL", f"ラベル率 {label_rate:.1%} — 研究用に使える母集団 (source={source})"
             advise = ["レジーム別コントラスト分析のみ許可。auto_apply は引き続き OFF"]
 
         return {
@@ -458,9 +536,12 @@ class DuckDBResearchLibrarian:
             "n": n,
             "action_n": action_n,
             "labeled_n": labeled_n,
+            "nonzero_n": nonzero_n,
             "label_rate": round(label_rate, 4),
             "reason": reason,
             "advise": advise,
+            "source": source,
+            "parts_scanned": len(part_globs),
             "wire": "NO",
         }
 
@@ -476,7 +557,10 @@ class DuckDBResearchLibrarian:
         if n < 30:
             advise.append("TrendFollow: forward-mid ラベル蓄積（pipeline 稼働で自動）")
         elif u == "NOT_USEFUL":
-            advise.append("方向閾値(¥400)/horizon30s を Micro tipパターンと突合して再設計")
+            advise.append(
+                "TrendFollow NOT_USEFUL(v2): label redesign / tip-pattern / "
+                "confidence calibration / flip attribution（¥400·30s tuning禁止）"
+            )
         elif u == "NEED_MORE":
             advise.append("regime別 hit_rate を分けて見る（trend vs range）")
         else:
@@ -585,7 +669,10 @@ class DuckDBResearchLibrarian:
             elif usable == "NEED_MORE":
                 advise.append("FactorIC: orderbook_micro サンプル増やすか horizon 再設計（経済判定禁止）")
             elif usable == "NOT_USEFUL":
-                advise.append("候補ファクター再設計 — Micro tip / Adverse pre 特徴と突合")
+                advise.append(
+                    "FactorIC: root-cause/feature audit のみ — "
+                    "spread×inventory_proxy vs spread-only を優先（自動search禁止）"
+                )
             else:
                 advise.append("Orthogonal / Interaction Test は人手承認後のみ Fusion 設計（auto_apply OFF）")
         return {

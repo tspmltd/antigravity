@@ -41,6 +41,30 @@ PAIRS = (
     ("MS1x2_PROT", "MS1x2_PROT_MLB"),
 )
 
+DEFAULT_EPOCH_PATH = ROOT / "data" / "config" / "unified_ab_epoch.json"
+AB_EPOCH_ID = "IH_CONTEV_PHASE_BC_V1"
+
+
+def load_ab_epoch_start(epoch_path: Path = DEFAULT_EPOCH_PATH) -> Tuple[Optional[datetime], str]:
+    """Return (started_at_jst, epoch_id) for Cum Δ isolation."""
+    if not epoch_path.exists():
+        return None, AB_EPOCH_ID
+    try:
+        doc = json.loads(epoch_path.read_text(encoding="utf-8"))
+    except Exception:
+        return None, AB_EPOCH_ID
+    eid = str(doc.get("ab_epoch") or doc.get("epoch_id") or AB_EPOCH_ID)
+    ts = doc.get("started_at_jst")
+    if not ts:
+        return None, eid
+    try:
+        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=JST)
+        return dt.astimezone(JST), eid
+    except Exception:
+        return None, eid
+
 
 def _parse_ts(row: Dict[str, Any]) -> Optional[datetime]:
     for k in ("exit_time", "time", "entry_time"):
@@ -93,7 +117,10 @@ def _rets_and_bad(rows: List[Dict[str, Any]]) -> Tuple[List[float], int]:
             continue
         rets.append(ret)
         tag = str(r.get("exit_tag") or "")
-        if "ML_INVENTORY_HAZARD" in tag and ret > 0:
+        if (
+            ("ML_INVENTORY_HAZARD_EXIT" in tag or "ML_INVENTORY_HAZARD" in tag)
+            and ret > 0
+        ):
             bad += 1
     return rets, bad
 
@@ -102,15 +129,21 @@ def compute_ab_delta(
     ledger_path: Path = DEFAULT_LEDGER,
     hour_start: Optional[datetime] = None,
     hour_end: Optional[datetime] = None,
+    epoch_path: Path = DEFAULT_EPOCH_PATH,
 ) -> Dict[str, Any]:
-    """Compute 1h and cumulative LaneB−LaneA with full scorecard deltas."""
+    """Compute 1h and cumulative LaneB−LaneA with full scorecard deltas.
+
+    Cum Δ is truncated at unified_ab_epoch.json started_at (Phase C ContEV epoch)
+    so pre-epoch liability (e.g. -219bp) does not pollute the new series.
+    """
     assert LIVE == "OFF" and AUTO_APPLY_LIVE is False
+    epoch_start, epoch_id = load_ab_epoch_start(epoch_path)
     by_strat: Dict[str, List[Dict[str, Any]]] = {a: [] for a, b in PAIRS}
     by_strat.update({b: [] for a, b in PAIRS})
     cum_by: Dict[str, List[Dict[str, Any]]] = {k: [] for k in by_strat}
 
     if not ledger_path.exists():
-        return _empty_result()
+        return _empty_result(epoch_id=epoch_id)
 
     with ledger_path.open("r", encoding="utf-8") as f:
         for line in f:
@@ -128,8 +161,12 @@ def compute_ab_delta(
             s = str(o.get("strategy") or "")
             if s not in by_strat:
                 continue
-            cum_by[s].append(o)
             ts = _parse_ts(o)
+            if epoch_start is not None and ts is not None and ts < epoch_start:
+                # Exclude pre-epoch liability from Cum Δ
+                pass
+            else:
+                cum_by[s].append(o)
             if hour_start and hour_end and ts is not None:
                 if hour_start <= ts < hour_end:
                     by_strat[s].append(o)
@@ -228,6 +265,8 @@ def compute_ab_delta(
             "ENFORCE": 0,
             "AUTO_APPLY_LIVE": False,
         },
+        "ab_epoch": epoch_id,
+        "epoch_started_at_jst": epoch_start.isoformat() if epoch_start else None,
         "window_start_jst": hour_start.isoformat() if hour_start else None,
         "window_end_jst": hour_end.isoformat() if hour_end else None,
         "h1": h1,
@@ -239,12 +278,12 @@ def compute_ab_delta(
             f"DDΔ={h1['delta_maxDD']:+.2f} | "
             f"Cum Δsum={cum['delta_bp']:+.2f} "
             f"(N={h1['n']}, BadSkip={h1['bad_skip_pct']:.1f}%, "
-            f"ver={REQUIRED_SIM_MODEL_VERSION}, LIVE=OFF)"
+            f"ab_epoch={epoch_id}, ver={REQUIRED_SIM_MODEL_VERSION}, LIVE=OFF)"
         ),
     }
 
 
-def _empty_result() -> Dict[str, Any]:
+def _empty_result(*, epoch_id: str = AB_EPOCH_ID) -> Dict[str, Any]:
     z = {
         "delta_bp": 0.0,
         "delta_median_bp": 0.0,
@@ -267,6 +306,7 @@ def _empty_result() -> Dict[str, Any]:
             "ENFORCE": 0,
             "AUTO_APPLY_LIVE": False,
         },
+        "ab_epoch": epoch_id,
         "window_start_jst": None,
         "window_end_jst": None,
         "h1": z,
@@ -274,7 +314,8 @@ def _empty_result() -> Dict[str, Any]:
         "line": (
             "UNIFIED A/B (LaneB_ML vs LaneA_Base): "
             "1h Δsum=+0.00 medΔ=+0.00 L3Δ=+0.00 PFΔ=+0.00 DDΔ=+0.00 | "
-            f"Cum Δsum=+0.00 (N=0, BadSkip=0.0%, ver={REQUIRED_SIM_MODEL_VERSION}, LIVE=OFF)"
+            f"Cum Δsum=+0.00 (N=0, BadSkip=0.0%, ab_epoch={epoch_id}, "
+            f"ver={REQUIRED_SIM_MODEL_VERSION}, LIVE=OFF)"
         ),
     }
 

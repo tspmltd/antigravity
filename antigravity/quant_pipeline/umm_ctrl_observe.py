@@ -711,9 +711,15 @@ def run(
     df["mae_bp"] = mae_vals
 
     ladder = _ladder_table(df)
-    unwind_30 = _would_unwind(df, ts_sec, mid, 30.0, label="hold>30s (blanket)")
-    unwind_60 = _would_unwind(df, ts_sec, mid, 60.0, label="hold>60s")
-    unwind_120 = _would_unwind(df, ts_sec, mid, 120.0, label="hold>120s")
+    # CSR-535 P0: multi-horizon Would-Unwind (10/20/30/45/60/90/120) — OBSERVE only
+    unwind_by_h = {}
+    for thr in (10.0, 20.0, 30.0, 45.0, 60.0, 90.0, 120.0):
+        unwind_by_h[thr] = _would_unwind(
+            df, ts_sec, mid, thr, label=f"hold>{thr:g}s (blanket)"
+        )
+    unwind_30 = unwind_by_h[30.0]
+    unwind_60 = unwind_by_h[60.0]
+    unwind_120 = unwind_by_h[120.0]
     # S2: L2/L3滞留のみ (30 < hold ≤ 120) — 一律30sではなく悪い滞留選別
     unwind_l2l3 = _would_unwind(
         df, ts_sec, mid, 30.0, hold_max=120.0, label="L2+L3 only (30s<hold≤120s) @exit30"
@@ -740,10 +746,14 @@ def run(
     hold_x_spread = _ladder_x_spread(df)
     hold_x_side = _ladder_x_side(df)
 
-    cf_30 = _full_counterfactual_ledger(round(float(df["pnl_bp"].sum()), 2), unwind_30)
-    cf_60 = _full_counterfactual_ledger(cf_30["actual_full_bp"], unwind_60)
-    cf_120 = _full_counterfactual_ledger(cf_30["actual_full_bp"], unwind_120)
-    cf_l2l3 = _full_counterfactual_ledger(cf_30["actual_full_bp"], unwind_l2l3)
+    cf_by_h = {}
+    actual_full = round(float(df["pnl_bp"].sum()), 2)
+    for thr, uw in unwind_by_h.items():
+        cf_by_h[thr] = _full_counterfactual_ledger(actual_full, uw)
+    cf_30 = cf_by_h[30.0]
+    cf_60 = cf_by_h[60.0]
+    cf_120 = cf_by_h[120.0]
+    cf_l2l3 = _full_counterfactual_ledger(actual_full, unwind_l2l3)
 
     # CTRL-4 size decay aggregate
     decay_act = []
@@ -820,13 +830,22 @@ def run(
         },
         "ctrl1_maxhold_ladder": ladder,
         "ctrl2_would_unwind": {
+            "horizons_sec": [10, 20, 30, 45, 60, 90, 120],
+            "at_10s": unwind_by_h[10.0],
+            "at_20s": unwind_by_h[20.0],
             "at_30s": unwind_30,
+            "at_45s": unwind_by_h[45.0],
             "at_60s": unwind_60,
+            "at_90s": unwind_by_h[90.0],
             "at_120s": unwind_120,
             "l2_l3_only_at_30s": unwind_l2l3,
             "full_ledger_cf": {
+                "at_10s": cf_by_h[10.0],
+                "at_20s": cf_by_h[20.0],
                 "at_30s": cf_30,
+                "at_45s": cf_by_h[45.0],
                 "at_60s": cf_60,
+                "at_90s": cf_by_h[90.0],
                 "at_120s": cf_120,
                 "l2_l3_only_at_30s": cf_l2l3,
             },
@@ -835,6 +854,11 @@ def run(
                 "BUGFIX display: virtual_30_ledger was eligible-only sum; "
                 "juxtaposed with Actual_full caused bogus Δ (e.g. 0.40−29.73=−29.33). "
                 "True Δ = V_full−A_full = Σ(V−A|eligible). ENFORCE still blocked."
+            ),
+            "csr535_note": "multi-horizon 10/20/30/45/60/90/120 OBSERVE · ENFORCE=0 · L2+L3 still first candidate",
+            "csr536_note": (
+                "sign-stability@30s strong but 10:00 counterexample forbids blanket 30s; "
+                "next=Conditional Unwind classifier (DESIGN_ONLY) · CSR-521 PASS=NO"
             ),
         },
         "ctrl2b_conditional_unwind": ctrl2b,
@@ -859,8 +883,12 @@ def run(
             # Canonical Economic metrics (SAME-SET / full-ledger identity)
             "actual_ledger_bp": cf_30["actual_full_bp"],
             "virtual_30_full_ledger_bp": cf_30["virtual_full_bp"],
+            "would_exit_10_delta_bp": cf_by_h[10.0]["delta_bp"],
+            "would_exit_20_delta_bp": cf_by_h[20.0]["delta_bp"],
             "would_exit_30_delta_bp": cf_30["delta_bp"],
+            "would_exit_45_delta_bp": cf_by_h[45.0]["delta_bp"],
             "would_exit_60_delta_bp": cf_60["delta_bp"],
+            "would_exit_90_delta_bp": cf_by_h[90.0]["delta_bp"],
             "would_exit_120_delta_bp": cf_120["delta_bp"],
             "l2_l3_only_delta_bp": cf_l2l3["delta_bp"],
             "delta_identity_ok": cf_30["identity_ok"],

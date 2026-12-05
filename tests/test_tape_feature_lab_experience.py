@@ -23,7 +23,6 @@ FEATURE_KEYS = (
     "taker_trend_10s_sp2",
     "first_pullback_1m",
     "bar_breakdown_1m",
-    "volume_dryup_bounce",
 )
 
 
@@ -210,10 +209,9 @@ class TestExperienceSetups(unittest.TestCase):
         self.assertEqual(out["first_pullback_1m"].shape[0], n)
         self.assertTrue(np.all(out["first_pullback_1m"][: BAR_1M * 5] == 0.0))
 
-    def test_bar_breakdown_and_dryup_series_shape(self) -> None:
+    def test_bar_breakdown_series_shape(self) -> None:
         n = BAR_1M * 10
         chunk = _base_chunk(n, seed=21)
-        # descending bars then break with sell surge
         px = 10_000_000.0
         for k in range(10):
             a = k * BAR_1M
@@ -228,25 +226,14 @@ class TestExperienceSetups(unittest.TestCase):
                 chunk.print_buy_qty[a:b] = 0.01
                 chunk.print_sell_qty[a:b] = 0.08 if k < 5 else 0.02
                 px = c
-            elif k == 6:
-                # dryup bounce candidate: small sell + buy reverse
-                o = px
-                c = px * (1.0 + 0.00015)
-                chunk.mid[a:b] = np.linspace(o, c, BAR_1M)
-                chunk.print_buy_qty[a:b] = 0.05
-                chunk.print_sell_qty[a:b] = 0.005
-                # boost last 10s buy for reverse flow
-                chunk.print_buy_qty[b - W_10S : b] = 0.2
-                chunk.print_sell_qty[b - W_10S : b] = 0.001
-                px = c
             else:
                 chunk.mid[a:b] = px
         chunk.bb = chunk.mid - 50
         chunk.ba = chunk.mid + 50
         out = compute_experience_setups(chunk)
-        for k in ("bar_breakdown_1m", "volume_dryup_bounce"):
-            self.assertEqual(out[k].shape[0], n)
-            self.assertTrue(np.all(out[k][: BAR_1M * 5] == 0.0))
+        self.assertNotIn("volume_dryup_bounce", out)
+        self.assertEqual(out["bar_breakdown_1m"].shape[0], n)
+        self.assertTrue(np.all(out["bar_breakdown_1m"][: BAR_1M * 5] == 0.0))
 
     def test_compute_all_includes_experience(self) -> None:
         chunk = _base_chunk(2500)

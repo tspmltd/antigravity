@@ -182,6 +182,11 @@ class RealtimeMoverSentinel:
         self.notified_states: Dict[str, Dict[str, Any]] = self._load_notified_states()
         self.x_posted_states: Dict[str, Dict[str, Any]] = self._load_x_states()
         self.max_daily_x: int = int(os.getenv("SEKAI_MAX_DAILY_X", "4"))  # X無料枠配分: 世界株価急変は日次最大4件
+        # 同一銘柄のX再送ガード (Discord通知は別経路・この制限対象外)
+        self.x_same_symbol_cooldown_sec: float = float(os.getenv("SEKAI_X_SAME_SYMBOL_COOLDOWN_SEC", "7200"))  # 最低2時間
+        self.x_milestone_min_delta_pct: float = float(os.getenv("SEKAI_X_MILESTONE_MIN_DELTA_PCT", "1.0"))  # +1.0pt以上の拡大のみ
+        self.x_reversal_cooldown_sec: float = float(os.getenv("SEKAI_X_REVERSAL_COOLDOWN_SEC", "3600"))  # 急反転は最低1時間
+        self.x_stale_repost_sec: float = float(os.getenv("SEKAI_X_STALE_REPOST_SEC", "14400"))  # 水準変化なしの再送は4時間
 
         self.stable_cycle_count: int = 0
         self.active_shock_level: str = "NORMAL"
@@ -246,6 +251,50 @@ class RealtimeMoverSentinel:
                 json.dump(self.x_posted_states, f, indent=2, ensure_ascii=False)
         except Exception as e:
             logger.warning(f"[Sentinel] X投稿ステート保存エラー: {e}")
+
+    def _should_post_symbol_to_x(
+        self,
+        symbol: str,
+        event: Dict[str, Any],
+        now_ts: Optional[float] = None,
+    ) -> bool:
+        """
+        同一銘柄のX再送可否。Discord通知は対象外。
+        - 初回: 許可
+        - 急反転: 最低1時間クールダウン
+        - マイルストーン拡大: +1.0pt以上 かつ 最低2時間クールダウン
+        - それ以外: 最低4時間経過のみ
+        """
+        if "継続警戒" in str(event.get("event_type", "")):
+            return False
+
+        now = now_ts if now_ts is not None else time.time()
+        prev_x = self.x_posted_states.get(symbol)
+        if prev_x is None:
+            return True
+
+        elapsed = now - float(prev_x.get("time", 0.0))
+        last_x_level = float(prev_x.get("level", 0.0))
+        curr_level = float(event.get("level", 0.0))
+
+        is_reversal = (last_x_level > 0 and curr_level < 0) or (last_x_level < 0 and curr_level > 0)
+        level_delta = abs(curr_level) - abs(last_x_level)
+        is_milestone_expanded = level_delta >= self.x_milestone_min_delta_pct
+
+        # 絶対最低クールダウン (同一銘柄の連投防止: 既定2時間)
+        if elapsed < self.x_same_symbol_cooldown_sec:
+            # 急反転のみ例外的に短縮クールダウンを許可
+            if is_reversal and elapsed >= self.x_reversal_cooldown_sec:
+                return True
+            return False
+
+        if is_reversal:
+            return True
+        if is_milestone_expanded:
+            return True
+        if elapsed >= self.x_stale_repost_sec:
+            return True
+        return False
 
     def _setup_japanese_font(self):
         jp_fonts = [f.name for f in fm.fontManager.ttflist if "CJK" in f.name or "Noto" in f.name]
@@ -763,34 +812,19 @@ class RealtimeMoverSentinel:
 
             # 2. X (Twitter) 重複排除・厳選投稿
             # ・「継続警戒」はX投稿から完全除外 (Discordのみ)
-            # ・初動 (1%) / 急反転 / 新マイルストーン (0.5%刻み拡大) のみ投稿
-            # ・同一銘柄の再投稿は最低1800秒 (30分) クールダウン
+            # ・同一銘柄は最低2時間クールダウン (+1.0pt拡大 / 急反転のみ例外)
             x_eligible_events = []
             now_ts = time.time()
             for ev in triggered:
                 sym = ev["symbol"]
-                ev_type = ev.get("event_type", "")
-                if "継続警戒" in ev_type:
-                    continue  # 継続警戒はX投稿除外
-
-                prev_x = self.x_posted_states.get(sym)
-                if prev_x is None:
-                    # 初回
+                if self._should_post_symbol_to_x(sym, ev, now_ts=now_ts):
                     x_eligible_events.append(ev)
                 else:
-                    last_x_time = prev_x.get("time", 0.0)
-                    last_x_level = prev_x.get("level", 0.0)
-                    curr_level = ev.get("level", 0.0)
-
-                    # 急反転 (符号変化) または マイルストーン拡大 (0.5%以上進行)
-                    is_reversal = (last_x_level > 0 and curr_level < 0) or (last_x_level < 0 and curr_level > 0)
-                    is_milestone_expanded = abs(curr_level) > abs(last_x_level)
-
-                    # クールダウン (同一水準なら最低1800秒以内は再投稿遮断)
-                    if is_reversal or (is_milestone_expanded and (now_ts - last_x_time >= 300.0)):
-                        x_eligible_events.append(ev)
-                    elif now_ts - last_x_time >= 3600.0:  # 1時間以上経過した重大変動
-                        x_eligible_events.append(ev)
+                    logger.info(
+                        f"[Sentinel] 🐦 同一銘柄X再送を抑制: {ev.get('name', sym)} "
+                        f"(cooldown={self.x_same_symbol_cooldown_sec:.0f}s / "
+                        f"milestone≥{self.x_milestone_min_delta_pct}%)"
+                    )
 
             # X日次上限チェック (最大4件)
             today_str = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d")

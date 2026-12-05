@@ -35,7 +35,9 @@ class TestCSR560(unittest.TestCase):
         self.assertIn("csr560_confidence_calibration_score", text)
 
     def test_illustration_not_measured(self):
-        self.assertIn("NOT_measured", str(CALIBRATION_GATES["illustration_only_NOT_measured"]))
+        illustration = CALIBRATION_GATES["illustration_only_NOT_measured"]
+        self.assertIn("NOT real EV", illustration["note"])
+        self.assertIn("do not treat as target", illustration["note"])
 
 
 if __name__ == "__main__":

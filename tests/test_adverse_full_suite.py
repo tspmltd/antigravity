@@ -85,7 +85,9 @@ class TestAdverseDirectiveV1(unittest.TestCase):
         # 4. サマリー集計の検証
         summary = self.tracker.get_summary_stats()
         self.assertEqual(summary["total_tracked_trades"], 1)
-        self.assertEqual(summary["capture_rate_stats"]["grade"], "優秀")
+        self.assertEqual(summary["capture_rate_stats"]["grade"], "MASKED_CSR545")
+        self.assertEqual(summary["capture_rate_stats"]["grade_raw"], "優秀")
+        self.assertTrue(summary["capture_rate_stats"]["governance_mask"])
         self.assertEqual(summary["fill_quality"]["TOXIC_FILL"], 1)
         self.assertIn("trend_high_vol", summary["regime_stats"])
         self.assertEqual(summary["regime_stats"]["trend_high_vol"]["count"], 1)
@@ -106,7 +108,7 @@ class TestAdverseDirectiveV1(unittest.TestCase):
         # スコアが 85〜98 の範囲（危険水準）であることを確認
         self.assertGreaterEqual(res["toxic_score"], 85.0)
         self.assertEqual(res["level"], "TOXIC_CRITICAL")
-        self.assertEqual(res["action"], "cancel")
+        self.assertEqual(res["action"], "research_alert")
 
 
 if __name__ == "__main__":

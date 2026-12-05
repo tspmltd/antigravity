@@ -311,9 +311,15 @@ class SystemResourceMonitor:
         # 3. ディスク容量逼迫時の古い一時ファイル・肥大化ログ整理
         cleaned_files = 0
         cleaned_bytes = 0
+        base = "/home/azureuser/antigravity"
 
-        # data/cache の古いファイルや一時ファイルの整理
-        for pattern in ["data/cache/*.csv", "*.log.*", "scratch/*"]:
+        # data/cache の古いファイルや一時ファイルの整理（絶対パス必須）
+        for pattern in [
+            f"{base}/data/cache/*.csv",
+            f"{base}/logs/*.log.*",
+            f"{base}/*.log.*",
+            f"{base}/scratch/*",
+        ]:
             for fpath in glob.glob(pattern):
                 try:
                     # 7日以上前のファイルなら削除
@@ -326,18 +332,42 @@ class SystemResourceMonitor:
                 except Exception:
                     pass
 
-        # ログファイルの肥大化チェック＆自動ローテーション
+        # ログ肥大化 + archive_tmp 残留 tar 掃除 + 緊急解放
         try:
-            from .log_rotator import run_all_log_rotations
-            rot_results = run_all_log_rotations()
+            from .log_rotator import run_disk_hygiene
+            rot_results = run_disk_hygiene(base_dir=base)
             for r in rot_results:
-                actions.append(f"ログ自動ローテーション実行: `{os.path.basename(r['file'])}` ({r['old_size_mb']}MB -> {r['new_size_mb']}MB, 解放: {r['freed_mb']}MB)")
+                if r.get("rotated"):
+                    actions.append(
+                        f"ログ自動ローテーション実行: `{os.path.basename(r['file'])}` "
+                        f"({r['old_size_mb']}MB -> {r['new_size_mb']}MB, 解放: {r['freed_mb']}MB)"
+                    )
+                elif r.get("action") == "archive_tmp_cleanup":
+                    actions.append(
+                        f"archive_tmp掃除: {r.get('removed', 0)}件 "
+                        f"({r.get('freed_mb', 0)}MB 解放, disk={r.get('disk_used_pct')}%)"
+                    )
+                elif r.get("action") == "emergency_rotated_log_purge":
+                    actions.append(
+                        f"緊急ローテログ削除: {r.get('removed', 0)}件 "
+                        f"({r.get('freed_mb', 0)}MB 解放)"
+                    )
         except Exception as e:
             actions.append(f"ログローテーション警告: {e}")
 
         if cleaned_files > 0:
             actions.append(f"ディスク古一時ファイル削除: {cleaned_files}件 ({cleaned_bytes / 1024**2:.1f}MB 解放)")
 
+        # Critical disk: surface explicit alert text for Discord / ops
+        try:
+            disk_pct = float(metrics.get("disk", {}).get("used_pct", 0) or 0)
+            if disk_pct >= 90.0:
+                actions.append(
+                    f"CRITICAL disk {disk_pct:.1f}% — archive job must not compress; "
+                    "check data/gcs_write_denied.flag / GCS SA write perms"
+                )
+        except Exception:
+            pass
 
         if not actions:
             actions.append("定期健全性維持処理完了（異常なし）")

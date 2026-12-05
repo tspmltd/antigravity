@@ -64,6 +64,8 @@ class DisclosureDedupEngine:
     @staticmethod
     def extract_category(text: str) -> str:
         """開示の主要カテゴリを判定"""
+        if any(k in text for k in ("倒産", "破産", "破綻", "民事再生", "会社更生")):
+            return "倒産/破綻"
         if "TOB" in text or "公開買付" in text or "買収" in text:
             return "TOB/買収"
         if "大量保有" in text or "変更報告" in text:

@@ -81,9 +81,12 @@ class TestShadowCounterfactual1h(unittest.TestCase):
         line = format_cf_line("InventoryHazard", "ML_INVENTORY_HAZARD_X", m)
         self.assertIn("UNIFIED_CF", line)
         self.assertIn("Trig=2件", line)
-        self.assertIn("BadSkip=1件", line)
+        self.assertIn("BadSkip%=50.0% (n=2)", line)
         self.assertIn("Remaining Net=", line)
         self.assertIn("Saved=", line)
+        # Saved alone without Remaining/BadSkip% is forbidden shape
+        self.assertIn("Remaining Net=", line)
+        self.assertIn("BadSkip%=", line)
 
     def test_p_hardstop_attached_no_feat_gap(self) -> None:
         """InventoryHazard rules conditioning on p_hardstop must not feat_gap."""

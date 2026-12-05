@@ -19,11 +19,21 @@ Alpha vs Adverse 3-Axis Correlation & Commander Proof Engine
   • p値 (有意性検証) -> p < 0.05
 """
 import os
+import sys
 import json
 import time
 import math
+from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
 from datetime import datetime, timezone, timedelta
+
+ROOT = Path(__file__).resolve().parents[2]
+VENV_SITE = ROOT / "venv" / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
+if VENV_SITE.exists() and str(VENV_SITE) not in sys.path:
+    sys.path.insert(0, str(VENV_SITE))
+
+import numpy as np
+from scipy.stats import pearsonr, spearmanr
 
 JST = timezone(timedelta(hours=9))
 RECORDS_JSONL_PATH = "/home/azureuser/antigravity/data/adverse_excursion_records.jsonl"
@@ -70,20 +80,35 @@ class AlphaVsAdverseAnalyzer:
         data_points = []
         adv_scores = []
         pnls = []
+        n_excluded_default = 0
+        raw_capture_rates = []
+        near_zero_div_count = 0
 
         for t in trades:
             pnl = float(t.get("realized_pnl_bp", 0.0))
             meta = t.get("meta") or {}
 
-            # Adverse Score — missing ≠ 30.0（CSR-539: default30が20-40崩壊の主因）
+            # Adverse Score — missing ≠ 30.0（CSR-539: default30 collapse 除外・別集計）
             if "adverse_score" in meta and meta.get("adverse_score") is not None:
                 adv = float(meta["adverse_score"])
+                if abs(adv - 30.0) < 1e-4:
+                    n_excluded_default += 1
+                    continue
             elif t.get("fill_quality") == "TOXIC_FILL":
                 adv = 75.0
             elif t.get("fill_quality") == "GOOD_FILL":
                 adv = 15.0
             else:
                 continue  # skip unscored from correlation / certification population
+
+            # Capture Rate 収集（分母近傍ゼロ除算除外）
+            th_sp = float(t.get("theory_spread_bp") or 1.5)
+            cr = t.get("capture_rate")
+            if th_sp < 0.1:
+                near_zero_div_count += 1
+            elif cr is not None:
+                raw_capture_rates.append(float(cr))
+
             # Signal Score (合議確信度または初期値0.65)
             sig = float(meta.get("signal_confidence") or meta.get("confidence") or 0.65)
 
@@ -100,13 +125,45 @@ class AlphaVsAdverseAnalyzer:
             pnls.append(pnl)
 
         n = len(data_points)
-        n_skipped_unscored = len(trades) - n
+        n_skipped_unscored = len(trades) - n - n_excluded_default
         if n < 3:
             return self._generate_insufficient_data_result(n)
 
         # 1. 統計的相関の算出 (Adverse Score vs PnL bp)
         corr_r, p_value, slope, intercept = self._calculate_linear_regression(adv_scores, pnls)
         spearman_rho = self._calculate_spearman(adv_scores, pnls)
+
+        # 2. ロバスト Capture Rate 算出 (CSR-539)
+        if raw_capture_rates:
+            cr_arr = np.array(raw_capture_rates)
+            p10, p25, p50, p75, p90 = np.percentile(cr_arr, [10, 25, 50, 75, 90])
+            lo_w, hi_w = np.percentile(cr_arr, [1, 99])
+            wins = np.clip(cr_arr, lo_w, hi_w)
+            capture_stats = {
+                "valid_cr_count": len(raw_capture_rates),
+                "denominator_near_zero_count": near_zero_div_count,
+                "raw_mean_pct": round(float(np.mean(cr_arr)), 2),
+                "winsorized_mean_pct": round(float(np.mean(wins)), 2),
+                "median_capture_p50": round(float(p50), 2),
+                "p10": round(float(p10), 2),
+                "p25": round(float(p25), 2),
+                "p50": round(float(p50), 2),
+                "p75": round(float(p75), 2),
+                "p90": round(float(p90), 2),
+            }
+        else:
+            capture_stats = {
+                "valid_cr_count": 0,
+                "denominator_near_zero_count": near_zero_div_count,
+                "raw_mean_pct": 0.0,
+                "winsorized_mean_pct": 0.0,
+                "median_capture_p50": 0.0,
+                "p10": 0.0,
+                "p25": 0.0,
+                "p50": 0.0,
+                "p75": 0.0,
+                "p90": 0.0,
+            }
 
         # 2. 3軸 4象限マトリクス (Signal × Adverse)
         quadrants = self._calculate_quadrants(data_points)
@@ -142,6 +199,8 @@ class AlphaVsAdverseAnalyzer:
             "updated_at": datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST"),
             "total_completed_trades": n,
             "n_skipped_unscored": n_skipped_unscored,
+            "excluded_default_count": n_excluded_default,
+            "robust_capture_rate": capture_stats,
             "correlation_analysis": {
                 "pearson_r": round(corr_r, 3),
                 "spearman_rho": round(spearman_rho, 3),
@@ -203,62 +262,41 @@ class AlphaVsAdverseAnalyzer:
         return res
 
     def _calculate_linear_regression(self, x: List[float], y: List[float]) -> Tuple[float, float, float, float]:
-        """Pearson r, **two-sided** p-value, slope, intercept.
-
-        CSR-535: 旧「擬似p」`1/(1+t^2/df)` は正規Pearson pではない（r≈-0.28 で p≈0.92 になりうる誤表示）。
-        両側対立仮説 H1: r ≠ 0。大標本は Fisher z → 正規近似。
+        """Pearson r, two-sided p-value, slope, intercept via scipy.stats.pearsonr.
+        
+        CSR-539: standard two-sided test prevents bogus p>0.9 on negative correlations.
         """
         n = len(x)
         if n < 3:
             return 0.0, 1.0, 0.0, 0.0
 
-        mean_x = sum(x) / n
-        mean_y = sum(y) / n
-
-        num = sum((x[i] - mean_x) * (y[i] - mean_y) for i in range(n))
-        den_x = sum((x[i] - mean_x) ** 2 for i in range(n))
-        den_y = sum((y[i] - mean_y) ** 2 for i in range(n))
-
-        if den_x == 0 or den_y == 0:
-            return 0.0, 1.0, 0.0, mean_y
-
-        r = num / math.sqrt(den_x * den_y)
-        # numerical clamp
-        r = max(-0.999999, min(0.999999, r))
-        slope = num / den_x
-        intercept = mean_y - slope * mean_x
-
-        # Fisher z transform → two-sided normal p (valid for moderate |r|, n>=10)
-        z = 0.5 * math.log((1.0 + r) / (1.0 - r))
-        se = 1.0 / math.sqrt(max(1.0, n - 3))
-        z_stat = abs(z) / se
-        # erfc tail: P(|Z| > z_stat) = erfc(z_stat / sqrt(2))
-        p_val = math.erfc(z_stat / math.sqrt(2.0))
-        # floor for JSON readability; true tiny p stays very small
-        if p_val < 1e-300:
-            p_val = 0.0
-
-        return r, p_val, slope, intercept
+        try:
+            res = pearsonr(x, y, alternative="two-sided")
+            r = float(res.statistic)
+            p_val = float(res.pvalue) if not np.isnan(res.pvalue) else 1.0
+            mean_x = float(np.mean(x))
+            mean_y = float(np.mean(y))
+            var_x = float(np.var(x, ddof=0))
+            if var_x > 1e-12:
+                slope = float(np.cov(x, y)[0, 1] / var_x)
+            else:
+                slope = 0.0
+            intercept = mean_y - slope * mean_x
+            return r, p_val, slope, intercept
+        except Exception:
+            return 0.0, 1.0, 0.0, 0.0
 
     def _calculate_spearman(self, x: List[float], y: List[float]) -> float:
-        """Spearman rho 順位相関係数"""
+        """Spearman rho via scipy.stats.spearmanr(alternative='two-sided')."""
         n = len(x)
         if n < 2:
             return 0.0
-
-        def rank_data(arr):
-            indexed = sorted(enumerate(arr), key=lambda item: item[1])
-            ranks = [0] * len(arr)
-            for r, (idx, _) in enumerate(indexed):
-                ranks[idx] = r + 1
-            return ranks
-
-        rx = rank_data(x)
-        ry = rank_data(y)
-
-        d_sq = sum((rx[i] - ry[i]) ** 2 for i in range(n))
-        rho = 1.0 - (6.0 * d_sq) / (n * (n ** 2 - 1))
-        return rho
+        try:
+            res = spearmanr(x, y, alternative="two-sided")
+            rho = float(res.statistic)
+            return rho if not np.isnan(rho) else 0.0
+        except Exception:
+            return 0.0
 
     def _generate_insufficient_data_result(self, count: int) -> Dict[str, Any]:
         return {

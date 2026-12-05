@@ -6,7 +6,11 @@ import json
 import urllib.request
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional, List
-from dotenv import load_dotenv
+try:
+    from dotenv import load_dotenv
+except ImportError:  # system python3 may lack python-dotenv
+    def load_dotenv(*_a, **_k):  # type: ignore[misc]
+        return False
 
 if sys.platform == "win32":
     try:

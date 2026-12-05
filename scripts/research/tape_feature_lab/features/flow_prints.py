@@ -32,12 +32,8 @@ def compute_flow_prints(chunk: TapeChunk) -> Dict[str, np.ndarray]:
     out: Dict[str, np.ndarray] = {}
     for tag, w in WINS.items():
         sq = rolling_sum(signed_q, w)
-        bq = rolling_sum(buy_q, w)
-        aq = rolling_sum(sell_q, w)
         sn = rolling_sum(signed_n, w)
-        tot = bq + aq
-        imb = np.divide(sq, tot, out=np.zeros_like(sq), where=tot > 1e-12)
+        # print_imbalance_* retired: Stage1 OOS-identical duplicate of print_signed_qty_*
         out[f"print_signed_qty_{tag}"] = sq
         out[f"print_signed_cnt_{tag}"] = sn
-        out[f"print_imbalance_{tag}"] = imb
     return out

@@ -54,7 +54,9 @@ WEBHOOKS_CFG = ROOT / "data" / "config" / "discord_webhooks.json"
 
 PURGE_TRIG_MIN = 10
 PURGE_BAD_SKIP_PCT = 20.0
-AB_N_MIN = 25
+# Phase C: do not AUTO_AB_ROLLBACK before N>=30 on new ContEV epoch
+AB_N_MIN = 30
+min_n_for_rollback = AB_N_MIN
 AB_CUM_DELTA_CUT = -30.0
 
 LANE_A_FROZEN = ("MS1x2_PROT",)
@@ -269,11 +271,43 @@ def _atomic_write_json(path: Path, doc: Dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
+def _load_critic_rejected_ids(
+    rejected_path: Path | None = None,
+) -> set:
+    """Load critic-rejected rule ids (pin exception still honors this gate)."""
+    path = rejected_path or (ROOT / "data" / "audit" / "critic_rejected_rules.json")
+    ids: set = set()
+    if not path.exists():
+        return ids
+    try:
+        rej = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return ids
+    if isinstance(rej, dict):
+        rr = rej.get("rejected_rules", rej)
+        if isinstance(rr, dict):
+            ids = {str(k) for k in rr.keys()}
+        elif isinstance(rr, list):
+            ids = {str(r.get("rule_id")) for r in rr if isinstance(r, dict) and r.get("rule_id")}
+    elif isinstance(rej, list):
+        ids = {str(r.get("rule_id")) for r in rej if isinstance(r, dict) and r.get("rule_id")}
+    return ids
+
+
 def purge_losing_shadow_rules(
     cf: Dict[str, Any],
     rules_path: Path = ACTIVE_RULES,
+    *,
+    critic_rejected_path: Path | None = None,
 ) -> List[Dict[str, Any]]:
-    """Disable SHADOW rules with Trig>=10 and (Saved<0 or BadSkip%>20)."""
+    """Disable SHADOW rules with Trig>=10 and (Saved<0 or BadSkip%>20).
+
+    Pin protection (Phase A):
+      Rules with ``shadow_lane_pin: true`` are NEVER AUTO_PURGED / disabled here
+      (InventoryHazard observe instruments must survive CF losses).
+      Exception: if rule_id is present in critic_rejected_rules.json, the pin is
+      not protected and the rule may be disabled like any other rule.
+    """
     _assert_gov()
     actions: List[Dict[str, Any]] = []
     if not rules_path.exists():
@@ -284,6 +318,8 @@ def purge_losing_shadow_rules(
     assert gl.get("WIRE") == "NO"
     assert int(gl.get("ENFORCE", 1)) == 0
     assert gl.get("AUTO_APPLY_LIVE") is False
+
+    critic_rejected_ids = _load_critic_rejected_ids(critic_rejected_path)
 
     lose_ids = set()
     for r in cf.get("rules") or []:
@@ -296,17 +332,29 @@ def purge_losing_shadow_rules(
     changed = False
     for rule in doc.get("active_rules") or []:
         rid = str(rule.get("rule_id") or "")
-        if rid in lose_ids and rule.get("enabled", True):
-            rule["enabled"] = False
-            rule["status"] = "AUTO_PURGED_3H"
-            rule["purged_at_jst"] = _now().isoformat()
-            rule["purge_reason"] = {
-                "trig_min": PURGE_TRIG_MIN,
-                "saved_bp_lt": 0.0,
-                "bad_skip_pct_gt": PURGE_BAD_SKIP_PCT,
-            }
-            changed = True
-            actions.append({"action": "AUTO_PURGED_3H", "rule_id": rid})
+        if not (rid in lose_ids and rule.get("enabled", True)):
+            continue
+        # Pin protect unless critic-rejected
+        if bool(rule.get("shadow_lane_pin")) and rid not in critic_rejected_ids:
+            actions.append(
+                {
+                    "action": "PIN_PROTECTED_SKIP_PURGE",
+                    "rule_id": rid,
+                    "reason": "shadow_lane_pin=true",
+                }
+            )
+            continue
+        rule["enabled"] = False
+        rule["status"] = "AUTO_PURGED_3H"
+        rule["purged_at_jst"] = _now().isoformat()
+        rule["purge_reason"] = {
+            "trig_min": PURGE_TRIG_MIN,
+            "saved_bp_lt": 0.0,
+            "bad_skip_pct_gt": PURGE_BAD_SKIP_PCT,
+            "critic_rejected": rid in critic_rejected_ids,
+        }
+        changed = True
+        actions.append({"action": "AUTO_PURGED_3H", "rule_id": rid})
 
     if changed:
         doc["updated_at_jst"] = _now().isoformat()
@@ -386,14 +434,15 @@ def maybe_ab_rollback(
     lut_path: Path = LUT_PATH,
     epoch_path: Path = EPOCH_PATH,
 ) -> Optional[Dict[str, Any]]:
-    """If N>=25 and Cum Δbp <= -30 → disable Lane-B treatments."""
+    """If N>=min_n_for_rollback (30) and Cum Δbp <= -30 → disable Lane-B treatments."""
     _assert_gov()
     n = int(ab.get("n_cum") or ab.get("n") or 0)
     cum = float(ab.get("cum_delta_bp") or 0.0)
+    gate = int(min_n_for_rollback)
     # Prefer cum; if cum N small, fall back to 3h window N/delta
-    n_use = n if n >= AB_N_MIN else int(ab.get("n") or 0)
-    delta_use = cum if n >= AB_N_MIN else float(ab.get("delta_bp_3h") or 0.0)
-    if n_use >= AB_N_MIN and delta_use <= AB_CUM_DELTA_CUT:
+    n_use = n if n >= gate else int(ab.get("n") or 0)
+    delta_use = cum if n >= gate else float(ab.get("delta_bp_3h") or 0.0)
+    if n_use >= gate and delta_use <= AB_CUM_DELTA_CUT:
         detail = reset_lut_treatment_modules(lut_path=lut_path, epoch_path=epoch_path)
         return {
             "action": "AUTO_AB_ROLLBACK_3H",

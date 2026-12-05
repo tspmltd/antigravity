@@ -29,8 +29,10 @@ FEATURE_KEYS = (
     "er_filtered_flow_sym",
     "high_base_reaccel_long",
     "overheat_stall_rev",
+    "overheat_stall_rev_short",
 )
 LONG_ONLY = ("er_filtered_flow_long", "high_base_reaccel_long")
+SHORT_ONLY = ("overheat_stall_rev_short",)
 
 
 def _base_chunk(n: int = 12000, seed: int = 5) -> TapeChunk:
@@ -191,6 +193,35 @@ class TestProverbSetups(unittest.TestCase):
         self.assertTrue(np.all(np.isin(arr, [-1.0, 0.0, 1.0])))
         # expect short reverse fire
         self.assertGreater(int(np.count_nonzero(arr < 0)), 0)
+        short = out["overheat_stall_rev_short"]
+        self.assertTrue(np.all(short <= 0.0))
+        self.assertTrue(np.all(np.isin(short, [-1.0, 0.0])))
+        self.assertGreater(int(np.count_nonzero(short < 0)), 0)
+
+    def test_overheat_stall_rev_short_never_long(self) -> None:
+        n = BASE_15M + W_5M + W_30S + 500
+        chunk = _base_chunk(n)
+        i0 = BASE_15M + W_5M + 20
+        base = float(chunk.mid[i0 - W_5M])
+        # down-move then stall → long reverse candidate on symmetric feature
+        chunk.mid[i0 - W_5M : i0] = base * (1.0 - np.linspace(0, 0.0025, W_5M))
+        chunk.mid[i0:] = chunk.mid[i0 - 1]
+        chunk.print_buy_qty[:] = 0.05
+        chunk.print_sell_qty[:] = 0.05
+        j0 = i0 + W_30S
+        chunk.print_buy_qty[j0 : j0 + W_10S] = 0.02
+        chunk.print_sell_qty[j0 : j0 + W_10S] = 0.001
+        chunk.bb = chunk.mid - 50
+        chunk.ba = chunk.mid + 50
+        out = compute_proverb_setups(chunk)
+        sym = out["overheat_stall_rev"]
+        short = out["overheat_stall_rev_short"]
+        self.assertTrue(np.all(short <= 0.0))
+        self.assertEqual(int(np.count_nonzero(short > 0)), 0)
+        # if symmetric fires long, short-only stays 0 there
+        long_idx = np.flatnonzero(sym > 0)
+        if long_idx.size:
+            self.assertTrue(np.all(short[long_idx] == 0.0))
 
     def test_causal_prefix(self) -> None:
         n = BASE_15M + W_60S + 300
@@ -227,6 +258,8 @@ class TestProverbSetups(unittest.TestCase):
         out = compute_proverb_setups(chunk)
         for k in LONG_ONLY:
             self.assertTrue(np.all(out[k] >= 0.0), msg=k)
+        for k in SHORT_ONLY:
+            self.assertTrue(np.all(out[k] <= 0.0), msg=k)
 
 
 if __name__ == "__main__":

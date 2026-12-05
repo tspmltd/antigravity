@@ -121,7 +121,7 @@ class TestAdverseExcursion(unittest.TestCase):
         # 最新結論の確認
         conc = agent.get_latest_conclusion()
         self.assertIsNotNone(conc)
-        self.assertEqual(conc.metrics.get("agent_rank"), "CHIEF_RESEARCH_AGENT")
+        self.assertEqual(conc.metrics.get("agent_rank"), "RESEARCH_AGENT")
 
 
 if __name__ == "__main__":

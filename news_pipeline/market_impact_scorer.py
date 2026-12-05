@@ -52,6 +52,7 @@ class MarketImpactScorer:
     # 1. 基本点 (ニュース種別) - Xフォロワー増加に寄与する重要度順に再編
     BASE_SCORES = {
         "TOB": 75,             # プレミアム急騰期待・最高注目度
+        "倒産": 95,             # 大企業倒産等の緊急ニュース (土日も配信)
         "上場廃止": 85,         # 重大ニュース
         "監査不適正": 80,       # 企業不祥事
         "不祥事": 75,           # 特別調査委員会・粉飾疑義等
@@ -251,7 +252,9 @@ class MarketImpactScorer:
         if cls.is_noise_disclosure(title):
             return "事務的開示", None
 
-        # 1. 不祥事・監査不適正 (フォロワー注目度: 極高)
+        # 1. 緊急・倒産・不祥事・監査不適正 (フォロワー注目度: 極高 / 土日もX投稿可)
+        if any(k in title for k in ["倒産", "破産", "破綻", "民事再生", "会社更生", "特別清算"]):
+            return "倒産", "down"
         if any(k in title for k in ["不適正", "限定付", "意見不表明", "監査報告"]):
             return "監査不適正", "down"
         if any(k in title for k in ["内部統制報告書", "開示すべき重要な不備", "不備"]):
@@ -310,6 +313,8 @@ def get_title_prefix(event_type: str, direction: Optional[str] = None) -> str:
         return "💎【自社株買い速報】"
     if event_type == "TOB":
         return "🎯【TOB・公開買付速報】"
+    if event_type == "倒産":
+        return "🛑【緊急・倒産】"
     if event_type in ["不祥事", "監査不適正", "会計不正", "内部統制"]:
         return "🛑【緊急・重要開示】"
     if event_type in ["M&A", "大型M&A", "買収"]:
@@ -329,7 +334,7 @@ def get_hashtags(event_type: str) -> str:
         return "#日本株 #決算 #株クラ #適時開示"
     if event_type in ["TOB", "M&A", "大型M&A", "買収"]:
         return "#日本株 #TOB #買収 #株クラ"
-    if event_type in ["不祥事", "監査不適正", "会計不正", "内部統制", "上場廃止"]:
+    if event_type in ["倒産", "不祥事", "監査不適正", "会計不正", "内部統制", "上場廃止"]:
         return "#日本株 #適時開示 #株クラ"
     if "マクロ" in event_type:
         return "#米国株 #為替 #日経平均 #世界の株価"
@@ -372,7 +377,7 @@ def build_japan_post(ev: MarketEvent) -> Optional[str]:
         lines.append(f"📍要因：{ev.reason}")
 
     label = impact_label(ev.mis)
-    is_critical_type = ev.event_type in ["不祥事", "監査不適正", "会計不正", "上場廃止"] or label == "CRITICAL"
+    is_critical_type = ev.event_type in ["倒産", "不祥事", "監査不適正", "会計不正", "上場廃止"] or label == "CRITICAL"
     icon = "🛑" if is_critical_type else "⚠️"
 
     # OAS (機会スコア) が高得点の場合はアクセル表示を付与

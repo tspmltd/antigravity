@@ -670,7 +670,11 @@ class TestReconcileDesync(unittest.TestCase):
                 "size": 0.001,
             }
         )
-        n = r._drain_private_ws_fills()
+        # Isolate exactly-once claiming from the independent toxic-fill cleanup.
+        with patch.object(r, "_maybe_toxic_entry_cleanup", return_value=False), patch.object(
+            r, "_arm_tp_maker_rest"
+        ):
+            n = r._drain_private_ws_fills()
         self.assertEqual(n, 1)
         self.assertEqual(r.net, 1)
         self.assertEqual(r.private_ws_fills, 1)
@@ -686,7 +690,8 @@ class TestReconcileDesync(unittest.TestCase):
                 "size": 0.001,
             }
         )
-        self.assertEqual(r._drain_private_ws_fills(), 0)
+        with patch.object(r, "_maybe_toxic_entry_cleanup", return_value=False):
+            self.assertEqual(r._drain_private_ws_fills(), 0)
         self.assertEqual(r.net, 1)
 
     def test_private_ws_message_parse_execution_only(self):

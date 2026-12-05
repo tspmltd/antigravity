@@ -32,6 +32,11 @@ from antigravity.risk_guard.notifier import DiscordNotifier
 from news_pipeline.disclosure_dedup_engine import default_dedup_engine
 from news_pipeline.market_impact_scorer import MarketEvent
 from news_pipeline.opportunity_assessor import OpportunityAssessor
+from antigravity.quant_pipeline.schemas.news_event_schema import NewsEventRecord
+from antigravity.quant_pipeline.news_events_ingestion.news_lake_writer import NewsLakeWriter
+
+lake_writer = NewsLakeWriter()
+
 
 load_dotenv(override=True)
 logger = logging.getLogger("news_pipeline.edinet_sentinel")
@@ -214,7 +219,7 @@ class EdinetSentinel:
         link = item["link"]
         jst_time = datetime.now(JST).strftime("%H:%M:%S")
 
-        # 0. 東証TDnet x EDINET 重複判定
+        # 0. 東証TDnet x EDINET 重複判定 (Xのみ遮断。Discord通知は継続)
         is_dup, display_src, dedup_item = default_dedup_engine.check_and_register(
             source="EDINET",
             raw_title=raw,
@@ -222,10 +227,12 @@ class EdinetSentinel:
             link=link,
         )
         if is_dup:
-            logger.info(f"[EdinetSentinel] 🛡️ 東証/EDINET重複開示を検知したため、二重投稿をスキップします: {condensed} ({display_src})")
-            return False
-
-        logger.info(f"[EdinetSentinel] 🚀 新着開示検知: [{condensed}] ({raw[:30]}...) [Source: {display_src}]")
+            logger.info(
+                f"[EdinetSentinel] 🛡️ 重複開示のためX投稿のみスキップ (Discordは継続): "
+                f"{condensed} ({display_src})"
+            )
+        else:
+            logger.info(f"[EdinetSentinel] 🚀 新着開示検知: [{condensed}] ({raw[:30]}...) [Source: {display_src}]")
 
         # 防護連携文字列の算出
         is_tob = "TOB" in condensed or "買収" in condensed or "公開買付" in raw
@@ -242,9 +249,11 @@ class EdinetSentinel:
         )
         oas, oas_cat, oas_rat = OpportunityAssessor.calculate_oas(ev_dummy)
 
-        # 2. X (旧Twitter) へ投稿 (X-Agent 比率管理 & 画像付きアルファ発信、日次最大4件)
+        # 2. X (旧Twitter) へ投稿 — 重複時は送らない
         x_success = False
-        if self.enable_x_post and self.x_notifier.is_configured():
+        if is_dup:
+            logger.info("[EdinetSentinel] X投稿スキップ (同一開示の重複)")
+        elif self.enable_x_post and self.x_notifier.is_configured():
             if self.daily_x_count >= self.max_daily_x:
                 logger.info(f"[EdinetSentinel] 🛑 本日のEDINET X投稿上限({self.max_daily_x}件)に達したためスキップします")
             else:
@@ -278,7 +287,7 @@ class EdinetSentinel:
         else:
             logger.info("[EdinetSentinel] X投稿スキップ (未設定または無効)")
 
-        # 3. Discord へ直接送信
+        # 3. Discord へ直接送信 (重複・土日でも継続)
         discord_success = False
         if self.enable_discord:
             try:
@@ -311,6 +320,25 @@ class EdinetSentinel:
                 logger.info(f"[EdinetSentinel] 🛡️ クオンツ基盤へ大型開示ショック連携完了 ({condensed})")
             except Exception as e_shock:
                 logger.warning(f"[EdinetSentinel] クオンツショック連携スキップ: {e_shock}")
+
+        # 4. Research Lake への構造化書き込み (新規配線: Data Producer化)
+        try:
+            event_record = NewsEventRecord(
+                timestamp_ms=int(datetime.now(timezone.utc).timestamp() * 1000),
+                timestamp_iso=datetime.now(timezone.utc).isoformat(),
+                ingested_at=datetime.now(timezone.utc).isoformat(),
+                source="EDINET",
+                event_type="LARGE_DISCLOSURE" if ("TOB" in condensed or "買収" in condensed or "公開買付" in raw) else "OTHER",
+                symbols=[],
+                headline=raw,
+                macro_score=0.0,
+                impact_score=float(oas / 100.0) if oas else 0.0,
+                sentiment_score=0.0,
+                raw_metadata_json=json.dumps(item, ensure_ascii=False)
+            )
+            lake_writer.append_event(event_record)
+        except Exception as ex:
+            logger.error(f"[EdinetSentinel] Research Lake 保存エラー: {ex}")
 
         # キャッシュに追加
         self.posted_links.add(link)

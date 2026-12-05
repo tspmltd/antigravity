@@ -545,27 +545,30 @@ class StrategyProposer(BaseAgent):
             name = f"LlmGenerated_{strat_id}"
         else:
             # テーマに応じたサンプル戦略を選択
+            # CSR-540: より具体的なキーを先に判定（"micro" が Market Making / Micro Trend を同一コードへ潰していた）
             sample = None
             if theme:
                 t_lower = theme.lower()
-                if any(k in t_lower for k in ["micro", "微小", "classic mm"]):
-                    sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "MicroSpreadMMStrategy"), None)
-                elif any(k in t_lower for k in ["skew", "stoikov", "在庫", "skew mm"]):
-                    sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "InventorySkewMMStrategy"), None)
-                elif any(k in t_lower for k in ["grid", "グリッド", "range mm", "box"]):
-                    sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "GridMarketMakingStrategy"), None)
+                if any(k in t_lower for k in ["micro trend", "order flow", "マイクロトレンド"]):
+                    sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "MicroTrendOrderFlowStrategy"), None)
                 elif any(k in t_lower for k in ["spread capture", "cost-aware", "スプレッドキャプチャ"]):
                     sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "SpreadCaptureMMStrategy"), None)
-                elif any(k in t_lower for k in ["mm戦略", "market making", "mm"]):
-                    sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "MicroSpreadMMStrategy"), None)
-                elif any(k in t_lower for k in ["frend", "trend", "ema", "トレンド"]):
-                    sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "EmaTrendStrategy"), None)
+                elif any(k in t_lower for k in ["grid", "グリッド", "range mm", "box"]):
+                    sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "GridMarketMakingStrategy"), None)
+                elif any(k in t_lower for k in ["inventory", "skew", "stoikov", "在庫"]):
+                    sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "InventorySkewMMStrategy"), None)
+                elif any(k in t_lower for k in ["market making", "classic mm", "mm戦略"]) or t_lower.strip().startswith("mm"):
+                    sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "InventorySkewMMStrategy"), None)
                 elif any(k in t_lower for k in ["mean", "reversion", "rsi", "平均回帰", "オシレーター"]):
                     sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "RsiMeanReversionStrategy"), None)
                 elif any(k in t_lower for k in ["breakout", "donchian", "turtle", "ブレイク"]):
                     sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "DonchianBreakoutStrategy"), None)
-                elif any(k in t_lower for k in ["momentum", "macd", "モメンタム"]):
+                elif any(k in t_lower for k in ["momentum", "macd", "モメンタム", "spike"]):
                     sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "MacdVolumeMomentumStrategy"), None)
+                elif any(k in t_lower for k in ["trend", "ema", "トレンド"]):
+                    sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "EmaTrendStrategy"), None)
+                elif any(k in t_lower for k in ["micro", "微小", "micro spread"]):
+                    sample = next((s for s in SAMPLE_STRATEGIES if s["name"] == "MicroSpreadMMStrategy"), None)
 
             if sample is None:
                 sample = SAMPLE_STRATEGIES[(self.strategy_counter - 1) % len(SAMPLE_STRATEGIES)]
@@ -580,12 +583,26 @@ class StrategyProposer(BaseAgent):
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(code)
 
+        # Extract default parameters from generated class if present (best-effort)
+        parameters: Dict[str, Any] = {}
+        try:
+            import re
+            m = re.search(r"default_params\s*=\s*\{([^}]*)\}", code, re.S)
+            if m:
+                # leave empty; parameter_hash uses runtime strategy.parameters when available
+                parameters = {}
+        except Exception:
+            parameters = {}
+
         return {
             "strategy_id": strat_id,
             "name": name,
+            "strategy_name": name,
+            "theme": theme or "",
             "version": "v1.0",
             "file_path": file_path,
             "code": code,
             "hypothesis": hypothesis,
+            "parameters": parameters,
             "iteration": 1,
         }

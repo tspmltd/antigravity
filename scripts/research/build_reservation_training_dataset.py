@@ -1,3 +1,10 @@
+
+WIRE = "NO"
+ENFORCE = 0
+LIVE = "OFF"
+AUTO_APPLY = False
+assert WIRE == "NO" and ENFORCE == 0 and LIVE == "OFF" and AUTO_APPLY is False, "GOVERNANCE_VIOLATION"
+
 """
 scripts/research/build_reservation_training_dataset.py
 CSR-579 / CSR-649 準拠: 教師ラベル生成 & 損失アトリビューション集計スクリプト (Phase 1)

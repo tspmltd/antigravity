@@ -118,9 +118,10 @@ class MarketDataIngestion:
         return snap
 
     def _fetch_json(self, url: str) -> Any:
-        req = urllib.request.Request(url, headers={"User-Agent": "Antigravity Quant Ingest"})
-        with urllib.request.urlopen(req, timeout=3) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+        # Shared public REST budget (DRYRUN prefers WS; this path is fallback only).
+        from .public_rest_gate import fetch_public_json
+
+        return fetch_public_json(url, timeout=3.0, user_agent="Antigravity Quant Ingest")
 
     @staticmethod
     def _book_map(levels: List[Dict[str, Any]]) -> Dict[float, float]:

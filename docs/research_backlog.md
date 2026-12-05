@@ -1,7 +1,5 @@
 # Research Backlog — Tape Feature Discovery Queue
 
-> **Before proposing or re-queueing hypotheses:** read [`docs/findings.md`](findings.md) (confirmed ADOPTED / REJECTED facts). Do not re-propose patterns already marked REJECTED there.
-
 ## Queue
 
 - id=`TF_20261124_kansan_no_short_trend_900_maker_patient` | status=`fail` | feat=`kansan_no_short_trend` | note=`maker_patient h=900 N=22 med=2.1260482954074567 L3=-9.86959618327134 PF=2.202166099598581 p=0.10810123253956333 pass=False`
@@ -236,6 +234,41 @@
 - id=`TF_20261201_overheat_stall_rev_600_maker_patient_wide` | status=`fail` | feat=`overheat_stall_rev` | note=`maker_patient_wide h=600 N=8 med=15.425110167456545 L3=-53.90946625008227 PF=1.5838442498294911 p=0.29401280162789084 pass=False`
 - id=`TF_20261201_overheat_stall_rev_600_maker_repeg_wide` | status=`fail` | feat=`overheat_stall_rev` | note=`maker_repeg_wide h=600 N=8 med=15.425110167456545 L3=-53.90946625008227 PF=1.5838442498294911 p=0.29401280162789084 pass=False`
 - id=`TF_20261201_overheat_stall_rev_600_taker_entry_maker_exit` | status=`fail` | feat=`overheat_stall_rev` | note=`taker_entry_maker_exit h=600 N=54 med=5.579080018744477 L3=13.562295759563227 PF=1.2798948213381998 p=0.21360614156140484 pass=False`
+- id=`TF_20261202_auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA_1200_maker_exit_pfill_repeg_wide` | status=`fail` | feat=`auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA` | note=`maker_exit_pfill_repeg_wide h=1200 N=16 med=5.789440542207998 L3=-24.57343960626008 PF=1.5884237669296153 p=0.25578667500316526 pass=False`
+- id=`TF_20261202_auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA_1200_maker_patient` | status=`fail` | feat=`auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA` | note=`maker_patient h=1200 N=20 med=5.789440542207998 L3=-56.09228145485856 PF=1.080216756146458 p=0.44185068003210504 pass=False`
+- id=`TF_20261202_auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA_1200_maker_patient_wide` | status=`fail` | feat=`auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA` | note=`maker_patient_wide h=1200 N=16 med=5.789440542207998 L3=-50.5764923926242 PF=1.2229461200266063 p=0.38166616946605614 pass=False`
+- id=`TF_20261202_auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA_1200_maker_repeg_wide` | status=`fail` | feat=`auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA` | note=`maker_repeg_wide h=1200 N=16 med=5.789440542207998 L3=-50.5764923926242 PF=1.2229461200266063 p=0.38166616946605614 pass=False`
+- id=`TF_20261202_auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA_1200_taker_entry_maker_exit` | status=`fail` | feat=`auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA` | note=`taker_entry_maker_exit h=1200 N=51 med=-3.6948452771328184 L3=-267.57392893366307 PF=0.6908606153320009 p=0.8703585033305905 pass=False`
+- id=`TF_20261202_auto_whale_imb_60s_gt__hour_sin_gt_signed_cdA_900_maker_exit_pfill_repeg_wide` | status=`fail` | feat=`auto_whale_imb_60s_gt__hour_sin_gt_signed_cdA` | note=`maker_exit_pfill_repeg_wide h=900 N=8 med=24.383008544890306 L3=43.621753916185156 PF=6.167131811070727 p=0.02665425262632287 pass=False`
+- id=`TF_20261202_auto_whale_imb_60s_gt__hour_sin_gt_signed_cdA_900_maker_patient` | status=`fail` | feat=`auto_whale_imb_60s_gt__hour_sin_gt_signed_cdA` | note=`maker_patient h=900 N=8 med=24.383008544890306 L3=56.24460612800041 PF=9.414569787034063 p=0.012590941712470475 pass=False`
+- id=`TF_20261202_auto_whale_imb_60s_gt__hour_sin_gt_signed_cdA_900_maker_patient_wide` | status=`fail` | feat=`auto_whale_imb_60s_gt__hour_sin_gt_signed_cdA` | note=`maker_patient_wide h=900 N=8 med=24.383008544890306 L3=43.621753916185156 PF=6.167131811070727 p=0.02665425262632287 pass=False`
+- id=`TF_20261202_auto_whale_imb_60s_gt__hour_sin_gt_signed_cdA_900_maker_repeg_wide` | status=`fail` | feat=`auto_whale_imb_60s_gt__hour_sin_gt_signed_cdA` | note=`maker_repeg_wide h=900 N=8 med=24.383008544890306 L3=43.621753916185156 PF=6.167131811070727 p=0.02665425262632287 pass=False`
+- id=`TF_20261202_auto_whale_imb_60s_gt__hour_sin_gt_signed_cdA_900_taker_entry_maker_exit` | status=`fail` | feat=`auto_whale_imb_60s_gt__hour_sin_gt_signed_cdA` | note=`taker_entry_maker_exit h=900 N=25 med=9.15431137530512 L3=-46.39922024650153 PF=1.3028321900907702 p=0.2863513837182261 pass=False`
+- id=`TF_20261202_bollinger_band_reentry_600_maker_exit_pfill_repeg_wide` | status=`pass_stage2` | feat=`bollinger_band_reentry` | note=`maker_exit_pfill_repeg_wide h=600 N=34 med=6.751975198803082 L3=124.37568434259242 PF=2.596617031600247 p=0.024610181277962946 pass=True`
+- id=`TF_20261202_bollinger_band_reentry_600_maker_patient` | status=`fail` | feat=`bollinger_band_reentry` | note=`maker_patient h=600 N=38 med=4.0913960250000505 L3=47.81419674399592 PF=1.8510222443876512 p=0.07479651928939034 pass=False`
+- id=`TF_20261202_bollinger_band_reentry_600_maker_patient_wide` | status=`pass_stage2` | feat=`bollinger_band_reentry` | note=`maker_patient_wide h=600 N=34 med=6.751975198803082 L3=124.37568434259242 PF=2.596617031600247 p=0.024610181277962946 pass=True`
+- id=`TF_20261202_bollinger_band_reentry_600_maker_repeg_wide` | status=`pass_stage2` | feat=`bollinger_band_reentry` | note=`maker_repeg_wide h=600 N=34 med=6.751975198803082 L3=124.84973059879474 PF=2.5989065618395446 p=0.024445443863622955 pass=True`
+- id=`TF_20261202_bollinger_band_reentry_600_taker_entry_maker_exit` | status=`fail` | feat=`bollinger_band_reentry` | note=`taker_entry_maker_exit h=600 N=100 med=3.2814336216402262 L3=-3.9148586379253913 PF=1.2848019113349318 p=0.16604422770773858 pass=False`
+- id=`TF_20261202_overheat_stall_rev_10m_1200_maker_exit_pfill_repeg_wide` | status=`fail` | feat=`overheat_stall_rev_10m` | note=`maker_exit_pfill_repeg_wide h=1200 N=3 med=14.103074860716172 L3=0.0 PF=inf p=0.12742895089146208 pass=False`
+- id=`TF_20261202_overheat_stall_rev_10m_1200_maker_patient` | status=`fail` | feat=`overheat_stall_rev_10m` | note=`maker_patient h=1200 N=3 med=14.103074860716172 L3=0.0 PF=inf p=0.12742895089146208 pass=False`
+- id=`TF_20261202_overheat_stall_rev_10m_1200_maker_patient_wide` | status=`fail` | feat=`overheat_stall_rev_10m` | note=`maker_patient_wide h=1200 N=3 med=14.103074860716172 L3=0.0 PF=inf p=0.12742895089146208 pass=False`
+- id=`TF_20261202_overheat_stall_rev_10m_1200_maker_repeg_wide` | status=`fail` | feat=`overheat_stall_rev_10m` | note=`maker_repeg_wide h=1200 N=3 med=14.103074860716172 L3=0.0 PF=inf p=0.12742895089146208 pass=False`
+- id=`TF_20261202_overheat_stall_rev_10m_1200_taker_entry_maker_exit` | status=`fail` | feat=`overheat_stall_rev_10m` | note=`taker_entry_maker_exit h=1200 N=28 med=1.1587988380177576 L3=-81.45888137692027 PF=1.2983911803884176 p=0.27555093781065415 pass=False`
+- id=`TF_20261202_overheat_stall_rev_1200_maker_exit_pfill_repeg_wide` | status=`fail` | feat=`overheat_stall_rev` | note=`maker_exit_pfill_repeg_wide h=1200 N=4 med=10.120331080681446 L3=-39.11771865949018 PF=2.0817584205312603 p=0.3210503047444413 pass=False`
+- id=`TF_20261202_overheat_stall_rev_1200_maker_patient` | status=`fail` | feat=`overheat_stall_rev` | note=`maker_patient h=1200 N=4 med=10.120331080681446 L3=-23.855725584102395 PF=3.4135889065405065 p=0.23679012525478818 pass=False`
+- id=`TF_20261202_overheat_stall_rev_1200_maker_patient_wide` | status=`fail` | feat=`overheat_stall_rev` | note=`maker_patient_wide h=1200 N=4 med=10.120331080681446 L3=-39.11771865949018 PF=2.0817584205312603 p=0.3210503047444413 pass=False`
+- id=`TF_20261202_overheat_stall_rev_1200_maker_repeg_wide` | status=`fail` | feat=`overheat_stall_rev` | note=`maker_repeg_wide h=1200 N=4 med=10.120331080681446 L3=-39.11771865949018 PF=2.0817584205312603 p=0.3210503047444413 pass=False`
+- id=`TF_20261202_overheat_stall_rev_1200_taker_entry_maker_exit` | status=`fail` | feat=`overheat_stall_rev` | note=`taker_entry_maker_exit h=1200 N=31 med=-3.4251080831639045 L3=-78.12958903283489 PF=1.3487359826003122 p=0.24089293228891823 pass=False`
+- id=`TF_20261202_overheat_stall_rev_short_60_maker_exit_pfill_repeg_wide` | status=`fail` | feat=`overheat_stall_rev_short` | note=`maker_exit_pfill_repeg_wide h=60 N=2 med=20.518813574042397 L3=0.0 PF=inf p=0.21897997893542182 pass=False`
+- id=`TF_20261202_overheat_stall_rev_short_60_maker_patient` | status=`fail` | feat=`overheat_stall_rev_short` | note=`maker_patient h=60 N=2 med=20.518813574042397 L3=0.0 PF=inf p=0.21897997893542182 pass=False`
+- id=`TF_20261202_overheat_stall_rev_short_60_maker_patient_wide` | status=`fail` | feat=`overheat_stall_rev_short` | note=`maker_patient_wide h=60 N=2 med=20.518813574042397 L3=0.0 PF=inf p=0.21897997893542182 pass=False`
+- id=`TF_20261202_overheat_stall_rev_short_60_maker_repeg_wide` | status=`fail` | feat=`overheat_stall_rev_short` | note=`maker_repeg_wide h=60 N=2 med=20.518813574042397 L3=0.0 PF=inf p=0.21897997893542182 pass=False`
+- id=`TF_20261202_overheat_stall_rev_short_60_taker_entry_maker_exit` | status=`fail` | feat=`overheat_stall_rev_short` | note=`taker_entry_maker_exit h=60 N=28 med=3.005802433338754 L3=-27.92664484537447 PF=1.3651934462468465 p=0.2599281123874936 pass=False`
+- id=`TF_20261203_auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA_1200_maker_exit_pfill_repeg_wide` | status=`fail` | feat=`auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA` | note=`maker_exit_pfill_repeg_wide h=1200 N=15 med=13.47060862801246 L3=-53.97419344749855 PF=1.8047118771636865 p=0.19623849846780045 pass=False`
+- id=`TF_20261203_auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA_1200_maker_patient` | status=`fail` | feat=`auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA` | note=`maker_patient h=1200 N=16 med=3.43270244752236 L3=-64.11558906849248 PF=1.8611735145933024 p=0.19488742657807245 pass=False`
+- id=`TF_20261203_auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA_1200_maker_patient_wide` | status=`fail` | feat=`auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA` | note=`maker_patient_wide h=1200 N=15 med=13.47060862801246 L3=-53.97419344749855 PF=1.8047118771636865 p=0.19623849846780045 pass=False`
+- id=`TF_20261203_auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA_1200_maker_repeg_wide` | status=`fail` | feat=`auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA` | note=`maker_repeg_wide h=1200 N=15 med=13.47060862801246 L3=-53.97419344749855 PF=1.8047118771636865 p=0.19623849846780045 pass=False`
+- id=`TF_20261203_auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA_1200_taker_entry_maker_exit` | status=`fail` | feat=`auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA` | note=`taker_entry_maker_exit h=1200 N=60 med=-10.451846507635544 L3=-336.2942161787543 PF=0.8155512159307868 p=0.7394276644576013 pass=False`
 - id=`TF_S1_20261124_071139_book_ask_depth5_chg_3s` | status=`fail` | feat=`book_ask_depth5_chg_3s` | note=`h=300 N=103308 med=-1.431337918185318 L3=-151246.33762602418 PF=0.841345357757689 pass=False`
 - id=`TF_S1_20261124_071139_book_bid_depth5_chg_3s` | status=`fail` | feat=`book_bid_depth5_chg_3s` | note=`h=300 N=103271 med=-1.3329500092879796 L3=-132094.6272170173 PF=0.8601115513794546 pass=False`
 - id=`TF_S1_20261124_071139_book_depth_imbalance` | status=`fail` | feat=`book_depth_imbalance` | note=`h=300 N=106780 med=-1.7777932107339296 L3=-137408.21195628383 PF=0.8579782417997804 pass=False`
@@ -2197,12 +2230,455 @@
 - id=`TF_S1_20261201_192051_vacuum_snapback` | status=`fail` | feat=`vacuum_snapback` | note=`h=10 N=59 med=-1.5356407851441547 L3=-149.7684401993551 PF=0.4751594936297621 pass=False`
 - id=`TF_S1_20261201_192051_vwap_overheat_combo` | status=`fail` | feat=`vwap_overheat_combo` | note=`h=600 N=535 med=-0.41843037247745585 L3=-676.4053112547547 PF=0.92622395509821 pass=False`
 - id=`TF_S1_20261201_192051_whale_flow_10s` | status=`fail` | feat=`whale_flow_10s` | note=`h=30 N=58 med=-0.5650614873808797 L3=-53.485591766399274 PF=0.9480861356089657 pass=False`
+- id=`TF_S1_20261202_072158_auto_print_rate_10s_gt__vwap_dev_1m_gt_signed_cdA` | status=`fail` | feat=`auto_print_rate_10s_gt__vwap_dev_1m_gt_signed_cdA` | note=`h=120 N=482 med=-1.6905546714871607 L3=42.07080830736916 PF=1.0696877283386346 pass=False`
+- id=`TF_S1_20261202_072158_auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA` | status=`fail` | feat=`auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA` | note=`h=900 N=367 med=0.4771895795534056 L3=2471.879555311988 PF=1.6668747439834357 pass=False`
+- id=`TF_S1_20261202_072158_auto_whale_imb_60s_gt__depth_ask_d10s_lt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__depth_ask_d10s_lt_signed_cdA` | note=`h=120 N=32 med=2.242950916801594 L3=85.20579333528156 PF=2.4101012083979727 pass=False`
+- id=`TF_S1_20261202_072158_auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA` | note=`h=1200 N=343 med=2.6157159539075066 L3=2503.4648186697386 PF=2.525057904305025 pass=False`
+- id=`TF_S1_20261202_072158_auto_whale_imb_60s_gt__hour_sin_gt_signed_cdA` | status=`pass_stage1` | feat=`auto_whale_imb_60s_gt__hour_sin_gt_signed_cdA` | note=`h=600 N=325 med=3.0900170720119613 L3=2829.3493925156517 PF=2.3321871153845173 pass=True`
+- id=`TF_S1_20261202_072158_auto_whale_imb_60s_gt__l1_skew_gt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__l1_skew_gt_signed_cdA` | note=`h=1200 N=939 med=-2.32161566731783 L3=-137.48853320433818 PF=1.0203242028559973 pass=False`
+- id=`TF_S1_20261202_072158_auto_whale_imb_60s_gt__l1_skew_lt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__l1_skew_lt_signed_cdA` | note=`h=1200 N=942 med=-2.664657423209853 L3=993.2639887243381 PF=1.114753317614404 pass=False`
+- id=`TF_S1_20261202_072158_auto_whale_imb_60s_gt__micro_skew_bp_abs_gt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__micro_skew_bp_abs_gt_signed_cdA` | note=`h=600 N=26 med=4.301370868129979 L3=87.2792318553694 PF=2.21935508343351 pass=False`
+- id=`TF_S1_20261202_072158_auto_whale_imb_60s_gt__spread_bp_gt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__spread_bp_gt_signed_cdA` | note=`h=1200 N=1436 med=-3.1560340426928484 L3=479.82739104159356 PF=1.044902279611666 pass=False`
+- id=`TF_S1_20261202_072158_auto_whale_imb_60s_gt__spread_bp_lt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__spread_bp_lt_signed_cdA` | note=`h=1200 N=75 med=-2.2142743723541174 L3=-83.53774406498893 PF=1.1230153098795657 pass=False`
+- id=`TF_S1_20261202_072158_bar_breakdown_1m` | status=`fail` | feat=`bar_breakdown_1m` | note=`h=1200 N=47 med=3.6234574898346086 L3=47.58662285070102 PF=1.4743926698718965 pass=False`
+- id=`TF_S1_20261202_072158_bollinger_band_reentry` | status=`fail` | feat=`bollinger_band_reentry` | note=`h=600 N=171 med=-0.7804070785129714 L3=-193.35841661317443 PF=1.0441899128926915 pass=False`
+- id=`TF_S1_20261202_072158_book_absorb_rev` | status=`fail` | feat=`book_absorb_rev` | note=`h=120 N=511 med=-0.6884079521024459 L3=-583.518089959294 PF=0.7789088675280922 pass=False`
+- id=`TF_S1_20261202_072158_book_ask_depth5_chg_3s` | status=`fail` | feat=`book_ask_depth5_chg_3s` | note=`h=300 N=624540 med=-1.4721528422254124 L3=-909663.1659045939 PF=0.7958151583319346 pass=False`
+- id=`TF_S1_20261202_072158_book_bid_depth5_chg_3s` | status=`fail` | feat=`book_bid_depth5_chg_3s` | note=`h=1200 N=619476 med=-1.4255517815019236 L3=-917777.7320640892 PF=0.8880893138705688 pass=False`
+- id=`TF_S1_20261202_072158_book_depth_imbalance` | status=`fail` | feat=`book_depth_imbalance` | note=`h=10 N=647904 med=-1.5005342765951002 L3=-996523.0972903589 PF=0.2514909285093635 pass=False`
+- id=`TF_S1_20261202_072158_book_replenish_proxy_3s` | status=`fail` | feat=`book_replenish_proxy_3s` | note=`h=1200 N=433079 med=-1.2611469598369651 L3=6894.454355415498 PF=1.0013855199758352 pass=False`
+- id=`TF_S1_20261202_072158_book_sweep_3s` | status=`fail` | feat=`book_sweep_3s` | note=`h=120 N=181 med=-0.24040820850778677 L3=83.72391693047823 PF=1.3307395534332198 pass=False`
+- id=`TF_S1_20261202_072158_book_wall_vanish_3s` | status=`fail` | feat=`book_wall_vanish_3s` | note=`h=1200 N=531473 med=-1.252726167750673 L3=105344.78599124444 PF=1.0161539365355723 pass=False`
+- id=`TF_S1_20261202_072158_breakout_flow_300s` | status=`fail` | feat=`breakout_flow_300s` | note=`h=30 N=296 med=-0.857068583547165 L3=-234.34310750391313 PF=0.7826849000410585 pass=False`
+- id=`TF_S1_20261202_072158_breakout_flow_60s` | status=`fail` | feat=`breakout_flow_60s` | note=`h=120 N=607 med=-0.8026934831740414 L3=-289.64438559101654 PF=0.9748006085762652 pass=False`
+- id=`TF_S1_20261202_072158_breakout_flow_900s` | status=`fail` | feat=`breakout_flow_900s` | note=`h=30 N=162 med=-0.78552824898734 L3=-131.04082539557385 PF=0.8097766514690448 pass=False`
+- id=`TF_S1_20261202_072158_er_filtered_flow_long` | status=`fail` | feat=`er_filtered_flow_long` | note=`h=10 N=100 med=-0.8837205004316377 L3=-98.4543731391114 PF=0.7305331732486691 pass=False`
+- id=`TF_S1_20261202_072158_er_filtered_flow_sym` | status=`fail` | feat=`er_filtered_flow_sym` | note=`h=10 N=192 med=-0.7619007764199726 L3=-129.19419853072907 PF=0.7486115438876019 pass=False`
+- id=`TF_S1_20261202_072158_first_pullback_1m` | status=`fail` | feat=`first_pullback_1m` | note=`h=10 N=46 med=-2.171352592063217 L3=-74.67454322339722 PF=0.43899646231044837 pass=False`
+- id=`TF_S1_20261202_072158_flow_accel_10s` | status=`fail` | feat=`flow_accel_10s` | note=`h=300 N=98 med=2.717971692924548 L3=-20.27360706840949 PF=1.2008595183626345 pass=False`
+- id=`TF_S1_20261202_072158_flow_burst_3s` | status=`fail` | feat=`flow_burst_3s` | note=`h=10 N=7 med=3.1242283824546835 L3=-0.8683984635744295 PF=4.255732650742298 pass=False`
+- id=`TF_S1_20261202_072158_high_base_reaccel_long` | status=`fail` | feat=`high_base_reaccel_long` | note=`h=1200 N=279 med=-2.239194288762587 L3=236.8944440717646 PF=1.178360527468901 pass=False`
+- id=`TF_S1_20261202_072158_kansan_no_short_trend` | status=`fail` | feat=`kansan_no_short_trend` | note=`h=10 N=275 med=-0.8055763001022291 L3=-158.10607643123856 PF=0.7537113439402653 pass=False`
+- id=`TF_S1_20261202_072158_micro_skew_bp` | status=`fail` | feat=`micro_skew_bp` | note=`h=10 N=647935 med=-1.5 L3=-975915.9864800846 PF=0.25854867452065333 pass=False`
+- id=`TF_S1_20261202_072158_mid_realized_vol_10s` | status=`fail` | feat=`mid_realized_vol_10s` | note=`h=1200 N=636008 med=-1.1495520062618687 L3=198852.1177346205 PF=1.0255041187068532 pass=False`
+- id=`TF_S1_20261202_072158_mid_realized_vol_2s` | status=`fail` | feat=`mid_realized_vol_2s` | note=`h=1200 N=552317 med=-1.0996701488648504 L3=134357.56469297732 PF=1.019626216364529 pass=False`
+- id=`TF_S1_20261202_072158_mid_realized_vol_60s` | status=`fail` | feat=`mid_realized_vol_60s` | note=`h=1200 N=637396 med=-1.1592925285476374 L3=191956.33385022523 PF=1.0245793793539268 pass=False`
+- id=`TF_S1_20261202_072158_mid_ret_1s_bp` | status=`fail` | feat=`mid_ret_1s_bp` | note=`h=60 N=291356 med=-1.364160512483649 L3=-373357.1567636255 PF=0.6361249957706301 pass=False`
+- id=`TF_S1_20261202_072158_multi_tf_trend_agree` | status=`fail` | feat=`multi_tf_trend_agree` | note=`h=30 N=446 med=-0.778006304544028 L3=-155.7469192966483 PF=0.947157585300833 pass=False`
+- id=`TF_S1_20261202_072158_overheat_stall_rev` | status=`pass_stage1` | feat=`overheat_stall_rev` | note=`h=1200 N=68 med=4.843484312637409 L3=299.54146853856946 PF=1.7981460411473826 pass=True`
+- id=`TF_S1_20261202_072158_overheat_stall_rev_10m` | status=`pass_stage1` | feat=`overheat_stall_rev_10m` | note=`h=1200 N=58 med=7.043582937589821 L3=408.7990176051641 PF=2.184782987470374 pass=True`
+- id=`TF_S1_20261202_072158_overheat_stall_rev_short` | status=`fail` | feat=`overheat_stall_rev_short` | note=`h=1200 N=38 med=5.002498128745762 L3=167.71074325696443 PF=2.0623789712629037 pass=False`
+- id=`TF_S1_20261202_072158_print_signed_cnt_10s` | status=`fail` | feat=`print_signed_cnt_10s` | note=`h=120 N=172990 med=-1.5015543826021662 L3=-213492.42284870413 PF=0.7766182907517682 pass=False`
+- id=`TF_S1_20261202_072158_print_signed_cnt_1s` | status=`fail` | feat=`print_signed_cnt_1s` | note=`h=120 N=20299 med=-1.0275522296145463 L3=-13188.460337331377 PF=0.8831453170698939 pass=False`
+- id=`TF_S1_20261202_072158_print_signed_cnt_3s` | status=`fail` | feat=`print_signed_cnt_3s` | note=`h=120 N=59308 med=-1.169483306732538 L3=-49490.23040473763 PF=0.8495054364208312 pass=False`
+- id=`TF_S1_20261202_072158_print_signed_qty_10s` | status=`fail` | feat=`print_signed_qty_10s` | note=`h=1200 N=180301 med=-1.955394213535984 L3=-220540.1053696385 PF=0.915805032670143 pass=False`
+- id=`TF_S1_20261202_072158_print_signed_qty_1s` | status=`fail` | feat=`print_signed_qty_1s` | note=`h=10 N=21246 med=-1.0562058136078285 L3=-17214.14448429033 PF=0.6227692621819966 pass=False`
+- id=`TF_S1_20261202_072158_print_signed_qty_3s` | status=`fail` | feat=`print_signed_qty_3s` | note=`h=10 N=62056 med=-1.1930340794387697 L3=-61123.95222425864 PF=0.5502845569705236 pass=False`
+- id=`TF_S1_20261202_072158_pv_divergence_1m` | status=`fail` | feat=`pv_divergence_1m` | note=`h=10 N=40 med=-1.5917507275745462 L3=-66.32745273482314 PF=0.26897890131327074 pass=False`
+- id=`TF_S1_20261202_072158_regime_flow_10s` | status=`fail` | feat=`regime_flow_10s` | note=`h=30 N=224 med=-0.9378726546291052 L3=-248.76335055382378 PF=0.7475706056327076 pass=False`
+- id=`TF_S1_20261202_072158_regime_flow_1s` | status=`fail` | feat=`regime_flow_1s` | note=`h=120 N=147 med=-0.6664993150821685 L3=21.909325064619708 PF=1.2196554544923888 pass=False`
+- id=`TF_S1_20261202_072158_regime_flow_3s` | status=`fail` | feat=`regime_flow_3s` | note=`h=10 N=210 med=-0.843933532609063 L3=-83.35110883730295 PF=0.9291554431946137 pass=False`
+- id=`TF_S1_20261202_072158_rsi_extreme_stall` | status=`fail` | feat=`rsi_extreme_stall` | note=`h=600 N=226 med=0.9945651348260203 L3=67.06590413441359 PF=1.2089520230089137 pass=False`
+- id=`TF_S1_20261202_072158_spike_abs_1s_bp` | status=`fail` | feat=`spike_abs_1s_bp` | note=`h=1200 N=286666 med=-1.1790659582962322 L3=24241.85870311545 PF=1.0069741469609956 pass=False`
+- id=`TF_S1_20261202_072158_spike_continuation_score` | status=`fail` | feat=`spike_continuation_score` | note=`h=600 N=23185 med=-1.3517039219369444 L3=-38091.49627619632 PF=0.7647012489810947 pass=False`
+- id=`TF_S1_20261202_072158_spike_reversion_score` | status=`fail` | feat=`spike_reversion_score` | note=`h=1200 N=21261 med=-1.1791444732996617 L3=-23493.27090280886 PF=0.888048013328298 pass=False`
+- id=`TF_S1_20261202_072158_spread_bp` | status=`fail` | feat=`spread_bp` | note=`h=1200 N=641985 med=-1.3470765798549222 L3=106005.68945737778 PF=1.013456824351644 pass=False`
+- id=`TF_S1_20261202_072158_spread_compression_break_long` | status=`fail` | feat=`spread_compression_break_long` | note=`h=60 N=92 med=-1.11460935872004 L3=-64.49559239520305 PF=1.1090578295145717 pass=False`
+- id=`TF_S1_20261202_072158_spread_heal_flow_10s` | status=`fail` | feat=`spread_heal_flow_10s` | note=`h=1200 N=326 med=0.877809127204332 L3=157.1729396973534 PF=1.1116494236541636 pass=False`
+- id=`TF_S1_20261202_072158_squeeze_breakout_15m` | status=`fail` | feat=`squeeze_breakout_15m` | note=`h=900 N=38 med=4.754742898694975 L3=28.206786250721933 PF=1.7230793534209292 pass=False`
+- id=`TF_S1_20261202_072158_squeeze_breakout_5m` | status=`fail` | feat=`squeeze_breakout_5m` | note=`h=30 N=60 med=-1.0380216364551949 L3=-114.65169608807489 PF=0.5011292016796898 pass=False`
+- id=`TF_S1_20261202_072158_surge_pullback_10s` | status=`fail` | feat=`surge_pullback_10s` | note=`h=10 N=266 med=-1.6703667192433147 L3=-468.3093613502996 PF=0.24796992364249423 pass=False`
+- id=`TF_S1_20261202_072158_surge_pullback_20s` | status=`fail` | feat=`surge_pullback_20s` | note=`h=10 N=259 med=-1.4901949000991914 L3=-416.6847121831148 PF=0.2882999716008262 pass=False`
+- id=`TF_S1_20261202_072158_taker_trend_10s` | status=`fail` | feat=`taker_trend_10s` | note=`h=10 N=228 med=-0.8430233630919017 L3=-131.18278766385922 PF=0.7643496561346701 pass=False`
+- id=`TF_S1_20261202_072158_taker_trend_10s_sp2` | status=`fail` | feat=`taker_trend_10s_sp2` | note=`h=10 N=195 med=-0.8737400813112625 L3=-160.85574989355638 PF=0.6521946088488902 pass=False`
+- id=`TF_S1_20261202_072158_taker_trend_10s_vr20_imb85` | status=`fail` | feat=`taker_trend_10s_vr20_imb85` | note=`h=10 N=298 med=-0.7539404279006163 L3=-144.66858174702378 PF=0.789654924186356 pass=False`
+- id=`TF_S1_20261202_072158_taker_trend_10s_vr20_imb85_long` | status=`fail` | feat=`taker_trend_10s_vr20_imb85_long` | note=`h=1200 N=161 med=-4.317503752344299 L3=11.945111656054564 PF=1.155727960725075 pass=False`
+- id=`TF_S1_20261202_072158_taker_trend_10s_vr20_imb85_short` | status=`fail` | feat=`taker_trend_10s_vr20_imb85_short` | note=`h=10 N=163 med=-0.8055763001022291 L3=-90.71885132595892 PF=0.7909254759016777 pass=False`
+- id=`TF_S1_20261202_072158_taker_trend_10s_vr25_imb80` | status=`fail` | feat=`taker_trend_10s_vr25_imb80` | note=`h=10 N=329 med=-0.7037114456465675 L3=-106.36506328063062 PF=0.8827367134608888 pass=False`
+- id=`TF_S1_20261202_072158_taker_trend_15s_vr25_imb80` | status=`fail` | feat=`taker_trend_15s_vr25_imb80` | note=`h=10 N=251 med=-0.9694373870950959 L3=-147.11331614429895 PF=0.735970938574388 pass=False`
+- id=`TF_S1_20261202_072158_vacuum_snapback` | status=`fail` | feat=`vacuum_snapback` | note=`h=10 N=64 med=-0.7933573543103661 L3=-151.24889258041088 PF=0.43369703530995446 pass=False`
+- id=`TF_S1_20261202_072158_vwap_overheat_combo` | status=`fail` | feat=`vwap_overheat_combo` | note=`h=600 N=513 med=0.7325270769505923 L3=550.7713759364276 PF=1.2042280052414482 pass=False`
+- id=`TF_S1_20261202_072158_whale_flow_10s` | status=`fail` | feat=`whale_flow_10s` | note=`h=30 N=55 med=-0.8470549842213709 L3=-59.99031232333621 PF=0.8821403935769153 pass=False`
+- id=`TF_S1_20261202_191733_auto_print_rate_10s_gt__vwap_dev_1m_gt_signed_cdA` | status=`fail` | feat=`auto_print_rate_10s_gt__vwap_dev_1m_gt_signed_cdA` | note=`h=1200 N=358 med=-0.523335049664028 L3=1519.9214507094018 PF=1.3890487052384575 pass=False`
+- id=`TF_S1_20261202_191733_auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA` | status=`fail` | feat=`auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA` | note=`h=900 N=273 med=2.2590424271854284 L3=2626.841713467325 PF=2.0388386014456312 pass=False`
+- id=`TF_S1_20261202_191733_auto_whale_imb_60s_gt__depth_ask_d10s_lt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__depth_ask_d10s_lt_signed_cdA` | note=`h=30 N=28 med=1.3174439583070625 L3=-43.7655255285559 PF=1.1883585809263209 pass=False`
+- id=`TF_S1_20261202_191733_auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA` | status=`pass_stage1` | feat=`auto_whale_imb_60s_gt__hour_cos_lt_signed_cdA` | note=`h=1200 N=679 med=1.7559750932016338 L3=2942.6107013882993 PF=1.7371683747223081 pass=True`
+- id=`TF_S1_20261202_191733_auto_whale_imb_60s_gt__l1_skew_gt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__l1_skew_gt_signed_cdA` | note=`h=1200 N=878 med=0.571072048915658 L3=2667.3633127905964 PF=1.3394962032209738 pass=False`
+- id=`TF_S1_20261202_191733_auto_whale_imb_60s_gt__l1_skew_lt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__l1_skew_lt_signed_cdA` | note=`h=1200 N=925 med=0.03443046143917394 L3=2701.353032440818 PF=1.3380901951549495 pass=False`
+- id=`TF_S1_20261202_191733_auto_whale_imb_60s_gt__micro_skew_bp_abs_gt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__micro_skew_bp_abs_gt_signed_cdA` | note=`h=900 N=22 med=6.004609507520565 L3=-22.322862371285083 PF=1.8948770867722051 pass=False`
+- id=`TF_S1_20261202_191733_auto_whale_imb_60s_gt__spread_bp_gt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__spread_bp_gt_signed_cdA` | note=`h=1200 N=1285 med=-0.3477616785343238 L3=3016.8979594985994 PF=1.246739462728454 pass=False`
+- id=`TF_S1_20261202_191733_auto_whale_imb_60s_gt__spread_bp_lt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__spread_bp_lt_signed_cdA` | note=`h=1200 N=97 med=4.667164568889611 L3=808.3051458283855 PF=2.6560630288429667 pass=False`
+- id=`TF_S1_20261202_191733_bar_breakdown_1m` | status=`fail` | feat=`bar_breakdown_1m` | note=`h=120 N=47 med=1.1802774333794845 L3=-11.038275689431643 PF=1.5783794650579008 pass=False`
+- id=`TF_S1_20261202_191733_bollinger_band_reentry` | status=`pass_stage1` | feat=`bollinger_band_reentry` | note=`h=600 N=147 med=2.891421289042163 L3=407.09616634687023 PF=1.6467071305590408 pass=True`
+- id=`TF_S1_20261202_191733_book_absorb_rev` | status=`fail` | feat=`book_absorb_rev` | note=`h=600 N=525 med=-0.490540028571433 L3=-446.67795146400397 PF=0.9490898392845629 pass=False`
+- id=`TF_S1_20261202_191733_book_ask_depth5_chg_3s` | status=`fail` | feat=`book_ask_depth5_chg_3s` | note=`h=1200 N=606799 med=-1.3404139364594256 L3=-858763.6739066553 PF=0.8807217806951148 pass=False`
+- id=`TF_S1_20261202_191733_book_bid_depth5_chg_3s` | status=`fail` | feat=`book_bid_depth5_chg_3s` | note=`h=600 N=609353 med=-1.5290230284010384 L3=-891333.087676715 PF=0.837849062251493 pass=False`
+- id=`TF_S1_20261202_191733_book_depth_imbalance` | status=`fail` | feat=`book_depth_imbalance` | note=`h=30 N=631693 med=-1.5 L3=-964144.9403108221 PF=0.42911361529471687 pass=False`
+- id=`TF_S1_20261202_191733_book_replenish_proxy_3s` | status=`fail` | feat=`book_replenish_proxy_3s` | note=`h=1200 N=464806 med=-0.6975829232545382 L3=613825.6703573954 PF=1.1288100873588005 pass=False`
+- id=`TF_S1_20261202_191733_book_sweep_3s` | status=`fail` | feat=`book_sweep_3s` | note=`h=10 N=146 med=-0.5311642307153038 L3=-71.63585510882825 PF=0.8947594183464409 pass=False`
+- id=`TF_S1_20261202_191733_book_wall_vanish_3s` | status=`fail` | feat=`book_wall_vanish_3s` | note=`h=1200 N=541175 med=-0.538482735136702 L3=859588.4130604351 PF=1.155298068601528 pass=False`
+- id=`TF_S1_20261202_191733_breakout_flow_300s` | status=`fail` | feat=`breakout_flow_300s` | note=`h=30 N=270 med=-0.44103248539323714 L3=-99.5346771007911 PF=0.9767950668442331 pass=False`
+- id=`TF_S1_20261202_191733_breakout_flow_60s` | status=`fail` | feat=`breakout_flow_60s` | note=`h=120 N=549 med=-0.42221430965846074 L3=-211.24845571756035 PF=0.9995202107976919 pass=False`
+- id=`TF_S1_20261202_191733_breakout_flow_900s` | status=`fail` | feat=`breakout_flow_900s` | note=`h=30 N=148 med=-0.78552824898734 L3=-57.2275081387554 PF=1.047802429881962 pass=False`
+- id=`TF_S1_20261202_191733_er_filtered_flow_long` | status=`fail` | feat=`er_filtered_flow_long` | note=`h=10 N=95 med=-1.2147994892892198 L3=-93.93349127672283 PF=0.7005026039305488 pass=False`
+- id=`TF_S1_20261202_191733_er_filtered_flow_sym` | status=`fail` | feat=`er_filtered_flow_sym` | note=`h=30 N=179 med=-0.9378215559289543 L3=-138.74107998841475 PF=0.8588957286765868 pass=False`
+- id=`TF_S1_20261202_191733_first_pullback_1m` | status=`fail` | feat=`first_pullback_1m` | note=`h=10 N=46 med=-1.4403010934544405 L3=-72.86332595071755 PF=0.3258767028114233 pass=False`
+- id=`TF_S1_20261202_191733_flow_accel_10s` | status=`fail` | feat=`flow_accel_10s` | note=`h=10 N=86 med=-0.8430233630919017 L3=-103.41397622478625 PF=0.5634279989741301 pass=False`
+- id=`TF_S1_20261202_191733_flow_burst_3s` | status=`fail` | feat=`flow_burst_3s` | note=`h=10 N=5 med=1.1806256817274203 L3=-12.164578226953047 PF=2.4974185267621465 pass=False`
+- id=`TF_S1_20261202_191733_high_base_reaccel_long` | status=`fail` | feat=`high_base_reaccel_long` | note=`h=1200 N=277 med=-2.371619744734056 L3=444.3435458675044 PF=1.2625623062992557 pass=False`
+- id=`TF_S1_20261202_191733_kansan_no_short_trend` | status=`fail` | feat=`kansan_no_short_trend` | note=`h=10 N=264 med=-0.8201897568288353 L3=-161.14125778636506 PF=0.7591586067446027 pass=False`
+- id=`TF_S1_20261202_191733_micro_skew_bp` | status=`fail` | feat=`micro_skew_bp` | note=`h=10 N=631805 med=-1.5 L3=-962375.8434670087 PF=0.22313122698057586 pass=False`
+- id=`TF_S1_20261202_191733_mid_realized_vol_10s` | status=`fail` | feat=`mid_realized_vol_10s` | note=`h=1200 N=622644 med=-0.33983458405511024 L3=1137755.0171294576 PF=1.1792620412881596 pass=False`
+- id=`TF_S1_20261202_191733_mid_realized_vol_2s` | status=`fail` | feat=`mid_realized_vol_2s` | note=`h=1200 N=541464 med=-0.27684530307818633 L3=995985.8738564531 PF=1.1803921165608586 pass=False`
+- id=`TF_S1_20261202_191733_mid_realized_vol_60s` | status=`fail` | feat=`mid_realized_vol_60s` | note=`h=1200 N=623816 med=-0.3326162228609071 L3=1141601.1850258685 PF=1.1797582379643252 pass=False`
+- id=`TF_S1_20261202_191733_mid_ret_1s_bp` | status=`fail` | feat=`mid_ret_1s_bp` | note=`h=60 N=335741 med=-1.3379046565614032 L3=-424676.5958810775 PF=0.6096688963266151 pass=False`
+- id=`TF_S1_20261202_191733_multi_tf_trend_agree` | status=`fail` | feat=`multi_tf_trend_agree` | note=`h=30 N=403 med=-0.6449680142439986 L3=-159.6512568902936 PF=0.9376916972013697 pass=False`
+- id=`TF_S1_20261202_191733_overheat_stall_rev` | status=`pass_stage1` | feat=`overheat_stall_rev` | note=`h=60 N=45 med=3.177024062321597 L3=30.549321020980003 PF=1.5754145888643922 pass=True`
+- id=`TF_S1_20261202_191733_overheat_stall_rev_10m` | status=`pass_stage1` | feat=`overheat_stall_rev_10m` | note=`h=1200 N=39 med=6.967348120257556 L3=62.01618719630534 PF=1.675863667904318 pass=True`
+- id=`TF_S1_20261202_191733_overheat_stall_rev_short` | status=`pass_stage1` | feat=`overheat_stall_rev_short` | note=`h=60 N=30 med=4.504450895340259 L3=21.211644487647604 PF=1.9236205008829743 pass=True`
+- id=`TF_S1_20261202_191733_print_signed_cnt_10s` | status=`fail` | feat=`print_signed_cnt_10s` | note=`h=10 N=153479 med=-1.4150589633226158 L3=-204299.5592971842 PF=0.3551483731219764 pass=False`
+- id=`TF_S1_20261202_191733_print_signed_cnt_1s` | status=`fail` | feat=`print_signed_cnt_1s` | note=`h=30 N=17696 med=-0.9125798163672522 L3=-13237.20748529493 PF=0.74038701672017 pass=False`
+- id=`TF_S1_20261202_191733_print_signed_cnt_3s` | status=`fail` | feat=`print_signed_cnt_3s` | note=`h=30 N=51699 med=-1.0914306312442825 L3=-51136.76247931061 PF=0.6620844408518998 pass=False`
+- id=`TF_S1_20261202_191733_print_signed_qty_10s` | status=`fail` | feat=`print_signed_qty_10s` | note=`h=30 N=160766 med=-1.3482264607745214 L3=-212886.1619928375 PF=0.5424786931264146 pass=False`
+- id=`TF_S1_20261202_191733_print_signed_qty_1s` | status=`fail` | feat=`print_signed_qty_1s` | note=`h=30 N=18543 med=-1.0216215300804894 L3=-15754.282194139558 PF=0.7099593144809083 pass=False`
+- id=`TF_S1_20261202_191733_print_signed_qty_3s` | status=`fail` | feat=`print_signed_qty_3s` | note=`h=30 N=54181 med=-1.1820744530847427 L3=-56948.12064423302 PF=0.6448330938318226 pass=False`
+- id=`TF_S1_20261202_191733_pv_divergence_1m` | status=`fail` | feat=`pv_divergence_1m` | note=`h=30 N=38 med=-1.433413582281824 L3=-71.27584740668925 PF=0.612225241909793 pass=False`
+- id=`TF_S1_20261202_191733_regime_flow_10s` | status=`fail` | feat=`regime_flow_10s` | note=`h=30 N=226 med=-0.6853772956598585 L3=-206.13281784377338 PF=0.787443553913276 pass=False`
+- id=`TF_S1_20261202_191733_regime_flow_1s` | status=`fail` | feat=`regime_flow_1s` | note=`h=60 N=155 med=-0.2969323460651949 L3=20.547664623162575 PF=1.3746534145289138 pass=False`
+- id=`TF_S1_20261202_191733_regime_flow_3s` | status=`fail` | feat=`regime_flow_3s` | note=`h=120 N=207 med=-1.1115172366569155 L3=-98.63384421218993 PF=1.0941176080429968 pass=False`
+- id=`TF_S1_20261202_191733_rsi_extreme_stall` | status=`fail` | feat=`rsi_extreme_stall` | note=`h=60 N=230 med=-0.16287614255325467 L3=-68.82633676396372 PF=1.0440586625898165 pass=False`
+- id=`TF_S1_20261202_191733_spike_abs_1s_bp` | status=`fail` | feat=`spike_abs_1s_bp` | note=`h=1200 N=330946 med=-0.8589736682744026 L3=365014.2057794415 PF=1.1062722499101503 pass=False`
+- id=`TF_S1_20261202_191733_spike_continuation_score` | status=`fail` | feat=`spike_continuation_score` | note=`h=1200 N=121103 med=-1.597558704401823 L3=-114758.28208851215 PF=0.9107123175449402 pass=False`
+- id=`TF_S1_20261202_191733_spike_reversion_score` | status=`fail` | feat=`spike_reversion_score` | note=`h=300 N=124339 med=-1.451561483295717 L3=-179568.96978870666 PF=0.7747284234577185 pass=False`
+- id=`TF_S1_20261202_191733_spread_bp` | status=`fail` | feat=`spread_bp` | note=`h=1200 N=625855 med=-0.40596674067218896 L3=1130301.015673038 PF=1.1776570546008485 pass=False`
+- id=`TF_S1_20261202_191733_spread_compression_break_long` | status=`fail` | feat=`spread_compression_break_long` | note=`h=30 N=97 med=-0.762959549676109 L3=-124.16890003669764 PF=0.7398544037778984 pass=False`
+- id=`TF_S1_20261202_191733_spread_heal_flow_10s` | status=`fail` | feat=`spread_heal_flow_10s` | note=`h=120 N=301 med=-0.776233728601707 L3=-171.93822725513385 PF=0.9703358810508882 pass=False`
+- id=`TF_S1_20261202_191733_squeeze_breakout_15m` | status=`fail` | feat=`squeeze_breakout_15m` | note=`h=30 N=29 med=0.8441001704623083 L3=-9.787965637207215 PF=1.6649082262322383 pass=False`
+- id=`TF_S1_20261202_191733_squeeze_breakout_5m` | status=`fail` | feat=`squeeze_breakout_5m` | note=`h=10 N=44 med=-1.0194482098572328 L3=-56.98790990361185 PF=0.48221102387082415 pass=False`
+- id=`TF_S1_20261202_191733_surge_pullback_10s` | status=`fail` | feat=`surge_pullback_10s` | note=`h=10 N=248 med=-1.7389180444156807 L3=-453.91351415254746 PF=0.2026215715146733 pass=False`
+- id=`TF_S1_20261202_191733_surge_pullback_20s` | status=`fail` | feat=`surge_pullback_20s` | note=`h=30 N=244 med=-1.4276801922191573 L3=-385.894960015876 PF=0.49029847045902897 pass=False`
+- id=`TF_S1_20261202_191733_taker_trend_10s` | status=`fail` | feat=`taker_trend_10s` | note=`h=10 N=227 med=-0.8348032135554415 L3=-165.84597296078567 PF=0.7104297095702312 pass=False`
+- id=`TF_S1_20261202_191733_taker_trend_10s_sp2` | status=`fail` | feat=`taker_trend_10s_sp2` | note=`h=10 N=204 med=-0.877623016400269 L3=-173.63302690515357 PF=0.6438914871442223 pass=False`
+- id=`TF_S1_20261202_191733_taker_trend_10s_vr20_imb85` | status=`fail` | feat=`taker_trend_10s_vr20_imb85` | note=`h=10 N=286 med=-0.7539404279006163 L3=-156.55300857283146 PF=0.7832890451354801 pass=False`
+- id=`TF_S1_20261202_191733_taker_trend_10s_vr20_imb85_long` | status=`fail` | feat=`taker_trend_10s_vr20_imb85_long` | note=`h=1200 N=147 med=-3.4399344426646152 L3=-75.0395383236555 PF=1.137144048526367 pass=False`
+- id=`TF_S1_20261202_191733_taker_trend_10s_vr20_imb85_short` | status=`fail` | feat=`taker_trend_10s_vr20_imb85_short` | note=`h=10 N=159 med=-0.8348032135554415 L3=-120.83532221093965 PF=0.743675671791196 pass=False`
+- id=`TF_S1_20261202_191733_taker_trend_10s_vr25_imb80` | status=`fail` | feat=`taker_trend_10s_vr25_imb80` | note=`h=10 N=318 med=-0.6638751907657456 L3=-133.7816708240078 PF=0.8452754221024936 pass=False`
+- id=`TF_S1_20261202_191733_taker_trend_15s_vr25_imb80` | status=`fail` | feat=`taker_trend_15s_vr25_imb80` | note=`h=10 N=242 med=-0.973315768946732 L3=-200.03716706547036 PF=0.6286715909843061 pass=False`
+- id=`TF_S1_20261202_191733_vacuum_snapback` | status=`fail` | feat=`vacuum_snapback` | note=`h=10 N=51 med=-1.2739705769200051 L3=-89.93310511499577 PF=0.5777889987921758 pass=False`
+- id=`TF_S1_20261202_191733_vwap_overheat_combo` | status=`fail` | feat=`vwap_overheat_combo` | note=`h=1200 N=435 med=6.074673143480032 L3=655.3394175042388 PF=1.190533489603151 pass=False`
+- id=`TF_S1_20261202_191733_whale_flow_10s` | status=`fail` | feat=`whale_flow_10s` | note=`h=600 N=43 med=-0.1078968762143242 L3=-50.20208682324281 PF=1.3352701770384907 pass=False`
+- id=`TF_S1_20261203_071911_auto_print_rate_10s_gt__vwap_dev_1m_gt_signed_cdA` | status=`fail` | feat=`auto_print_rate_10s_gt__vwap_dev_1m_gt_signed_cdA` | note=`h=60 N=252 med=-1.1232516278167342 L3=175.24874232480522 PF=1.284040542641044 pass=False`
+- id=`TF_S1_20261203_071911_auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA` | status=`pass_stage1` | feat=`auto_print_rate_10s_gt__vwap_dev_1m_lt_signed_cdA` | note=`h=1200 N=197 med=2.4322380189964066 L3=2272.5810887959046 PF=2.0667617901320394 pass=True`
+- id=`TF_S1_20261203_071911_auto_whale_imb_60s_gt__micro_skew_bp_abs_gt_signed_cdA` | status=`fail` | feat=`auto_whale_imb_60s_gt__micro_skew_bp_abs_gt_signed_cdA` | note=`h=10 N=16 med=1.3330676655742801 L3=-19.550857558441756 PF=1.0549980272318302 pass=False`
+- id=`TF_S1_20261203_071911_bar_breakdown_1m` | status=`fail` | feat=`bar_breakdown_1m` | note=`h=120 N=35 med=2.391950425321143 L3=-36.50761623355677 PF=1.291702681117097 pass=False`
+- id=`TF_S1_20261203_071911_bollinger_band_reentry` | status=`fail` | feat=`bollinger_band_reentry` | note=`h=600 N=123 med=3.8681725443939463 L3=330.49252170105194 PF=1.8030696650825884 pass=False`
+- id=`TF_S1_20261203_071911_book_absorb_rev` | status=`fail` | feat=`book_absorb_rev` | note=`h=300 N=447 med=-1.26277845808159 L3=-530.5644755345268 PF=0.8635730667133955 pass=False`
+- id=`TF_S1_20261203_071911_book_ask_depth5_chg_3s` | status=`fail` | feat=`book_ask_depth5_chg_3s` | note=`h=1200 N=501465 med=-1.3691029169189435 L3=-713916.9821724813 PF=0.8705352391942895 pass=False`
+- id=`TF_S1_20261203_071911_book_bid_depth5_chg_3s` | status=`fail` | feat=`book_bid_depth5_chg_3s` | note=`h=1200 N=501261 med=-1.4029743622138402 L3=-720203.2510461604 PF=0.8693935704615203 pass=False`
+- id=`TF_S1_20261203_071911_book_depth_imbalance` | status=`fail` | feat=`book_depth_imbalance` | note=`h=1200 N=517735 med=-1.2135796003207908 L3=-730889.1838906136 PF=0.8707639860971885 pass=False`
+- id=`TF_S1_20261203_071911_book_replenish_proxy_3s` | status=`fail` | feat=`book_replenish_proxy_3s` | note=`h=1200 N=392074 med=-1.847652269765613 L3=-385972.4507007613 PF=0.9080889230139648 pass=False`
+- id=`TF_S1_20261203_071911_book_sweep_3s` | status=`fail` | feat=`book_sweep_3s` | note=`h=10 N=118 med=-0.7566639614466424 L3=-98.48989450087078 PF=0.6795611812642072 pass=False`
+- id=`TF_S1_20261203_071911_book_wall_vanish_3s` | status=`fail` | feat=`book_wall_vanish_3s` | note=`h=1200 N=451207 med=-1.7738334460483955 L3=-411165.3283097366 PF=0.9149140555850185 pass=False`
+- id=`TF_S1_20261203_071911_breakout_flow_300s` | status=`fail` | feat=`breakout_flow_300s` | note=`h=30 N=213 med=-0.7567358250835692 L3=-137.41257397264314 PF=0.8967242912639929 pass=False`
+- id=`TF_S1_20261203_071911_breakout_flow_60s` | status=`fail` | feat=`breakout_flow_60s` | note=`h=120 N=440 med=-0.4330017140026503 L3=-365.5412373142383 PF=0.9216474897012848 pass=False`
+- id=`TF_S1_20261203_071911_breakout_flow_900s` | status=`fail` | feat=`breakout_flow_900s` | note=`h=30 N=118 med=-0.78552824898734 L3=-59.007760725818 PF=1.053840569864971 pass=False`
+- id=`TF_S1_20261203_071911_er_filtered_flow_long` | status=`fail` | feat=`er_filtered_flow_long` | note=`h=10 N=81 med=-0.9215838420946653 L3=-89.70747437508768 PF=0.6494697712702889 pass=False`
+- id=`TF_S1_20261203_071911_er_filtered_flow_sym` | status=`fail` | feat=`er_filtered_flow_sym` | note=`h=10 N=150 med=-0.905718090623171 L3=-132.40852375722744 PF=0.6918228814431441 pass=False`
+- id=`TF_S1_20261203_071911_first_pullback_1m` | status=`fail` | feat=`first_pullback_1m` | note=`h=10 N=37 med=-0.9146123623620904 L3=-44.29964473918855 PF=0.42786805133854705 pass=False`
+- id=`TF_S1_20261203_071911_flow_accel_10s` | status=`fail` | feat=`flow_accel_10s` | note=`h=10 N=66 med=-0.7583050458502993 L3=-81.79232397371352 PF=0.5095069086208551 pass=False`
+- id=`TF_S1_20261203_071911_flow_burst_3s` | status=`fail` | feat=`flow_burst_3s` | note=`h=30 N=4 med=6.169302697465597 L3=-5.05044944933104 PF=8.654676664768882 pass=False`
+- id=`TF_S1_20261203_071911_high_base_reaccel_long` | status=`fail` | feat=`high_base_reaccel_long` | note=`h=30 N=225 med=-1.2326730374594361 L3=-185.64014278731844 PF=0.7946288805140393 pass=False`
+- id=`TF_S1_20261203_071911_kansan_no_short_trend` | status=`fail` | feat=`kansan_no_short_trend` | note=`h=10 N=219 med=-0.851243512628362 L3=-176.28220206514266 PF=0.644433428439013 pass=False`
+- id=`TF_S1_20261203_071911_micro_skew_bp` | status=`fail` | feat=`micro_skew_bp` | note=`h=300 N=522247 med=-1.4895725621158564 L3=-777120.821830292 PF=0.7698973553622621 pass=False`
+- id=`TF_S1_20261203_071911_mid_realized_vol_10s` | status=`fail` | feat=`mid_realized_vol_10s` | note=`h=1200 N=514656 med=-1.620156483102606 L3=-424864.5432869735 PF=0.9227888417698729 pass=False`
+- id=`TF_S1_20261203_071911_mid_realized_vol_2s` | status=`fail` | feat=`mid_realized_vol_2s` | note=`h=1200 N=447088 med=-1.568296214340839 L3=-328250.6122893401 PF=0.9312919458523548 pass=False`
+- id=`TF_S1_20261203_071911_mid_realized_vol_60s` | status=`fail` | feat=`mid_realized_vol_60s` | note=`h=1200 N=515708 med=-1.6018534079455844 L3=-424059.6770912998 PF=0.9229741886077688 pass=False`
+- id=`TF_S1_20261203_071911_mid_ret_1s_bp` | status=`fail` | feat=`mid_ret_1s_bp` | note=`h=1200 N=283244 med=-1.5521422758309706 L3=-338080.4917011835 PF=0.8901575282543899 pass=False`
+- id=`TF_S1_20261203_071911_multi_tf_trend_agree` | status=`fail` | feat=`multi_tf_trend_agree` | note=`h=30 N=325 med=-0.8404907569260284 L3=-197.43281338135893 PF=0.8739046326707565 pass=False`
+- id=`TF_S1_20261203_071911_overheat_stall_rev` | status=`fail` | feat=`overheat_stall_rev` | note=`h=1200 N=30 med=18.33277095127778 L3=116.44385375807252 PF=2.110358437430512 pass=False`
+- id=`TF_S1_20261203_071911_overheat_stall_rev_10m` | status=`fail` | feat=`overheat_stall_rev_10m` | note=`h=1200 N=25 med=19.134507220501074 L3=160.29760802865474 PF=2.622002407904263 pass=False`
+- id=`TF_S1_20261203_071911_overheat_stall_rev_short` | status=`fail` | feat=`overheat_stall_rev_short` | note=`h=60 N=16 med=6.009560389369072 L3=40.46110650232008 PF=5.6466517866421455 pass=False`
+- id=`TF_S1_20261203_071911_print_signed_cnt_10s` | status=`fail` | feat=`print_signed_cnt_10s` | note=`h=10 N=122753 med=-1.4266494675164585 L3=-166802.63025705915 PF=0.3309944361885084 pass=False`
+- id=`TF_S1_20261203_071911_print_signed_cnt_1s` | status=`fail` | feat=`print_signed_cnt_1s` | note=`h=30 N=14043 med=-0.9672487728681929 L3=-11498.482304930121 PF=0.7095997502814627 pass=False`
+- id=`TF_S1_20261203_071911_print_signed_cnt_3s` | status=`fail` | feat=`print_signed_cnt_3s` | note=`h=30 N=41101 med=-1.1588910059304236 L3=-43641.29322459995 PF=0.6294259153725176 pass=False`
+- id=`TF_S1_20261203_071911_print_signed_qty_10s` | status=`fail` | feat=`print_signed_qty_10s` | note=`h=10 N=128563 med=-1.4337401074365634 L3=-179993.95740839335 PF=0.31745129113376663 pass=False`
+- id=`TF_S1_20261203_071911_print_signed_qty_1s` | status=`fail` | feat=`print_signed_qty_1s` | note=`h=60 N=14685 med=-1.3222009771691239 L3=-14406.734727696463 PF=0.744813655312735 pass=False`
+- id=`TF_S1_20261203_071911_print_signed_qty_3s` | status=`fail` | feat=`print_signed_qty_3s` | note=`h=60 N=43001 med=-1.4718365176417334 L3=-50610.636401123804 PF=0.6936899194994693 pass=False`
+- id=`TF_S1_20261203_071911_pv_divergence_1m` | status=`fail` | feat=`pv_divergence_1m` | note=`h=10 N=35 med=-1.2494007616467282 L3=-45.695355670467805 PF=0.3393594991575179 pass=False`
+- id=`TF_S1_20261203_071911_regime_flow_10s` | status=`fail` | feat=`regime_flow_10s` | note=`h=30 N=185 med=-1.0611358552838204 L3=-223.78083273302315 PF=0.7258213693532198 pass=False`
+- id=`TF_S1_20261203_071911_regime_flow_1s` | status=`fail` | feat=`regime_flow_1s` | note=`h=60 N=129 med=-0.7095134946631471 L3=-44.16200606968815 PF=1.2925087302872944 pass=False`
+- id=`TF_S1_20261203_071911_regime_flow_3s` | status=`fail` | feat=`regime_flow_3s` | note=`h=60 N=171 med=-0.8476885275779407 L3=-143.23181509838 PF=1.0298418594907945 pass=False`
+- id=`TF_S1_20261203_071911_rsi_extreme_stall` | status=`fail` | feat=`rsi_extreme_stall` | note=`h=600 N=198 med=3.2635847850687307 L3=199.83679068721722 PF=1.353544577167152 pass=False`
+- id=`TF_S1_20261203_071911_spike_abs_1s_bp` | status=`fail` | feat=`spike_abs_1s_bp` | note=`h=1200 N=283244 med=-1.9225878753900598 L3=-302628.04239313427 PF=0.9012292670419144 pass=False`
+- id=`TF_S1_20261203_071911_spike_continuation_score` | status=`fail` | feat=`spike_continuation_score` | note=`h=1200 N=120077 med=-1.6232973232924945 L3=-115683.91573648981 PF=0.9090314952244944 pass=False`
+- id=`TF_S1_20261203_071911_spike_reversion_score` | status=`fail` | feat=`spike_reversion_score` | note=`h=300 N=123313 med=-1.4401192366587743 L3=-177009.1946179422 PF=0.7755793630451064 pass=False`
+- id=`TF_S1_20261203_071911_spread_bp` | status=`fail` | feat=`spread_bp` | note=`h=1200 N=517747 med=-1.6589887205992424 L3=-435359.84644412907 PF=0.9210850225189551 pass=False`
+- id=`TF_S1_20261203_071911_spread_compression_break_long` | status=`fail` | feat=`spread_compression_break_long` | note=`h=30 N=86 med=-0.7173383992471036 L3=-113.33549694599286 PF=0.7524131059929052 pass=False`
+- id=`TF_S1_20261203_071911_spread_heal_flow_10s` | status=`fail` | feat=`spread_heal_flow_10s` | note=`h=10 N=242 med=-0.9298244853275103 L3=-226.30539579188064 PF=0.586016587773597 pass=False`
+- id=`TF_S1_20261203_071911_squeeze_breakout_15m` | status=`fail` | feat=`squeeze_breakout_15m` | note=`h=30 N=21 med=0.8441001704623083 L3=-5.351632322481052 PF=2.3820705151702355 pass=False`
+- id=`TF_S1_20261203_071911_squeeze_breakout_5m` | status=`fail` | feat=`squeeze_breakout_5m` | note=`h=10 N=34 med=-1.031002519923123 L3=-57.634789135251864 PF=0.3370061812242184 pass=False`
+- id=`TF_S1_20261203_071911_surge_pullback_10s` | status=`fail` | feat=`surge_pullback_10s` | note=`h=10 N=206 med=-1.615363187497044 L3=-352.8806414878034 PF=0.20853969565544636 pass=False`
+- id=`TF_S1_20261203_071911_surge_pullback_20s` | status=`fail` | feat=`surge_pullback_20s` | note=`h=30 N=206 med=-1.3854385802183216 L3=-301.67926961638057 PF=0.46779491508446236 pass=False`
+- id=`TF_S1_20261203_071911_taker_trend_10s` | status=`fail` | feat=`taker_trend_10s` | note=`h=10 N=187 med=-0.6913154708261383 L3=-146.61742806733696 PF=0.6778318200569001 pass=False`
+- id=`TF_S1_20261203_071911_taker_trend_10s_sp2` | status=`fail` | feat=`taker_trend_10s_sp2` | note=`h=60 N=170 med=-0.9080792191214744 L3=-153.68835110510943 PF=0.8784599613535646 pass=False`
+- id=`TF_S1_20261203_071911_taker_trend_10s_vr20_imb85` | status=`fail` | feat=`taker_trend_10s_vr20_imb85` | note=`h=10 N=237 med=-0.8348032135554415 L3=-173.3979783497262 PF=0.6760584809496528 pass=False`
+- id=`TF_S1_20261203_071911_taker_trend_10s_vr20_imb85_long` | status=`fail` | feat=`taker_trend_10s_vr20_imb85_long` | note=`h=10 N=121 med=-0.6913154708261383 L3=-92.71569904871109 PF=0.6650840733877602 pass=False`
+- id=`TF_S1_20261203_071911_taker_trend_10s_vr20_imb85_short` | status=`fail` | feat=`taker_trend_10s_vr20_imb85_short` | note=`h=10 N=135 med=-0.8535238389630977 L3=-117.2378945805283 PF=0.7182965883469947 pass=False`
+- id=`TF_S1_20261203_071911_taker_trend_10s_vr25_imb80` | status=`fail` | feat=`taker_trend_10s_vr25_imb80` | note=`h=10 N=266 med=-0.6855812133489164 L3=-125.15541340411863 PF=0.8148069337082555 pass=False`
+- id=`TF_S1_20261203_071911_taker_trend_15s_vr25_imb80` | status=`fail` | feat=`taker_trend_15s_vr25_imb80` | note=`h=10 N=203 med=-0.9771941507983681 L3=-189.45568552828027 PF=0.5908445773548551 pass=False`
+- id=`TF_S1_20261203_071911_vacuum_snapback` | status=`fail` | feat=`vacuum_snapback` | note=`h=10 N=38 med=-1.4744378749655151 L3=-74.25244827302369 PF=0.5347919824217892 pass=False`
+- id=`TF_S1_20261203_071911_vwap_overheat_combo` | status=`fail` | feat=`vwap_overheat_combo` | note=`h=1200 N=339 med=6.741956385381112 L3=1371.7225646342706 PF=1.5344350108845135 pass=False`
+- id=`TF_S1_20261203_071911_whale_flow_10s` | status=`fail` | feat=`whale_flow_10s` | note=`h=10 N=33 med=-2.035530627352224 L3=-76.36067932172585 PF=0.15051627148194954 pass=False`
 
 ## Next
 
 1. Dual-venue / multi-day GCS holdout for Trail/TP15.
 2. Adaptive offset 0.915–0.975 by opposing depth.
 3. Fee-rebate aware maker credit in PF.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -6831,6 +7307,250 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 ## Phase8 MakerOffset × Trail/TP15
 
 - `P8_H1`: FAIL N=171 PF=1.1358 Net=59.267 TP/TR/SL/TO=10/94/67/0 pulls3s=12
@@ -6838,6 +7558,250 @@
 - `P8_H3`: FAIL N=158 PF=1.1496 Net=67.6318 TP/TR/SL/TO=15/80/63/0 pulls3s=10
 
 Best: `P8_H2` entry_enabled=False
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

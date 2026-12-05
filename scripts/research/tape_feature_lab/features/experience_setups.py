@@ -205,12 +205,11 @@ def compute_experience_setups(chunk: TapeChunk) -> Dict[str, np.ndarray]:
 
     first_pullback_1m = apply_event_cooldown(raw_pb, chunk.wall_ms, COOLDOWN_S)
     bar_breakdown_1m = apply_event_cooldown(raw_bd, chunk.wall_ms, COOLDOWN_S)
-    volume_dryup_bounce = apply_event_cooldown(raw_du, chunk.wall_ms, COOLDOWN_S)
+    # volume_dryup_bounce retired: Stage1 sparse misfire (N<20 on 72h)
 
     return {
         "taker_trend_10s": taker_trend_10s,
         "taker_trend_10s_sp2": taker_trend_10s_sp2,
         "first_pullback_1m": first_pullback_1m,
         "bar_breakdown_1m": bar_breakdown_1m,
-        "volume_dryup_bounce": volume_dryup_bounce,
     }

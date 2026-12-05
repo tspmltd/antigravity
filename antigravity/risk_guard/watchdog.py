@@ -326,10 +326,10 @@ class WatchdogSentinel:
             },
         }
 
-        # LIVE slim: when GO2/LIVE_SLIM is set, do NOT auto-restart heavy non-exec workloads.
-        # umm_tf2bp_24h stays supervised: the 04:00 exchange break stops it, and
-        # this node is expected to bring that dry-run back.
+        # LIVE/CPU slim: do NOT auto-restart heavy non-exec workloads.
+        # FLEET_CPU_SLIM keeps Honest paper + WOBIMM5 LIVE only.
         self.slim_skip_services = {
+            "umm_tf2bp_24h",
             "approved_arena",
             "jp_equity_paper",
             "discovery_daemon",
@@ -340,6 +340,8 @@ class WatchdogSentinel:
             "pts_sentinel",
             "quant_pipeline",
             "hourly_dryrun_reporter",
+            "hourly_live_prep_3strat_reporter",
+            "trend_council_feeder",
             "fusion_engine",
             "grid_mm_live",
         }
@@ -353,9 +355,13 @@ class WatchdogSentinel:
     def live_slim_mode(self) -> bool:
         data = os.path.join(self.base_dir, "data")
         if os.path.exists(os.path.join(data, "TF2BP_LIVE_STOP.flag")):
-            return False
+            # Still honor CPU slim even when TF2BP LIVE is stopped.
+            return os.path.exists(os.path.join(data, "FLEET_CPU_SLIM.flag")) or os.path.exists(
+                os.path.join(data, "LIVE_SLIM.flag")
+            )
         return (
-            os.path.exists(os.path.join(data, "LIVE_SLIM.flag"))
+            os.path.exists(os.path.join(data, "FLEET_CPU_SLIM.flag"))
+            or os.path.exists(os.path.join(data, "LIVE_SLIM.flag"))
             or os.path.exists(os.path.join(data, "GO2_TF2BP.flag"))
         )
 
@@ -443,7 +449,11 @@ class WatchdogSentinel:
 
         slim = self.live_slim_mode()
         if slim and not getattr(self, "_slim_noted", False):
-            print("[Watchdog] LIVE_SLIM/GO2_TF2BP active — news/jp/arena auto-restart disabled; UMM dry-run stays supervised", flush=True)
+            print(
+                "[Watchdog] FLEET_CPU_SLIM/LIVE_SLIM active — "
+                "umm/arena/jp/news auto-restart disabled (Honest+LIVE only)",
+                flush=True,
+            )
             self._slim_noted = True
         if not slim:
             self._slim_noted = False
@@ -541,6 +551,15 @@ class WatchdogSentinel:
 
     def _check_council_agents_health(self, now: float) -> None:
         """agents_council_state.json 内の各Agentの更新停止・スタールを検知しDiscord通知"""
+        # Retired 4AGENT council feeder: skip stall noise unless explicitly re-enabled.
+        # Flag file written when trend_council_feeder was confirmed stopped (2026-11-09).
+        monitor_env = os.environ.get("AGY_COUNCIL_STALL_MONITOR", "").strip().upper()
+        retired_flag = os.path.join(self.base_dir, "configs", "agents_council_retired.flag")
+        if monitor_env == "OFF" or (monitor_env == "" and os.path.exists(retired_flag)):
+            return
+        if monitor_env != "ON" and os.path.exists(retired_flag):
+            return
+
         state_path = os.path.join(self.base_dir, "configs", "agents_council_state.json")
         if not os.path.exists(state_path):
             return

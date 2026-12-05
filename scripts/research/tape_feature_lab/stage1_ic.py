@@ -32,15 +32,24 @@ assert WIRE == "NO" and ENFORCE == 0 and LIVE == "OFF" and AUTO_APPLY_LIVE is Fa
 
 JST = timezone(timedelta(hours=9))
 FORCE_CROSS_SLIP_BP = -1.5
-HORIZONS_S = (10, 30, 60, 120, 300, 600, 900)
+HORIZONS_S = (10, 30, 60, 120, 300, 600, 900, 1200)
 TICK_SEC = 0.2
 PASS_MIN_N = 30
 PASS_MIN_MED = 0.0  # median_bp > 0
 PASS_MIN_L3 = 0.0
 PASS_MIN_PF = 1.2
+# Auto-origin only (hand-written features keep legacy IS med>0 rule)
+IS_FLOOR_STRICT = True
+IS_FLOOR_MIN_PF = 1.1
+IS_FLOOR_MIN_L3 = 0.0
+IS_FLOOR_MIN_N = 20
 DEFAULT_OUT_DIR = (
     Path(__file__).resolve().parents[3] / "data" / "mm_research" / "tape_feature_lab"
 )
+
+
+def feature_origin(name: str) -> str:
+    return "auto" if str(name).startswith("auto_") else "hand"
 
 
 def _pct(xs: np.ndarray, p: float) -> float:
@@ -149,11 +158,29 @@ def time_split_mask(wall_ms: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     return is_m, oos_m
 
 
+def _auto_is_floor_ok(is_sc: Dict[str, Any]) -> bool:
+    """IS_FLOOR_STRICT for origin=auto: PF>1.1 ∧ L3>0 ∧ N>=20."""
+    if not IS_FLOOR_STRICT:
+        return True
+    n = int(is_sc.get("N") or 0)
+    l3 = is_sc.get("leave_top3_net_bp")
+    pf = is_sc.get("PF")
+    if n < IS_FLOOR_MIN_N:
+        return False
+    if l3 is None or not (float(l3) > IS_FLOOR_MIN_L3):
+        return False
+    if pf is None or not math.isfinite(float(pf)) or not (float(pf) > IS_FLOOR_MIN_PF):
+        return False
+    return True
+
+
 def evaluate_feature_horizon(
     feature: np.ndarray,
     mid: np.ndarray,
     wall_ms: np.ndarray,
     horizon_s: int,
+    *,
+    origin: str = "hand",
 ) -> Dict[str, Any]:
     steps = _horizon_steps(horizon_s)
     fwd = forward_ret_bp(mid, steps)
@@ -195,6 +222,10 @@ def evaluate_feature_horizon(
         and is_med is not None
         and is_med > 0
     )
+    is_floor_ok = True
+    if origin == "auto":
+        is_floor_ok = _auto_is_floor_ok(is_sc)
+        passed = bool(passed) and is_floor_ok
     return {
         "horizon_s": horizon_s,
         "IS": is_sc,
@@ -202,6 +233,8 @@ def evaluate_feature_horizon(
         "rank_ic_IS": ic_is,
         "rank_ic_OOS": ic_oos,
         "sign_consistent": bool(sign_ok),
+        "is_floor_ok": bool(is_floor_ok),
+        "origin": origin,
         "OOS_pass": bool(passed),
     }
 
@@ -244,10 +277,13 @@ def run_stage1(
     any_pass = False
     for fname in sorted(feats.keys()):
         series = feats[fname]
+        origin = feature_origin(fname)
         per_h: List[Dict[str, Any]] = []
         feat_pass = False
         for h in HORIZONS_S:
-            ev = evaluate_feature_horizon(series, chunk.mid, chunk.wall_ms, h)
+            ev = evaluate_feature_horizon(
+                series, chunk.mid, chunk.wall_ms, h, origin=origin
+            )
             per_h.append(ev)
             if ev["OOS_pass"]:
                 feat_pass = True
@@ -265,6 +301,7 @@ def run_stage1(
             )
         row = {
             "feature": fname,
+            "origin": origin,
             "horizons": per_h,
             "best_horizon": best,
             "any_oos_pass": bool(feat_pass),
@@ -311,7 +348,8 @@ def run_stage1(
             "horizons_s": list(HORIZONS_S),
             "pass_rule": (
                 "OOS N>=30 AND median_bp>0 AND leave_top3_net_bp>0 AND PF>1.2 "
-                "AND IS/OOS sign consistent AND IS median>0"
+                "AND IS/OOS sign consistent AND IS median>0; "
+                "auto origin also IS PF>1.1 AND IS L3>0 AND IS N>=20"
             ),
         },
         "n_features": len(results),
@@ -320,6 +358,15 @@ def run_stage1(
         "elapsed_sec": (t1 - t0).total_seconds(),
         "results": results,
     }
+
+    try:
+        from scripts.research.tape_feature_lab.auto_gen.lifecycle import (
+            apply_stage1_lifecycle,
+        )
+
+        report["auto_lifecycle"] = apply_stage1_lifecycle(report)
+    except Exception as exc:
+        report["auto_lifecycle"] = {"error": f"{type(exc).__name__}: {exc}"}
 
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"stage1_scorecard_{run_id}.json"

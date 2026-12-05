@@ -1,3 +1,10 @@
+
+WIRE = "NO"
+ENFORCE = 0
+LIVE = "OFF"
+AUTO_APPLY = False
+assert WIRE == "NO" and ENFORCE == 0 and LIVE == "OFF" and AUTO_APPLY is False, "GOVERNANCE_VIOLATION"
+
 """
 scripts/research/train_teacher_toxic_model.py
 CSR-579 / CSR-649 準拠: Phase 2 Teacherモデル学習 & 特徴量寄与度分析

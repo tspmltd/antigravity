@@ -26,8 +26,21 @@ assert (
     and AUTO_APPLY is False
 ), "GOVERNANCE_VIOLATION"
 
-from scripts.research.autonomous_247_loop import sync_ledger_to_shadow_rules
+from scripts.research.autonomous_247_loop import (
+    merge_inventory_hazard_pins,
+    sync_ledger_to_shadow_rules,
+)
+from scripts.research.governance_v2_gates import (
+    VERDICT_VERIFIED_PASS_V2,
+    make_valid_v2_pass_record,
+)
 from scripts.unified.rule_hot_reloader import RuleHotReloader
+
+
+def _v2_verified(**overrides):
+    rec = make_valid_v2_pass_record(verdict=VERDICT_VERIFIED_PASS_V2)
+    rec.update(overrides)
+    return rec
 
 
 class TestAutonomous247Loop(unittest.TestCase):
@@ -38,6 +51,17 @@ class TestAutonomous247Loop(unittest.TestCase):
         self.config_path = self.base_path / "active_shadow_rules.json"
         self.mm_research_dir = self.base_path / "mm_research"
         self.mm_research_dir.mkdir(parents=True, exist_ok=True)
+        # Isolate from production rule_catalog.json InventoryHazard pins
+        self.catalog_path = self.base_path / "rule_catalog.json"
+        self.catalog_path.write_text(
+            json.dumps({"schema_version": "1.0", "catalog": {}}),
+            encoding="utf-8",
+        )
+        self.critic_rejected_path = self.base_path / "critic_rejected_rules.json"
+        self.critic_rejected_path.write_text(
+            json.dumps({"schema_version": "1.0", "rejected_rules": {}}),
+            encoding="utf-8",
+        )
 
     def tearDown(self) -> None:
         self.tmp_dir.cleanup()
@@ -47,27 +71,45 @@ class TestAutonomous247Loop(unittest.TestCase):
             for rec in records:
                 f.write(json.dumps(rec) + "\n")
 
+    def _sync(self, **kwargs):
+        kw = {
+            "ledger_path": self.ledger_path,
+            "config_path": self.config_path,
+            "mm_research_dir": self.mm_research_dir,
+            "catalog_path": self.catalog_path,
+            "critic_rejected_path": self.critic_rejected_path,
+        }
+        kw.update(kwargs)
+        return sync_ledger_to_shadow_rules(**kw)
+
     def test_01_pass_records_exported_to_active_rules(self) -> None:
-        """1. experiment_ledger.jsonl の PASS（oos_n >= 30, p < 0.05, net_delta_bp > 0）レコードのみが active_shadow_rules.json に自動出力されること。"""
+        """1. VERIFIED_PASS_V2（schema>=2 + Gate e）のみが active_shadow_rules.json に自動出力されること。"""
         records = [
-            {
-                "verdict": "PASS",
-                "hypothesis_id": "RULE_VALID_01",
-                "oos_n": 50,
-                "p_value": 0.01,
-                "net_delta_bp": 2.5,
-                "leave_top3_net_bp": 1.0,
-                "PF": 1.5,
-                "condition": {
+            _v2_verified(
+                hypothesis_id="RULE_VALID_01",
+                oos_n=50,
+                p_value=0.01,
+                adjusted_p_value=0.01,
+                oos_net_bp=2.5,
+                net_delta_bp=2.5,
+                leave_top3_net_bp=1.0,
+                oos_pf=1.5,
+                PF=1.5,
+                condition={
                     "feature": "cancel_spike_no_taker",
                     "op": ">",
                     "threshold": 0.30,
                 },
-            }
+                conditions=[{
+                    "feature": "cancel_spike_no_taker",
+                    "op": ">",
+                    "threshold": 0.30,
+                }],
+            )
         ]
         self._write_ledger(records)
 
-        updated, summary = sync_ledger_to_shadow_rules(
+        updated, summary = self._sync(
             ledger_path=self.ledger_path,
             config_path=self.config_path,
             mm_research_dir=self.mm_research_dir,
@@ -142,7 +184,7 @@ class TestAutonomous247Loop(unittest.TestCase):
         ]
         self._write_ledger(records)
 
-        updated, summary = sync_ledger_to_shadow_rules(
+        updated, summary = self._sync(
             ledger_path=self.ledger_path,
             config_path=self.config_path,
             mm_research_dir=self.mm_research_dir,
@@ -168,7 +210,7 @@ class TestAutonomous247Loop(unittest.TestCase):
             }
         ]
         self._write_ledger(records)
-        _, summary = sync_ledger_to_shadow_rules(
+        _, summary = self._sync(
             ledger_path=self.ledger_path,
             config_path=self.config_path,
             mm_research_dir=self.mm_research_dir,
@@ -181,21 +223,24 @@ class TestAutonomous247Loop(unittest.TestCase):
     def test_03_no_change_preserves_mtime(self) -> None:
         """3. ルール内容に変化がない2回目の実行では active_shadow_rules.json の mtime が更新されないこと。"""
         records = [
-            {
-                "verdict": "PASS",
-                "hypothesis_id": "RULE_STATIC",
-                "oos_n": 80,
-                "p_value": 0.005,
-                "net_delta_bp": 4.2,
-                "leave_top3_net_bp": 1.5,
-                "PF": 1.8,
-                "condition": {"feature": "wobi_l1", "op": "<", "threshold": -0.2},
-            }
+            _v2_verified(
+                hypothesis_id="RULE_STATIC",
+                oos_n=80,
+                p_value=0.005,
+                adjusted_p_value=0.005,
+                oos_net_bp=4.2,
+                net_delta_bp=4.2,
+                leave_top3_net_bp=1.5,
+                oos_pf=1.8,
+                PF=1.8,
+                condition={"feature": "wobi_l1", "op": "<", "threshold": -0.2},
+                conditions=[{"feature": "wobi_l1", "op": "<", "threshold": -0.2}],
+            )
         ]
         self._write_ledger(records)
 
         # First run creates file
-        updated1, _ = sync_ledger_to_shadow_rules(
+        updated1, _ = self._sync(
             ledger_path=self.ledger_path,
             config_path=self.config_path,
             mm_research_dir=self.mm_research_dir,
@@ -206,7 +251,7 @@ class TestAutonomous247Loop(unittest.TestCase):
         time.sleep(0.05)
 
         # Second run with identical ledger
-        updated2, summary2 = sync_ledger_to_shadow_rules(
+        updated2, summary2 = self._sync(
             ledger_path=self.ledger_path,
             config_path=self.config_path,
             mm_research_dir=self.mm_research_dir,
@@ -220,24 +265,31 @@ class TestAutonomous247Loop(unittest.TestCase):
     def test_04_integration_with_rule_hot_reloader(self) -> None:
         """4. 出力された active_shadow_rules.json を Step 1 の RuleHotReloader でそのまま正常にロード・評価できること（結合確認）。"""
         records = [
-            {
-                "verdict": "PASS",
-                "hypothesis_id": "VETO_INTEGRATION_TEST",
-                "oos_n": 60,
-                "p_value": 0.002,
-                "net_delta_bp": 8.0,
-                "leave_top3_net_bp": 2.0,
-                "PF": 1.5,
-                "condition": {
+            _v2_verified(
+                hypothesis_id="VETO_INTEGRATION_TEST",
+                oos_n=60,
+                p_value=0.002,
+                adjusted_p_value=0.002,
+                oos_net_bp=8.0,
+                net_delta_bp=8.0,
+                leave_top3_net_bp=2.0,
+                oos_pf=1.5,
+                PF=1.5,
+                condition={
                     "feature": "cancel_spike_no_taker",
                     "op": ">",
                     "threshold": 0.30,
                 },
-            }
+                conditions=[{
+                    "feature": "cancel_spike_no_taker",
+                    "op": ">",
+                    "threshold": 0.30,
+                }],
+            )
         ]
         self._write_ledger(records)
 
-        sync_ledger_to_shadow_rules(
+        self._sync(
             ledger_path=self.ledger_path,
             config_path=self.config_path,
             mm_research_dir=self.mm_research_dir,
@@ -259,20 +311,23 @@ class TestAutonomous247Loop(unittest.TestCase):
     def test_05_governance_lock_invariant(self) -> None:
         """5. 出力 JSON の governance_lock が常に LIVE='OFF', AUTO_APPLY_LIVE=false であること。"""
         records = [
-            {
-                "verdict": "PASS",
-                "hypothesis_id": "RULE_GOV_CHECK",
-                "oos_n": 40,
-                "p_value": 0.02,
-                "net_delta_bp": 1.2,
-                "leave_top3_net_bp": 0.5,
-                "PF": 1.5,
-                "condition": {"feature": "spread_bp", "op": ">=", "threshold": 3.0},
-            }
+            _v2_verified(
+                hypothesis_id="RULE_GOV_CHECK",
+                oos_n=40,
+                p_value=0.02,
+                adjusted_p_value=0.02,
+                oos_net_bp=1.2,
+                net_delta_bp=1.2,
+                leave_top3_net_bp=0.5,
+                oos_pf=1.5,
+                PF=1.5,
+                condition={"feature": "spread_bp", "op": ">=", "threshold": 3.0},
+                conditions=[{"feature": "spread_bp", "op": ">=", "threshold": 3.0}],
+            )
         ]
         self._write_ledger(records)
 
-        sync_ledger_to_shadow_rules(
+        self._sync(
             ledger_path=self.ledger_path,
             config_path=self.config_path,
             mm_research_dir=self.mm_research_dir,
@@ -291,16 +346,19 @@ class TestAutonomous247Loop(unittest.TestCase):
     def test_06_degradation_auto_rollback(self) -> None:
         """6. 実測で >=30サンプルかつ net_delta_bp < -0.5 となったルールが自動的に disabled_rules に移されること。"""
         records = [
-            {
-                "verdict": "PASS",
-                "hypothesis_id": "RULE_DEGRADED",
-                "oos_n": 50,
-                "p_value": 0.01,
-                "net_delta_bp": 3.0,
-                "leave_top3_net_bp": 1.0,
-                "PF": 1.5,
-                "condition": {"feature": "spread_bp", "op": ">=", "threshold": 2.5},
-            }
+            _v2_verified(
+                hypothesis_id="RULE_DEGRADED",
+                oos_n=50,
+                p_value=0.01,
+                adjusted_p_value=0.01,
+                oos_net_bp=3.0,
+                net_delta_bp=3.0,
+                leave_top3_net_bp=1.0,
+                oos_pf=1.5,
+                PF=1.5,
+                condition={"feature": "spread_bp", "op": ">=", "threshold": 2.5},
+                conditions=[{"feature": "spread_bp", "op": ">=", "threshold": 2.5}],
+            )
         ]
         self._write_ledger(records)
 
@@ -310,7 +368,7 @@ class TestAutonomous247Loop(unittest.TestCase):
             for _ in range(30):
                 f.write(json.dumps({"rule_id": "RULE_DEGRADED", "net_delta_bp": -0.8}) + "\n")
 
-        updated, summary = sync_ledger_to_shadow_rules(
+        updated, summary = self._sync(
             ledger_path=self.ledger_path,
             config_path=self.config_path,
             mm_research_dir=self.mm_research_dir,
@@ -330,16 +388,22 @@ class TestAutonomous247Loop(unittest.TestCase):
         """7. ledger レコードに condition がない場合、rule_catalog.json から補完して自動昇格できること。"""
         # Ledger record without condition
         records = [
-            {
-                "verdict": "PASS",
-                "hypothesis_id": "RULE_WITHOUT_COND",
-                "oos_n": 75,
-                "p_value": 0.003,
-                "net_delta_bp": 9.5,
-                "leave_top3_net_bp": 3.0,
-                "PF": 2.0,
-            }
+            _v2_verified(
+                hypothesis_id="RULE_WITHOUT_COND",
+                oos_n=75,
+                p_value=0.003,
+                adjusted_p_value=0.003,
+                oos_net_bp=9.5,
+                net_delta_bp=9.5,
+                leave_top3_net_bp=3.0,
+                oos_pf=2.0,
+                PF=2.0,
+            )
         ]
+        # remove conditions so catalog fallback is required
+        for r in records:
+            r.pop("condition", None)
+            r.pop("conditions", None)
         self._write_ledger(records)
 
         # Catalog with condition for RULE_WITHOUT_COND
@@ -359,7 +423,7 @@ class TestAutonomous247Loop(unittest.TestCase):
         with catalog_path.open("w", encoding="utf-8") as f:
             json.dump(cat_data, f)
 
-        updated, summary = sync_ledger_to_shadow_rules(
+        updated, summary = self._sync(
             ledger_path=self.ledger_path,
             config_path=self.config_path,
             mm_research_dir=self.mm_research_dir,
@@ -399,37 +463,43 @@ class TestAutonomous247Loop(unittest.TestCase):
             "20261114_144829",
         ):
             records.append(
-                {
-                    "verdict": "PASS",
-                    "hypothesis_id": f"ML_VACUUM_VETO_{ts}",
-                    "oos_n": 3448,
-                    "p_value": 0.00053,
-                    "net_delta_bp": 1285.5918,
-                    "leave_top3_net_bp": 10.0,
-                    "PF": 2.0,
-                    "features": ["bid_depth_decay_1s", "wobi_velocity_1s"],
-                    "conditions": vacuum_conds,
-                }
+                _v2_verified(
+                    hypothesis_id=f"ML_VACUUM_VETO_{ts}",
+                    oos_n=3448,
+                    p_value=0.00053,
+                    adjusted_p_value=0.00053,
+                    oos_net_bp=1285.5918,
+                    net_delta_bp=1285.5918,
+                    leave_top3_net_bp=10.0,
+                    oos_pf=2.0,
+                    PF=2.0,
+                    features=["bid_depth_decay_1s", "wobi_velocity_1s"],
+                    conditions=vacuum_conds,
+                    condition=vacuum_conds[0],
+                )
             )
         records.append(
-            {
-                "verdict": "PASS",
-                "hypothesis_id": "ML_INVENTORY_HAZARD_20261114_144829",
-                "oos_n": 94,
-                "p_value": 1.34e-24,
-                "net_delta_bp": 203.7249,
-                "leave_top3_net_bp": 5.0,
-                "PF": 1.8,
-                "features": ["hold_sec", "drawdown_bp", "mfe_recovery_bp"],
-                "conditions": inv_conds,
-            }
+            _v2_verified(
+                hypothesis_id="ML_INVENTORY_HAZARD_20261114_144829",
+                oos_n=94,
+                p_value=1.34e-24,
+                adjusted_p_value=1.34e-24,
+                oos_net_bp=203.7249,
+                net_delta_bp=203.7249,
+                leave_top3_net_bp=5.0,
+                oos_pf=1.8,
+                PF=1.8,
+                features=["hold_sec", "drawdown_bp", "mfe_recovery_bp"],
+                conditions=inv_conds,
+                condition=inv_conds[0],
+            )
         )
         self._write_ledger(records)
         # empty critic rejected
         rej = self.base_path / "critic_rejected_rules.json"
         rej.write_text(json.dumps({"schema_version": "1.0", "rejected_rules": {}}), encoding="utf-8")
 
-        updated, summary = sync_ledger_to_shadow_rules(
+        updated, summary = self._sync(
             ledger_path=self.ledger_path,
             config_path=self.config_path,
             mm_research_dir=self.mm_research_dir,
@@ -446,6 +516,106 @@ class TestAutonomous247Loop(unittest.TestCase):
         self.assertEqual(vacuum_ids[0], "ML_VACUUM_VETO_20261114_144829")
         self.assertEqual(inv_ids, ["ML_INVENTORY_HAZARD_20261114_144829"])
         self.assertEqual(summary["active_rules_count"], 2)
+
+    def test_08_inventory_hazard_pin_does_not_auto_revive(self) -> None:
+        """Gate v2: LEGACY IH pin must NOT revive when Candidates=0."""
+        rid = "ML_INVENTORY_HAZARD_20261123_085100"
+        inv_rule = {
+            "rule_id": rid,
+            "rule_type": "EXIT_HAZARD",
+            "enabled": True,
+            "enforce": 0,
+            "shadow_lane_pin": True,
+            "condition": {"feature": "hold_sec", "op": ">=", "threshold": 10.0},
+            "conditions": [
+                {"feature": "hold_sec", "op": ">=", "threshold": 10.0},
+                {"feature": "p_hardstop", "op": ">=", "threshold": 0.65},
+            ],
+            "features": ["hold_sec", "p_hardstop"],
+            "family": "ML_FAMILY_INVENTORY_HAZARD",
+        }
+        seed = {
+            "schema_version": "1.0",
+            "target_env": "UNIFIED_DRYRUN_SHADOW",
+            "governance_lock": {
+                "WIRE": "NO",
+                "ENFORCE": 0,
+                "LIVE": "OFF",
+                "AUTO_APPLY_LIVE": False,
+            },
+            "updated_at_jst": "2026-11-29T00:00:00+09:00",
+            "active_rules": [inv_rule],
+            "disabled_rules": [],
+        }
+        self.config_path.write_text(json.dumps(seed, indent=2), encoding="utf-8")
+        self._write_ledger([])
+        rej = self.base_path / "critic_rejected_rules.json"
+        rej.write_text(json.dumps({"schema_version": "1.0", "rejected_rules": {}}), encoding="utf-8")
+        catalog_path = self.base_path / "rule_catalog.json"
+        catalog_path.write_text(
+            json.dumps(
+                {
+                    "schema_version": "1.0",
+                    "catalog": {
+                        rid: {
+                            **{k: v for k, v in inv_rule.items() if k != "rule_id"},
+                            "shadow_lane_pin": True,
+                            "lut_path": "data/config/distilled_policy_lut.json",
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        updated1, summary1 = self._sync(
+            ledger_path=self.ledger_path,
+            config_path=self.config_path,
+            mm_research_dir=self.mm_research_dir,
+            max_rules=5,
+            catalog_path=catalog_path,
+            critic_rejected_path=rej,
+        )
+        with self.config_path.open("r", encoding="utf-8") as f:
+            doc1 = json.load(f)
+        self.assertEqual(summary1["executable_candidates"], 0)
+        self.assertEqual(summary1["active_rules_count"], 0)
+        self.assertEqual(doc1["active_rules"], [])
+        self.assertEqual(
+            doc1["governance_lock"],
+            {"WIRE": "NO", "ENFORCE": 0, "LIVE": "OFF", "AUTO_APPLY_LIVE": False},
+        )
+        self.assertTrue(updated1)
+
+        updated2, summary2 = self._sync(
+            ledger_path=self.ledger_path,
+            config_path=self.config_path,
+            mm_research_dir=self.mm_research_dir,
+            max_rules=5,
+            catalog_path=catalog_path,
+            critic_rejected_path=rej,
+        )
+        with self.config_path.open("r", encoding="utf-8") as f:
+            doc2 = json.load(f)
+        self.assertEqual(summary2["active_rules_count"], 0)
+        self.assertEqual(doc2["active_rules"], [])
+        self.assertEqual(summary2["status"], "NO_CHANGE")
+        self.assertFalse(updated2)
+
+        rebuilt = merge_inventory_hazard_pins(
+            [],
+            existing_active=[inv_rule],
+            catalog={
+                rid: {
+                    "rule_type": "EXIT_HAZARD",
+                    "shadow_lane_pin": True,
+                    "conditions": inv_rule["conditions"],
+                    "family": "ML_FAMILY_INVENTORY_HAZARD",
+                }
+            },
+            critic_rejected_ids=set(),
+        )
+        self.assertEqual(rebuilt, [])
 
 
 if __name__ == "__main__":

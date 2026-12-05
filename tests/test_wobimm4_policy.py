@@ -11,6 +11,9 @@ from antigravity.quant_pipeline.wobimm4_policy import (
     HONEST_LONG_WOBI,
     EXIT,
     KEEP,
+    LIVE_CONFIRM_TICKS,
+    LIVE_ENTER_OFI,
+    LIVE_ENTER_WOBI,
     MAX_INV_BTC,
     PULL,
     SIZE_BTC,
@@ -63,6 +66,34 @@ class TestWobimm4Policy(unittest.TestCase):
         self.assertEqual(action, ENTER)
         self.assertEqual(side, "SELL")
 
+    def test_entry_tight_waits_thin_buy(self):
+        action, side, reason = decide(
+            Wobimm4State(wobi=0.30, recent_ofi=0.05, spread_bp=1.2, entry_tight=True)
+        )
+        self.assertEqual(action, WAIT)
+        self.assertIsNone(side)
+        self.assertIn("entry_tight BUY", reason)
+
+    def test_entry_tight_waits_thin_sell(self):
+        action, side, reason = decide(
+            Wobimm4State(wobi=-0.30, recent_ofi=-0.05, spread_bp=1.2, entry_tight=True)
+        )
+        self.assertEqual(action, WAIT)
+        self.assertIsNone(side)
+        self.assertIn("entry_tight SELL", reason)
+
+    def test_entry_tight_enters_firm_both_sides(self):
+        action_b, side_b, _ = decide(
+            Wobimm4State(wobi=0.40, recent_ofi=0.08, spread_bp=1.2, entry_tight=True)
+        )
+        self.assertEqual(action_b, ENTER)
+        self.assertEqual(side_b, "BUY")
+        action_s, side_s, _ = decide(
+            Wobimm4State(wobi=-0.40, recent_ofi=-0.08, spread_bp=1.2, entry_tight=True)
+        )
+        self.assertEqual(action_s, ENTER)
+        self.assertEqual(side_s, "SELL")
+
     def test_enter_sell_on_pressure(self):
         action, side, _ = decide(Wobimm4State(wobi=-0.30, recent_ofi=-0.05, spread_bp=1.2))
         self.assertEqual(action, ENTER)
@@ -89,8 +120,54 @@ class TestWobimm4Policy(unittest.TestCase):
         self.assertIn("signal_flip", reason)
 
     def test_noise_ofi_keeps_working(self):
+        """Paper default: latch may keep quote on soft NO_EDGE."""
         action, side, reason = decide(
             Wobimm4State(working_side="BUY", wobi=0.05, recent_ofi=0.0, spread_bp=1.2)
+        )
+        self.assertEqual(action, KEEP)
+        self.assertEqual(side, "BUY")
+        self.assertEqual(reason, "working_quote")
+
+    def test_edge_soft_pull_on_no_edge(self):
+        """REAL LIVE: soft NO_EDGE must not leave a dead maker quote."""
+        action, side, reason = decide(
+            Wobimm4State(
+                working_side="BUY",
+                wobi=0.05,
+                recent_ofi=0.0,
+                spread_bp=1.2,
+                edge_soft_pull=True,
+            )
+        )
+        self.assertEqual(action, PULL)
+        self.assertEqual(side, "BUY")
+        self.assertIn("edge_soft", reason)
+
+    def test_edge_soft_pull_on_mild_opposite(self):
+        action, side, reason = decide(
+            Wobimm4State(
+                working_side="BUY",
+                wobi=-0.25,
+                recent_ofi=-0.05,
+                spread_bp=1.2,
+                signal=1,
+                signal_why="still confirmed BUY",
+                edge_soft_pull=True,
+            )
+        )
+        self.assertEqual(action, PULL)
+        self.assertEqual(side, "BUY")
+        self.assertIn("edge_soft", reason)
+
+    def test_edge_soft_keeps_when_live_still_agrees(self):
+        action, side, reason = decide(
+            Wobimm4State(
+                working_side="BUY",
+                wobi=0.40,
+                recent_ofi=0.08,
+                spread_bp=1.2,
+                edge_soft_pull=True,
+            )
         )
         self.assertEqual(action, KEEP)
         self.assertEqual(side, "BUY")
@@ -156,6 +233,33 @@ class TestWobimm4Policy(unittest.TestCase):
         self.assertIsNone(side)
         self.assertIn("ev_hold", reason)
 
+    def test_rest_exit_on_ev_hold_posts_opposite_quote(self):
+        """MM5 Position-EV: while live agrees, rest flatten maker — do not dump."""
+        action, side, reason = decide(
+            Wobimm4State(
+                net_lots=1,
+                wobi=0.40,
+                recent_ofi=0.08,
+                spread_bp=1.2,
+                rest_exit_on_ev_hold=True,
+            )
+        )
+        self.assertEqual(action, EXIT)
+        self.assertEqual(side, "SELL")
+        self.assertIn("ev_hold", reason)
+        action, side, reason = decide(
+            Wobimm4State(
+                net_lots=1,
+                wobi=0.05,
+                recent_ofi=0.0,
+                spread_bp=1.2,
+                rest_exit_on_ev_hold=True,
+            )
+        )
+        self.assertEqual(action, EXIT)
+        self.assertEqual(side, "SELL")
+        self.assertIn("ev_gone", reason)
+
     def test_instant_harvest_exits_long_while_live_ev(self):
         action, side, reason = decide(
             Wobimm4State(
@@ -169,6 +273,84 @@ class TestWobimm4Policy(unittest.TestCase):
         self.assertEqual(action, EXIT)
         self.assertEqual(side, "SELL")
         self.assertIn("harvest", reason)
+
+    def test_scale_in_adds_while_live_signal(self):
+        action, side, reason = decide(
+            Wobimm4State(
+                net_lots=1,
+                wobi=0.40,
+                recent_ofi=0.08,
+                spread_bp=1.2,
+                instant_harvest=True,
+                scale_in=True,
+            )
+        )
+        self.assertEqual(action, ENTER)
+        self.assertEqual(side, "BUY")
+        self.assertIn("add", reason)
+
+    def test_scale_in_has_no_lot_cap(self):
+        action, side, reason = decide(
+            Wobimm4State(
+                net_lots=9,
+                wobi=0.40,
+                recent_ofi=0.08,
+                spread_bp=1.2,
+                instant_harvest=True,
+                scale_in=True,
+                max_lots=1,
+            )
+        )
+        self.assertEqual(action, ENTER)
+        self.assertEqual(side, "BUY")
+        self.assertIn("add", reason)
+
+    def test_scale_in_harvests_when_signal_gone(self):
+        action, side, reason = decide(
+            Wobimm4State(
+                net_lots=3,
+                wobi=0.05,
+                recent_ofi=0.00,
+                spread_bp=1.2,
+                instant_harvest=True,
+                scale_in=True,
+            )
+        )
+        self.assertEqual(action, EXIT)
+        self.assertEqual(side, "SELL")
+        self.assertIn("harvest", reason)
+
+    def test_scale_in_adverse_still_exits(self):
+        action, side, reason = decide(
+            Wobimm4State(
+                net_lots=4,
+                wobi=0.40,
+                recent_ofi=0.08,
+                spread_bp=1.2,
+                unrealized_bp=-ADVERSE_CUT_BP,
+                instant_harvest=True,
+                scale_in=True,
+            )
+        )
+        self.assertEqual(action, EXIT)
+        self.assertEqual(side, "SELL")
+        self.assertIn("adverse_cut", reason)
+
+    def test_scale_in_replace_add_pulls_flatten_quote(self):
+        action, side, reason = decide(
+            Wobimm4State(
+                net_lots=2,
+                working_side="SELL",
+                wobi=0.40,
+                recent_ofi=0.08,
+                spread_bp=1.2,
+                instant_harvest=True,
+                scale_in=True,
+            )
+        )
+        self.assertEqual(action, PULL)
+        self.assertEqual(side, "SELL")
+        self.assertIn("replace_add", reason)
 
     def test_instant_harvest_exits_short_while_live_ev(self):
         action, side, reason = decide(
@@ -210,6 +392,18 @@ class TestWobimm4Policy(unittest.TestCase):
         p, s, c = step_confirm(p, s, c, 1)
         self.assertEqual(c, 1)
         self.assertEqual(s, CONFIRM_TICKS)
+
+    def test_live_confirm_needs_extra_tick(self):
+        self.assertGreater(LIVE_CONFIRM_TICKS, CONFIRM_TICKS)
+        self.assertGreater(LIVE_ENTER_WOBI, 0.20)
+        self.assertGreater(LIVE_ENTER_OFI, 0.02)
+        p = s = c = 0
+        for _ in range(CONFIRM_TICKS):
+            p, s, c = step_confirm(p, s, c, 1, need=LIVE_CONFIRM_TICKS)
+        self.assertEqual(c, 0)
+        p, s, c = step_confirm(p, s, c, 1, need=LIVE_CONFIRM_TICKS)
+        self.assertEqual(c, 1)
+        self.assertEqual(s, LIVE_CONFIRM_TICKS)
 
     def test_confirm_zero_does_not_clear_live_side(self):
         p = s = c = 0

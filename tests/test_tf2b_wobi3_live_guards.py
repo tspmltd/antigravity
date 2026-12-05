@@ -15,9 +15,17 @@ from antigravity.quant_pipeline.run_tf2b_wobi3_live import (
     CONFIRM_TOKEN,
     SIZE_BTC,
     _refuse_real_gates,
+    build_tf2b_wobi3_live_discord_payload,
+    is_isolated_dust,
+    is_lot_long,
+    is_lot_short,
+    jst_midnight_ts,
+    live_ledger_stats,
     maker_px,
     post_blocked,
+    venue_close_fill,
 )
+from antigravity.quant_pipeline.tf2b_discord import tf2b_wobi3_live_webhook_url
 from antigravity.quant_pipeline.run_wobimm_live import public_maker_fill
 
 
@@ -113,6 +121,21 @@ class TestWobi3LiveGuards(unittest.TestCase):
         self.assertEqual(plan["side"], "buy")
         self.assertIn("AUTONOMOUS", plan["reason"])
 
+    def test_post_tick_rejects_nonpositive_ofi(self):
+        dry = TF2BWobi3DryRun(market_source="shared_feeder")
+        m = {
+            "spread_bp": 1.2,
+            "wobi": 0.40,
+            "z_score": 0.50,
+            "recent_ofi": 0.0,
+            "d_wobi_dt": 0.0,
+            "ask_depletion_vel": 0.0,
+            "micro_dev_bp": 0.0,
+        }
+        plan = dry.plan_wobi3_post_tick({"action": "buy"}, now=10.0, m=m)
+        self.assertEqual(plan["intent"], "HOLD")
+        self.assertIn("ADVERSE_FLOW", plan["reason"])
+
     def test_post_tick_rejects_wide_spread(self):
         dry = TF2BWobi3DryRun(market_source="shared_feeder")
         m = {
@@ -181,9 +204,9 @@ class TestWobi3LiveGuards(unittest.TestCase):
         )
         self.assertTrue(executor.evaluate_entry_gate("BUY", valid_state))
 
-        # 3. Spread blowout > 1.2 bp
+        # 3. Spread blowout > 2.0 bp
         wide_state = SimpleNamespace(
-            spread_bp=1.8,
+            spread_bp=2.5,
             cancel_spike=0.10,
             taker_aggressiveness=0.40,
             wobi=0.50,
@@ -226,29 +249,59 @@ class TestWobi3LiveGuards(unittest.TestCase):
 
         executor = TF2BWobi3LiveExecutor()
         executor.active_order_id = "JRF-ORDER-123"
-        executor.entry_px = 12750000.0
+        executor.entry_px = 12_750_000.0
         executor.order_placed_ts = 100.0
 
-        # 1. 正常時: 時間経過（20秒）しても板構造が健全（壁あり・乖離なし・OFI良好）なら注文を維持
+        # Mild negative WOBI without STRONG_ASK: stay.
         pulled = executor.execute_order_lifecycle(
-            now=120.0,
-            best_bid=12750005.0,
-            best_ask=12751000.0,
-            wobi=0.25,
-            recent_ofi=0.10,
-            depth_vol=0.080,
+            now=102.0,
+            best_bid=12_750_020.0,
+            best_ask=12_751_000.0,
+            wobi=-0.20,
+            recent_ofi=0.00,
+            depth_vol=0.001,
+            plan_intent="ENTER",
         )
         self.assertFalse(pulled)
         self.assertEqual(executor.active_order_id, "JRF-ORDER-123")
 
-        # 2. 板乖離（Book Drift: Best Bid が指値から 10 円以上乖離）時は即座に撤退
+        # STRONG_ASK board: pull BUY now, do not wait for OFI.
         pulled = executor.execute_order_lifecycle(
-            now=121.0,
-            best_bid=12750020.0,
-            best_ask=12751000.0,
-            wobi=0.25,
+            now=102.5,
+            best_bid=12_750_020.0,
+            best_ask=12_751_000.0,
+            wobi=-0.50,
+            recent_ofi=0.00,
+            depth_vol=0.080,
+            plan_intent="ENTER",
+        )
+        self.assertTrue(pulled)
+        self.assertIsNone(executor.active_order_id)
+
+        executor.active_order_id = "JRF-ORDER-124"
+        executor.order_placed_ts = 100.0
+        executor.last_cancel_api_time = 0.0
+        pulled = executor.execute_order_lifecycle(
+            now=101.0,
+            best_bid=12_750_020.0,
+            best_ask=12_751_000.0,
+            wobi=0.40,
+            recent_ofi=0.10,
+            depth_vol=0.001,
+            plan_intent="HOLD",
+        )
+        self.assertTrue(pulled)
+
+        executor.active_order_id = "JRF-ORDER-125"
+        executor.last_cancel_api_time = 0.0
+        pulled = executor.execute_order_lifecycle(
+            now=101.0,
+            best_bid=12_750_640.0,
+            best_ask=12_751_000.0,
+            wobi=0.40,
             recent_ofi=0.10,
             depth_vol=0.080,
+            plan_intent="ENTER",
         )
         self.assertTrue(pulled)
         self.assertIsNone(executor.active_order_id)
@@ -368,6 +421,26 @@ class TestWobi3LiveGuards(unittest.TestCase):
         self.assertIsNotNone(order)
         self.assertAlmostEqual(order.size, 0.00108712, places=8)
 
+    def test_isolated_long_dust_allows_entry_then_full_unwind(self):
+        dust = 0.0009923
+        self.assertTrue(is_isolated_dust(dust))
+        self.assertFalse(is_lot_long(dust))
+        self.assertFalse(is_lot_short(dust))
+        self.assertTrue(is_lot_long(0.001))
+        self.assertFalse(is_isolated_dust(0.001))
+        self.assertIsNone(post_blocked("BUY", dust, False, False))
+
+        runner = self._paper_live()
+        runner.venue_net = dust
+        runner.confirmed_net = dust
+        self.assertIsNone(runner._post_unwind("SELL", 12_000_000.0, time.time(), "EXIT_DUST"))
+        self.assertIsNone(runner.working)
+        entry_sz = runner.get_entry_order_size(dust)
+        self.assertAlmostEqual(entry_sz, SIZE_BTC, places=8)
+        after = round(dust + entry_sz, 8)
+        self.assertGreaterEqual(after, SIZE_BTC)
+        self.assertAlmostEqual(runner.get_unwind_order_size(after), after, places=8)
+
     def test_axe_shadow_evaluation(self):
         runner = self._paper_live()
         if runner.axe is None:
@@ -385,9 +458,14 @@ class TestWobi3LiveGuards(unittest.TestCase):
         self.assertEqual(res["kind"], "predict")
         self.assertNotIn("axe_action", res)
         self.assertNotIn("agreement", res)
-        self.assertIsNone(res["p_fill"])
-        self.assertIsNone(res["m_adv_1s_bp"])
-        self.assertIsNone(res["ev_quote_bp"])
+        self.assertIn("p_fill", res)
+        self.assertIn("m_adv_1s_bp", res)
+        self.assertIn("ev_quote_bp", res)
+        if res.get("fill_n", 0) >= 30:
+            self.assertIsNotNone(res["p_fill"])
+            self.assertIsNotNone(res["ev_quote_bp"])
+            self.assertGreaterEqual(res["p_fill"], 0.0)
+            self.assertLessEqual(res["p_fill"], 1.0)
         self.assertEqual(res["mid_t"], mid)
         if res["lut_drift_yen"] is not None:
             self.assertAlmostEqual(res["mu_1s_bp"], res["lut_drift_yen"] / mid * 10000.0, places=4)
@@ -400,6 +478,48 @@ class TestWobi3LiveGuards(unittest.TestCase):
         self.assertEqual(last_record["event"], "TEST_EVAL")
         self.assertEqual(last_record["live_context"], "POST_BUY")
         self.assertEqual(last_record["kind"], "predict")
+        self.assertEqual(last_record["side"], "BUY")
+
+    def test_fill_predict_id_uses_same_side_posted(self):
+        runner = self._paper_live()
+        if runner.axe is None:
+            self.skipTest("DistilledAxe not loaded")
+        buy = runner.evaluate_shadow_axe(
+            event="ORDER_POSTED",
+            m={"wobi": 0.10, "spread_bp": 1.0},
+            live_decision="POST_BUY",
+            details={"side": "BUY", "px": 12_000_000.0, "mid": 12_000_500.0},
+        )
+        self.assertIsNotNone(buy)
+        runner.evaluate_shadow_axe(
+            event="TICK_PERIODIC",
+            m={"wobi": -0.40, "spread_bp": 1.0},
+            live_decision="HOLD",
+            details={"mid": 12_000_500.0},
+        )
+        sell = runner.evaluate_shadow_axe(
+            event="ORDER_POSTED",
+            m={"wobi": -0.40, "spread_bp": 1.0},
+            live_decision="POST_SELL",
+            details={"side": "SELL", "px": 12_001_000.0, "mid": 12_000_500.0},
+        )
+        self.assertIsNotNone(sell)
+        runner.evaluate_shadow_axe(
+            event="ORDER_FILL",
+            live_decision="FILL",
+            details={"side": "BUY", "px": 12_000_000.0, "source": "TEST", "mid": 12_000_500.0},
+        )
+        import json
+        rows = [
+            json.loads(line)
+            for line in (self.tmppath / "axe_shadow_audit.jsonl").read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        fills = [r for r in rows if r.get("kind") == "fill"]
+        self.assertTrue(fills)
+        self.assertEqual(fills[-1]["predict_id"], buy["id"])
+        self.assertEqual(fills[-1]["side"], "BUY")
+        self.assertNotEqual(fills[-1]["predict_id"], sell["id"])
 
     def test_axe_realization_backfill(self):
         runner = self._paper_live()
@@ -433,9 +553,122 @@ class TestWobi3LiveGuards(unittest.TestCase):
         out = runner.axe.evaluate(0.40, 1.2, 0.05, 1.0, mid=12_580_000.0)
         self.assertNotIn("action", out)
         self.assertNotIn("grade", out)
-        self.assertIsNone(out["p_fill"])
-        self.assertIsNone(out["ev_quote_bp"])
+        self.assertIn("p_fill", out)
+        self.assertIn("ev_quote_bp", out)
         self.assertIn("mu_1s_bp", out)
+        if out.get("fill_n", 0) >= 30:
+            self.assertIsNotNone(out["p_fill"])
+            self.assertIsNotNone(out["ev_quote_bp"])
+
+    def test_venue_close_fill_never_invents_ask(self):
+        self.assertIsNone(venue_close_fill(12_000_000.0, 0.0, 0.0, 0.0))
+        got = venue_close_fill(12_000_000.0, 12_002_000.0, 0.0, 0.0)
+        self.assertEqual(got[1], 12_002_000.0)
+        self.assertEqual(got[2], "VENUE_POLL_WORKING")
+        got = venue_close_fill(12_000_000.0, 0.0, 12_001_000.0, 0.0)
+        self.assertEqual(got[1], 12_001_000.0)
+
+    def test_live_metrics_use_session_ledger_not_dry(self):
+        import json
+
+        since = time.time() - 10
+        (self.tmppath / "paired_ledger.jsonl").write_text(
+            json.dumps({
+                "ts": since + 1,
+                "lane": "TF2B_WOBI3_LIVE",
+                "action": "CLOSE_LONG",
+                "pnl_bp": -2.5,
+                "pnl_jpy": -3.1,
+            }) + "\n",
+            encoding="utf-8",
+        )
+        runner = self._paper_live()
+        runner.t0 = since
+        runner.dry.wobi3.total_pnl_bp = 3600.0
+        runner.dry.wobi3.total_trades = 2000
+        m = runner.metrics()
+        self.assertEqual(m["scoreboard"], "paired_ledger")
+        self.assertEqual(m["total_trades"], 1)
+        self.assertAlmostEqual(m["pnl_bp"], -2.5)
+        self.assertNotEqual(m["pnl_bp"], 3600.0)
+        self.assertIn("stats_1h", m)
+        self.assertIn("stats_since_00jst", m)
+
+    def test_jst_midnight_is_today_00(self):
+        from datetime import datetime, timedelta, timezone
+
+        jst = timezone(timedelta(hours=9))
+        noon = datetime(2026, 10, 29, 12, 0, tzinfo=jst).timestamp()
+        mid = jst_midnight_ts(noon)
+        self.assertEqual(datetime.fromtimestamp(mid, jst).hour, 0)
+        self.assertEqual(datetime.fromtimestamp(mid, jst).day, 29)
+        before = datetime(2026, 10, 28, 23, 59, tzinfo=jst).timestamp()
+        self.assertLess(before, mid)
+
+    def test_live_1h_excludes_older_than_hour_but_00jst_keeps_today(self):
+        import json
+        from datetime import datetime, timedelta, timezone
+
+        jst = timezone(timedelta(hours=9))
+        now = datetime(2026, 10, 29, 21, 0, tzinfo=jst).timestamp()
+        midnight = jst_midnight_ts(now)
+        rows = [
+            {"ts": midnight + 60, "lane": "TF2B_WOBI3_LIVE", "action": "CLOSE_LONG", "pnl_bp": 1.0, "pnl_jpy": 1.3},
+            {"ts": now - 100, "lane": "TF2B_WOBI3_LIVE", "action": "CLOSE_LONG", "pnl_bp": 2.0, "pnl_jpy": 2.5},
+            {"ts": midnight - 60, "lane": "TF2B_WOBI3_LIVE", "action": "CLOSE_LONG", "pnl_bp": 9.0, "pnl_jpy": 11.0},
+        ]
+        path = self.tmppath / "paired_ledger.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        s1 = live_ledger_stats(path, now - 3600.0)
+        s00 = live_ledger_stats(path, midnight)
+        self.assertEqual(s1["total_trades"], 1)
+        self.assertAlmostEqual(s1["pnl_bp"], 2.0)
+        self.assertEqual(s00["total_trades"], 2)
+        self.assertAlmostEqual(s00["pnl_bp"], 3.0)
+
+    def test_live_discord_payload_has_1h_and_00jst(self):
+        payload = build_tf2b_wobi3_live_discord_payload(
+            {
+                "elapsed_hours": 3.2,
+                "ts_jst": "2026-10-29 21:07:00 JST",
+                "mode": "LIVE",
+                "wire": "YES",
+                "size": 0.001,
+                "confirmed_net": 0.0,
+                "venue_net": 0.0,
+                "oid_fills": 1,
+                "board_hits": 2,
+                "blocked_posts": 0,
+                "ml_entry_vetoes": 0,
+                "ml": {},
+                "ml_veto_audit": {},
+                "stats_1h": {
+                    "pnl_bp": 1.2,
+                    "pnl_jpy": 1.5,
+                    "win_rate_pct": 50.0,
+                    "win_trades": 1,
+                    "total_trades": 2,
+                    "ev_bp": 0.6,
+                },
+                "stats_since_00jst": {
+                    "pnl_bp": 4.8,
+                    "pnl_jpy": 6.1,
+                    "win_rate_pct": 60.0,
+                    "win_trades": 3,
+                    "total_trades": 5,
+                    "ev_bp": 0.96,
+                    "max_dd_bp": -1.1,
+                },
+            },
+            "hourly",
+        )
+        names = [f["name"] for f in payload["embeds"][0]["fields"]]
+        self.assertTrue(any("1時間" in n or "1h" in n for n in names))
+        self.assertTrue(any("00:00" in n for n in names))
+        joined = "\n".join(f["value"] for f in payload["embeds"][0]["fields"])
+        self.assertIn("+1.20 bp", joined)
+        self.assertIn("+4.80 bp", joined)
+        self.assertIn("1489174670644219924", tf2b_wobi3_live_webhook_url())
 
 
 if __name__ == "__main__":

@@ -35,6 +35,7 @@ from lightgbm import LGBMClassifier
 from scripts.research.ml_auto_trainer import (
     FORCE_CROSS_SLIP_BP,
     assert_no_feature_leakage,
+    distill_policy_lut,
     evaluate_composite_counterfactual,
     evaluate_counterfactual,
     evaluate_inventory_hazard_family,
@@ -42,6 +43,7 @@ from scripts.research.ml_auto_trainer import (
     prepare_features,
     run_training_pipeline_v2,
     score_pnl_deltas,
+    _enforce_hazard_monotonicity,
 )
 from scripts.unified.rule_hot_reloader import RuleHotReloader
 
@@ -223,12 +225,19 @@ class TestMLAutoTrainer(unittest.TestCase):
         parquet_path = self.base_path / "synthetic_dataset.parquet"
         synth_df.to_parquet(parquet_path)
 
-        results = run_training_pipeline_v2(
-            data_path=parquet_path,
-            ledger_path=self.ledger_path,
-            catalog_path=self.catalog_path,
-            trade_log_path=self.trade_log_path,
-        )
+        import scripts.research.ml_auto_trainer as mat
+        lut_path = self.base_path / "distilled_policy_lut.json"
+        orig_lut = mat.LUT_PATH
+        mat.LUT_PATH = lut_path
+        try:
+            results = run_training_pipeline_v2(
+                data_path=parquet_path,
+                ledger_path=self.ledger_path,
+                catalog_path=self.catalog_path,
+                trade_log_path=self.trade_log_path,
+            )
+        finally:
+            mat.LUT_PATH = orig_lut
 
         family_names = {r["family"] for r in results}
         self.assertIn("ML_FAMILY_INVENTORY_HAZARD", family_names)
@@ -236,7 +245,6 @@ class TestMLAutoTrainer(unittest.TestCase):
         self.assertNotIn("ML_FAMILY_FRESH_COMBO", family_names)
         self.assertNotIn("ML_FAMILY_VACUUM_VETO", family_names)
 
-        lut_path = ROOT / "data" / "config" / "distilled_policy_lut.json"
         self.assertTrue(lut_path.exists())
         lut = json.loads(lut_path.read_text(encoding="utf-8"))
         self.assertEqual(lut["governance_lock"]["LIVE"], "OFF")
@@ -254,6 +262,58 @@ class TestMLAutoTrainer(unittest.TestCase):
             self.assertIn("verdict", entry)
             self.assertIn("stdout_sha256", entry)
             self.assertIs(entry.get("entry_veto_enabled"), False)
+
+
+
+    def test_lut_max_p_and_monotonicity(self) -> None:
+        """LUT calibration: lut_max_p >= 0.65 and dd-axis nondecreasing."""
+        import json
+        from scripts.research import ml_auto_trainer as mat
+        out = self.base_path / "distilled_policy_lut.json"
+        # Build synthetic snaps via monkeypatch loader
+        snaps = pd.DataFrame(
+            [
+                {"timestamp": i, "hold_sec": h, "drawdown_bp": d, "mfe_recovery_bp": m,
+                 "label_tail_loss": int(d >= 3.5 and m <= 0.5), "ret_bp": -6.0 if d >= 3.5 else 1.0, "source": "synth"}
+                for i, (h, d, m) in enumerate(
+                    [(12, 0.5, 2.0), (12, 1.5, 1.0), (15, 2.5, 0.5), (18, 4.0, 0.2),
+                     (22, 0.5, 2.0), (22, 1.5, 1.0), (25, 2.5, 0.5), (28, 4.0, 0.2)] * 20
+                )
+            ]
+        )
+        orig = mat._load_inventory_hazard_snapshots
+        mat._load_inventory_hazard_snapshots = lambda: snaps
+        try:
+            distill_policy_lut(
+                hazard_clf=None,
+                skew_reg=None,
+                hazard_features=[],
+                skew_features=[],
+                train_df=pd.DataFrame(),
+                out_path=out,
+            )
+        finally:
+            mat._load_inventory_hazard_snapshots = orig
+        doc = json.loads(out.read_text(encoding="utf-8"))
+        ih = doc["inventory_hazard"]
+        ps = [float(v["p_hardstop"]) for v in ih["table"].values()]
+        self.assertGreaterEqual(max(ps), 0.65)
+        # dd monotonicity at fixed hold/mfe bucket indices
+        for i in range(4):
+            for k in range(4):
+                prev = -1.0
+                for j in range(4):
+                    p = float(ih["table"][f"{i}:{j}:{k}"]["p_hardstop"])
+                    self.assertGreaterEqual(p + 1e-9, prev)
+                    prev = p
+
+    def test_enforce_hazard_monotonicity_helper(self) -> None:
+        g = np.array([
+            [[0.2, 0.4], [0.1, 0.3]],
+            [[0.15, 0.5], [0.6, 0.2]],
+        ], dtype=float)
+        out = _enforce_hazard_monotonicity(g)
+        self.assertTrue(np.all(out[1] >= out[0] - 1e-9))
 
 
 if __name__ == "__main__":

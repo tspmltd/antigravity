@@ -141,7 +141,7 @@ class TestEventFeatures(unittest.TestCase):
         self.assertEqual(out["book_sweep_3s"].shape[0], chunk.n)
 
     def test_horizons_include_600_900(self) -> None:
-        self.assertEqual(HORIZONS_S[-2:], (600, 900))
+        self.assertEqual(HORIZONS_S[-3:], (600, 900, 1200))
         self.assertEqual(_horizon_steps(600), 3000)
         self.assertEqual(_horizon_steps(900), 4500)
 

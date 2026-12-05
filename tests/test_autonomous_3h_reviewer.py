@@ -211,6 +211,71 @@ class TestAutonomous3hReviewer(unittest.TestCase):
         self.assertEqual(rule["status"], "AUTO_PURGED_3H")
         self.assertEqual(doc["governance_lock"]["LIVE"], "OFF")
 
+    def test_05_pin_protected_from_auto_purge(self) -> None:
+        """shadow_lane_pin=true must not be AUTO_PURGED (unless critic-rejected)."""
+        self.rules.write_text(
+            json.dumps(
+                {
+                    "schema_version": "1.0",
+                    "target_env": "UNIFIED_DRYRUN_SHADOW",
+                    "governance_lock": {
+                        "WIRE": "NO",
+                        "ENFORCE": 0,
+                        "LIVE": "OFF",
+                        "AUTO_APPLY_LIVE": False,
+                    },
+                    "active_rules": [
+                        {
+                            "rule_id": "ML_INVENTORY_HAZARD_20261123_085100",
+                            "rule_type": "EXIT_HAZARD",
+                            "enabled": True,
+                            "shadow_lane_pin": True,
+                            "enforce": 0,
+                            "conditions": [
+                                {"feature": "hold_sec", "op": ">=", "threshold": 10.0},
+                                {"feature": "p_hardstop", "op": ">=", "threshold": 0.65},
+                            ],
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        cf = {
+            "rules": [
+                {
+                    "rule_id": "ML_INVENTORY_HAZARD_20261123_085100",
+                    "trig": 20,
+                    "saved_bp": -12.0,
+                    "bad_skip_pct": 60.0,
+                }
+            ]
+        }
+        rej = self.base / "critic_rejected_rules.json"
+        rej.write_text(json.dumps({"schema_version": "1.0", "rejected_rules": {}}), encoding="utf-8")
+        actions = rev.purge_losing_shadow_rules(cf, self.rules, critic_rejected_path=rej)
+        self.assertEqual(actions[0]["action"], "PIN_PROTECTED_SKIP_PURGE")
+        doc = json.loads(self.rules.read_text(encoding="utf-8"))
+        self.assertTrue(doc["active_rules"][0]["enabled"])
+        self.assertNotEqual(doc["active_rules"][0].get("status"), "AUTO_PURGED_3H")
+
+        # Critic-rejected lifts pin protection
+        rej.write_text(
+            json.dumps(
+                {
+                    "schema_version": "1.0",
+                    "rejected_rules": {
+                        "ML_INVENTORY_HAZARD_20261123_085100": {"reason": "test"}
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        actions2 = rev.purge_losing_shadow_rules(cf, self.rules, critic_rejected_path=rej)
+        self.assertEqual(actions2[0]["action"], "AUTO_PURGED_3H")
+        doc2 = json.loads(self.rules.read_text(encoding="utf-8"))
+        self.assertFalse(doc2["active_rules"][0]["enabled"])
+
 
 if __name__ == "__main__":
     unittest.main()

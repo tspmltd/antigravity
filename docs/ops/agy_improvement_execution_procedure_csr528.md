@@ -36,7 +36,7 @@
 ## PHASE 2｜PEG Entry/Exit 分解（A）
 
 同一 signal で A/B/C/D 比較。PEG_v4 禁止。  
-完了: `PEG failure source = ENTRY / EXIT / BOTH`。
+完了条件改定(CSR-530/CORE): Entry品質本線廃止。**核心矛盾 Maker→AE↑/PnL↓** を AgingGuard Exit CF で分解し、再利用可能な Execution IQ のみ回収。実績は提示レポート正本（M365未取得）。
 
 ## PHASE 3｜CSR-521 Accounting（S0）
 

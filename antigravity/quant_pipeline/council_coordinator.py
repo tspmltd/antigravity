@@ -24,12 +24,25 @@ from .agents.microstructure_agent import MicrostructureAgent
 from .agents.trend_agent import TrendFollowAgent
 from .agents.adverse_agent import AdverseResearchAgent
 from .agents.duckdb_optimizer_agent import DuckDBOptimizerAgent
+from .agents.adverse_veto_gate import AdverseVetoGate
 from .quant_discord_notifier import QuantDiscordNotifier
 from .micro_veto_cf_audit import get_auditor as get_micro_veto_cf_auditor
 
 JST = timezone(timedelta(hours=9))
 BASE_DIR = "/home/azureuser/antigravity"
 STATE_FILE = os.path.join(BASE_DIR, "configs", "agents_council_state.json")
+
+# SHADOW-only CSR-539 risk veto (never LIVE / never direction)
+WIRE = "NO"
+ENFORCE = 0
+LIVE = "OFF"
+AUTO_APPLY_LIVE = False
+assert (
+    WIRE == "NO"
+    and ENFORCE == 0
+    and LIVE == "OFF"
+    and AUTO_APPLY_LIVE is False
+), "GOVERNANCE_VIOLATION"
 
 
 class FourAgentsCouncil:
@@ -61,6 +74,7 @@ class FourAgentsCouncil:
         self.latest_verdict: Optional[CouncilVerdict] = None
         self.last_discord_broadcast_ts: float = 0.0
         self._last_mid: float = 0.0
+        self.adverse_veto_gate = AdverseVetoGate()
 
         # EventBus 購読
         self.bus.subscribe("micro_conclusion", self._on_micro_conclusion)
@@ -133,27 +147,61 @@ class FourAgentsCouncil:
         adverse_score_valid = False
         size_mult = 1.0
         veto_reason: Optional[str] = None
+        adverse_csr539: Optional[Dict[str, Any]] = None
+        shadow_action_override: Optional[str] = None
 
         if adverse_c:
             adv_on = bool(adverse_c.metrics.get("avoidance_on", False))
+            is_shadow_active = bool(adverse_c.metrics.get("is_shadow_active", False) or os.environ.get("ADVERSE_RESEARCH_MODE") == "shadow_on")
             raw_score = float(
                 adverse_c.metrics.get("research_score", adverse_c.metrics.get("adverse_score", 0.0))
             )
             adv_side = adverse_c.metrics.get("adverse_side", "none")
             adv_lead = float(adverse_c.metrics.get("lead_ms_estimated", 0.0))
             # CSR-546: OFFの0と「観測して安全だった0」を分離
-            adverse_level = "SHADOW_ON" if adv_on else "SHADOW_OFF"
-            if adv_on:
+            if is_shadow_active or adv_on:
+                adverse_level = "SHADOW_ON"
                 adverse_score = raw_score
                 adverse_score_valid = True
             else:
+                adverse_level = "SHADOW_OFF"
                 adverse_score = None
                 adverse_score_valid = False
             score_disp = f"{adverse_score:.2f}" if adverse_score_valid else "NULL(SHADOW_OFF)"
             directives.append(
-                f"Adverse {adverse_level} (research_score={score_disp} · NOT Economic PASS) "
+                f"Adverse {adverse_level} (research_score={score_disp} · {'AVOID' if adv_on else 'MONITOR'}) "
                 f"side={adv_side} lead_ms={adv_lead:.0f}"
             )
+
+            # CSR-539: Risk Veto / Lot only (SHADOW). Never rewrite BUY/SELL direction.
+            shadow_profile = str(
+                adverse_c.metrics.get("shadow_profile")
+                or os.environ.get("SHADOW_PROFILE")
+                or "INVENTORY_MM"
+            )
+            gate_score = adverse_score if adverse_score_valid else None
+            adverse_csr539 = self.adverse_veto_gate.evaluate(
+                gate_score,
+                profile=shadow_profile,
+                side=adv_side,
+            )
+            directives.append(
+                f"【ADVERSE 専門防護】 CSR539 level={adverse_csr539['level']} "
+                f"veto={adverse_csr539['veto']} lot×{adverse_csr539['lot_multiplier']:.2f} "
+                f"score={adverse_csr539['score']} wire={adverse_csr539['wire']}"
+            )
+            if adverse_csr539["level"] == "ADVERSE_VETO":
+                hard_veto = True
+                veto_reason = "VETOED_BY_ADVERSE_CSR539"
+                size_mult = 0.0
+                shadow_action_override = "HOLD (VETOED_BY_ADVERSE_CSR539)"
+                adverse_level = "ADVERSE_VETO"
+            elif adverse_csr539["level"] == "ADVERSE_WARN":
+                adverse_level = "ADVERSE_WARN"
+            elif adverse_csr539["level"] == "ADVERSE_SAFE":
+                adverse_level = "ADVERSE_SAFE"
+            elif adverse_csr539["level"] == "ADVERSE_UNKNOWN":
+                adverse_level = "ADVERSE_UNKNOWN"
 
         duckdb_params = duckdb_c.parameters if duckdb_c else {}
         w_pressure = duckdb_params.get("W_PRESSURE", {
@@ -237,7 +285,8 @@ class FourAgentsCouncil:
             size_mult = 0.0
         elif calc_conf >= 0.65 and intended in ("buy", "sell"):
             decision_action = intended
-            size_mult = 1.0
+            if not (adverse_csr539 and adverse_csr539.get("veto")):
+                size_mult = 1.0
             directives.append(f"decision_action={decision_action.upper()} conf={decision_confidence:.2f}")
         elif calc_conf >= 0.20:
             decision_action = "hold"
@@ -246,6 +295,10 @@ class FourAgentsCouncil:
             # EXIT ≠ HOLD
             decision_action = "exit"
             directives.append(f"decision_action=EXIT conf={decision_confidence:.2f} (低確信度)")
+
+        # CSR-539 WARN lot (direction unchanged). VETO already set size_mult=0.
+        if adverse_csr539 and not adverse_csr539.get("veto") and not emergency_cancel:
+            size_mult = min(float(size_mult), float(adverse_csr539.get("lot_multiplier", 1.0)))
 
         # Veto は decision を書き換えず、執行だけ止める（CF用に candidate/decision を残す）
         # CSR-558: Effective vs Redundant
@@ -258,6 +311,8 @@ class FourAgentsCouncil:
                 f"decision={decision_action.upper()} · "
                 f"veto_effective={veto_eff}"
             )
+            if shadow_action_override:
+                directives.append(f"SHADOW_ACTION={shadow_action_override}")
 
         # decision_gate_reason (CSR-558)
         if candidate_action in ("buy", "sell") and decision_action == "hold" and calc_conf < 0.65:
@@ -278,7 +333,12 @@ class FourAgentsCouncil:
             final_confidence = 1.0
         elif not execution_allowed:
             # 許可されない = final は hold（decision/exit/buy は別フィールドに残す）
-            final_action = "hold"
+            # CSR-539: SHADOW 記録を HOLD (VETOED_BY_ADVERSE_CSR539) で上書き（方向仮説は保持）
+            if shadow_action_override:
+                final_action = "hold"
+                directives.append(f"final_action={shadow_action_override} · LIVE=OFF · direction_unchanged")
+            else:
+                final_action = "hold"
             final_confidence = decision_confidence if not hard_veto else 0.0
             directives.append(
                 "final_action=HOLD · execution_allowed=false (OBSERVE) "
@@ -297,6 +357,25 @@ class FourAgentsCouncil:
                 ("AdverseResearchAgent", adverse_c),
             ]
         }
+        # Fill previously N/A AdverseResearch slot with CSR-539 gate audit (SHADOW)
+        if adverse_csr539 is not None:
+            adv_slot = conclusions_dict.get("AdverseResearchAgent") or {}
+            if not isinstance(adv_slot, dict):
+                adv_slot = {}
+            metrics = dict(adv_slot.get("metrics") or {})
+            metrics["csr539_adverse_veto"] = adverse_csr539
+            adv_slot["metrics"] = metrics
+            if adverse_csr539.get("veto"):
+                adv_slot["verdict"] = "ADVERSE_VETO"
+                adv_slot["hard_veto"] = True
+                adv_slot["primary_action"] = "hold"
+                adv_slot["explanation"] = "HOLD (VETOED_BY_ADVERSE_CSR539)"
+            else:
+                adv_slot["verdict"] = adverse_csr539.get("level", adv_slot.get("verdict", "UNKNOWN"))
+                adv_slot["explanation"] = (
+                    f"CSR539 {adverse_csr539.get('level')} lot×{adverse_csr539.get('lot_multiplier')}"
+                )
+            conclusions_dict["AdverseResearchAgent"] = adv_slot
 
         verdict = CouncilVerdict(
             timestamp=now_ms,

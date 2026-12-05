@@ -1,8 +1,9 @@
 # TF2BP 実弾再試験 — 20本 × 5セット（最大100本）
 
-**STATUS:** LIVE SET-1（2026-10-21 · CSR-619 · `GO2 TF2BP` + 自動継続 PASS only）  
-**LIVE:** セット1起動。事故チェーン 0 なら SET-2..5 へ自動継続。FAIL で止める。  
-**成功:** 誤FLAT→BUY→`-205` 嵐が 0。PnL / 経済 PASS は見ない。  
+**STATUS:** LIVE=OFF（2026-10-22 · CSR-626 · オペレータ停止 · SET-1 は 19/20）  
+**LIVE:** 停止。venue_net=0。BUY #20 なし。自動継続しない。再開は新 `GO2 TF2BP`。  
+**前段:** CSR-625 SET-1 retry。CSR-620 二重SELL のあと予測 fill で再開。  
+**成功:** 誤FLAT→BUY→`-205` 嵐が 0。二重 SELL / 増玉 0。PnL / 経済 PASS は見ない。  
 **通知:** 約定ごと Discord（URL は `data/tf2bp_retest_webhook.url` · git 禁止）。20本終了はチャットにも書く。
 
 ## 形
@@ -66,12 +67,12 @@ FAIL（1つでそのセット失格・以降中止）:
 
 PnL・勝率・0bp は採点に入れない。記録してよい。Economic PASS は出さない。
 
-## いまの錠（CSR-619）
+## いまの錠（CSR-625）
 
 | 錠 | 状態 |
 |----|------|
 | `.env` REAL | false（触らない） |
-| `GO2_TF2BP.flag` | ACTIVE · set=1 · max_trades=20 |
+| `GO2_TF2BP.flag` | ACTIVE · set=1 · max_trades=20 · csr=625 |
 | `tf2bp-live.env` | process REAL=true · CONFIRM=TF2BP |
 | STOP 旗 | セット完了時に soak が pin |
 | Discord | `data/tf2bp_retest_webhook.url`（chmod 600） |

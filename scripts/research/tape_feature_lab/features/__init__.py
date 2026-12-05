@@ -48,6 +48,7 @@ def _ensure_plugins_loaded() -> None:
     if _PLUGINS_LOADED:
         return
     from scripts.research.tape_feature_lab.features import (  # noqa: F401
+        auto_spec_plugin,
         book_sweep,
         breakout_flow,
         experience_setups,
@@ -55,9 +56,12 @@ def _ensure_plugins_loaded() -> None:
         flow_prints,
         interaction_skew_spread,
         kansan_asymmetric,
+        micro_alpha_v5,
+        micro_alpha_v6,
         multi_horizon_vol,
         multi_level_book,
         proverb_setups,
+        proverb_v4,
         regime_flow,
         spike_reversion,
         trend_pullback_v2,

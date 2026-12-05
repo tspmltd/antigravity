@@ -268,6 +268,11 @@ def compute_proverb_setups(chunk: TapeChunk) -> Dict[str, np.ndarray]:
     raw_oh[rev_short] = -1.0
     overheat_stall_rev = apply_event_cooldown(raw_oh, wall, COOLDOWN_S)
 
+    # short-only: never emit long (+); idle=0 or short=-1
+    raw_oh_short = np.zeros(n, dtype=np.float64)
+    raw_oh_short[rev_short] = -1.0
+    overheat_stall_rev_short = apply_event_cooldown(raw_oh_short, wall, COOLDOWN_S)
+
     return {
         "squeeze_breakout_5m": squeeze_breakout_5m,
         "squeeze_breakout_15m": squeeze_breakout_15m,
@@ -275,4 +280,5 @@ def compute_proverb_setups(chunk: TapeChunk) -> Dict[str, np.ndarray]:
         "er_filtered_flow_sym": er_filtered_flow_sym,
         "high_base_reaccel_long": high_base_reaccel_long,
         "overheat_stall_rev": overheat_stall_rev,
+        "overheat_stall_rev_short": overheat_stall_rev_short,
     }

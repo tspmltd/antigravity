@@ -33,7 +33,13 @@ from news_pipeline.daily_top5_reporter import DailyTop5Reporter
 from news_pipeline.disclosure_dedup_engine import default_dedup_engine
 from news_pipeline.x_notifier import XNotifier
 from news_pipeline.x_agent import XAgent
+from news_pipeline.news_agent_market import NewsAgentMarket, get_news_market
 from antigravity.risk_guard.notifier import DiscordNotifier
+from antigravity.quant_pipeline.schemas.news_event_schema import NewsEventRecord
+from antigravity.quant_pipeline.news_events_ingestion.news_lake_writer import NewsLakeWriter
+
+lake_writer = NewsLakeWriter()
+
 
 load_dotenv(override=True)
 logger = logging.getLogger("news_pipeline.tdnet_sentinel")
@@ -76,6 +82,8 @@ class TdnetSentinel:
         self.daily_x_count: int = 0
         self.max_daily_x: int = int(os.getenv("TDNET_MAX_DAILY_X", "25"))  # X無料枠配分: 日次最大25件
         self.last_day: str = datetime.now(JST).strftime("%Y%m%d")
+        # A2: NEWS → AgentMarketSource only (no bitFlyer). Optional ambient crypto state.
+        self.market: NewsAgentMarket = get_news_market()
         self._load_cache()
 
     def _load_cache(self):
@@ -195,13 +203,18 @@ class TdnetSentinel:
             self.posted_keys.add(key)
             return False
 
-        # 1. EDINET/既存との重複排除
+        # 1. EDINET/既存との重複排除 (Xのみ遮断。Discord通知は継続)
         is_dup, display_src, merged = default_dedup_engine.check_and_register(
             source="TDnet",
             raw_title=f"{name} {title}",
             condensed_text=title[:30],
             link=pdf_url,
         )
+        if is_dup:
+            logger.info(
+                f"[TdnetSentinel] 🛡️ 同一開示の重複検知のためX投稿のみスキップ "
+                f"(Discordは継続): {symbol} {name} | {title[:40]} ({display_src})"
+            )
 
         # 2. 自動分類 & MIS (市場影響度スコア) 計算
         event_type, direction = MarketImpactScorer.classify_raw_disclosure(title)
@@ -241,7 +254,13 @@ class TdnetSentinel:
         event.oas = oas
         event.oas_category = oas_cat
 
-        logger.info(f"[TdnetSentinel] 開示検知: [{time_str}] {symbol} {name} | {event_type} | MIS: {mis} | OAS: {oas} ({oas_cat}) | {title[:40]}")
+        # A2: ambient market via AgentMarketSource (mid/stale/health only; never bitFlyer)
+        mkt_ctx = self.market.context(min_interval_sec=5.0)
+        logger.info(
+            f"[TdnetSentinel] 開示検知: [{time_str}] {symbol} {name} | {event_type} | "
+            f"MIS: {mis} | OAS: {oas} ({oas_cat}) | {title[:40]} | "
+            f"market stale={mkt_ctx.get('stale')} mid={mkt_ctx.get('mid')}"
+        )
 
         # 当日開示レコードへ保存 (夕方の TOP5 レポート用)
         DailyTop5Reporter.record_disclosure({
@@ -256,9 +275,13 @@ class TdnetSentinel:
             "time_str": time_str,
         })
 
-        # 3. X (旧Twitter) 投稿判定 (X-Agent による比率管理・画像生成・140文字最適化)
+        # 3. X (旧Twitter) 投稿判定 — 重複時は送らない (Discordは次段で継続)
         tweet_id = None
-        should_post_x = self.enable_x_post and (mis >= self.min_mis_for_x or oas >= 75)
+        should_post_x = (
+            self.enable_x_post
+            and not is_dup
+            and (mis >= self.min_mis_for_x or oas >= 75)
+        )
         if should_post_x and self.daily_x_count < self.max_daily_x:
             try:
                 # OAS >= 75 またはキラー案件（大量保有・TOB・自社株買い等）は【💎 アルファ候補】(20%枠: 画像付き)
@@ -314,6 +337,33 @@ class TdnetSentinel:
                 )
             except Exception as ex:
                 logger.warning(f"[TdnetSentinel] Discord通知エラー: {ex}")
+
+        # 5. Research Lake への構造化書き込み (新規配線: Data Producer化)
+        try:
+            meta = dict(item) if isinstance(item, dict) else {"item": item}
+            meta["agent_market"] = {
+                "via": "agent_market_source",
+                "stale": mkt_ctx.get("stale"),
+                "mid": mkt_ctx.get("mid"),
+                "board_age_ms": mkt_ctx.get("board_age_ms"),
+                "symbol": mkt_ctx.get("symbol"),
+            }
+            event_record = NewsEventRecord(
+                timestamp_ms=int(datetime.now(timezone.utc).timestamp() * 1000),
+                timestamp_iso=datetime.now(timezone.utc).isoformat(),
+                ingested_at=datetime.now(timezone.utc).isoformat(),
+                source="TDNET",
+                event_type=event_type,
+                symbols=[str(symbol)],
+                headline=title,
+                macro_score=0.0,
+                impact_score=float(oas / 100.0) if oas else (float(mis / 100.0) if mis else 0.0),
+                sentiment_score=0.0,
+                raw_metadata_json=json.dumps(meta, ensure_ascii=False)
+            )
+            lake_writer.append_event(event_record)
+        except Exception as ex:
+            logger.error(f"[TdnetSentinel] Research Lake 保存エラー: {ex}")
 
         # 登録 & 保存
         self.posted_keys.add(key)

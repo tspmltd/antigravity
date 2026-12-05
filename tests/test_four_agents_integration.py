@@ -190,7 +190,7 @@ class TestFourAgentsIntegration(unittest.TestCase):
         verdict = self.council.deliberate()
         self.assertFalse(verdict.hard_veto_active)
         self.assertFalse(verdict.emergency_cancel_active)
-        self.assertEqual(verdict.adverse_risk_level, "ON")
+        self.assertEqual(verdict.adverse_risk_level, "ADVERSE_SAFE")
 
         # 装置 ON でも Fusion は注文を動かさない（研究フラグ）
         self.fusion_engine.latest_adverse = {

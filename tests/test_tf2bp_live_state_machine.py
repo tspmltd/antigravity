@@ -459,7 +459,7 @@ class TestIntegrationGatePath(_SMCase):
         # second BUY attempt while ENTRY_PENDING
         ok2, reason = sm.can_submit_buy(strategy_action="buy", venue_recheck=other)
         self.assertFalse(ok2)
-        self.assertIn("ENTRY_PENDING", reason)
+        self.assertEqual(reason, "inflight_no_retry")
         sm.on_entry_confirmed(other, order_id="a")
         self.assertEqual(sm.state, LiveState.LONG)
 

@@ -300,8 +300,13 @@ class Monitor:
             "loss_alert_bp": self.loss_bp,
         }
         SNAP_PATH.write_text(json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        self._send_live("TF2BP LIVE monitor", body)
-        self.state["last_heartbeat_ts"] = now
+        # Only advance heartbeat clock on successful Discord post so DNS/SSL
+        # failures do not silently suppress notifications for HEARTBEAT_SEC.
+        if self._send_live("TF2BP LIVE monitor", body):
+            self.state["last_heartbeat_ts"] = now
+            print(f"[monitor] heartbeat OK rolling_1h={bp:+.1f}bp", flush=True)
+        else:
+            print(f"[monitor] heartbeat Discord FAIL — will retry", flush=True)
 
     def _check_process(self) -> None:
         alive, pid = _pid_alive()

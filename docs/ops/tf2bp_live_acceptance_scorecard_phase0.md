@@ -18,7 +18,7 @@ Phase 3  カオス試験（Paper/Sandbox のみ・建玉中 kill -9 復旧・障
 Phase 4  執行ライフサイクル審査（G0–G4 · GO2 TF2BP · Review Only）
 ```
 
-**路線 B**（Maker 純化、PEG2-B レース調停、feeder I/O 一本化、往復 0bp）は Phase 4 合格後に独立して開く。  
+**路線 B** は独立採点表 `docs/ops/tf2bp_route_b_scorecard.md`（CSR-613 · Gate B0 LOCK）。  
 429 の feeder 一本化は Phase 1 に入れない。Phase 1 は「429 を BUY/STALL に使わず、連続時 ENTRY_HALT」まで。
 
 正本の観測ファイル:
@@ -64,4 +64,7 @@ SM 状態名は実装を正とする: `LONG`（spec 別名 `READY_POSITIONED` �
 |------|------|
 | **Gate 0** | 本表 LOCK + ギャップ表。通過済み（CSR-606/607） |
 | **Gate 1** | スタブ PASS（CSR-608）: 連続429 halt · `-205` BUY再送0 · 静かな板+生きたhbで SIGTERM 0 |
-| Gate 2+ | 1行でも FAIL ならその Phase に戻る |
+| **Gate 2** | スタブ PASS（CSR-609）: 残玉起動 adopt · 強制BUY 発注0 · 二重起動 REFUSE · 建玉中 halt=SAFE_HALT flatten 0 |
+| **Gate 3** | カオス PASS（CSR-610 · Sandbox）: kill-9 後 adopt+BUY0 · timeout 再POST0 · cancel vs COMPLETED=LONG · 短ループ二重BUY0 |
+| **Gate 4** | 統治 PASS（CSR-612）: 旧 GO2 失効 · process REAL ピン解除 · REAL は 1..20 + `status=ACTIVE`。再試験は未実施。G1–G3 経済は N/A |
+| 路線 B | B0–B4 クローズ（CSR-613–617）。コストは観測のみ · Economic PASS=NO · 0bp ではない |

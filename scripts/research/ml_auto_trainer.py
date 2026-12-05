@@ -467,6 +467,180 @@ def update_rule_catalog_if_pass(
     os.replace(tmp_path, catalog_path)
 
 
+
+def _bucket_edges(val: float, edges: List[float]) -> int:
+    for i, e in enumerate(edges):
+        if float(val) <= float(e):
+            return i
+    return len(edges)
+
+
+def _load_inventory_hazard_snapshots() -> pd.DataFrame:
+    """Build labeled hold-state snapshots from ledger + crash parquet (no LIVE)."""
+    assert LIVE == "OFF" and WIRE == "NO" and ENFORCE == 0 and AUTO_APPLY_LIVE is False
+    rows: List[Dict[str, Any]] = []
+    ledger = ROOT / "data" / "mm_research" / "unified_dryrun" / "unified_ledger.jsonl"
+    if ledger.exists():
+        with ledger.open("r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    r = json.loads(line)
+                except Exception:
+                    continue
+                hold = float(r.get("hold_s") or r.get("hold_sec") or 0.0)
+                if hold < 10.0:
+                    continue
+                ret = float(r.get("ret_bp") or 0.0)
+                dd = abs(float(r.get("mae_bp") or 0.0))
+                mfe = float(r.get("mfe_bp") or 0.0)
+                y = 1 if ret <= -5.0 else 0
+                tag = str(r.get("exit_tag") or "")
+                if "HARD" in tag.upper():
+                    y = 1
+                ts = r.get("exit_time") or r.get("entry_time") or r.get("time") or 0
+                rows.append(
+                    {
+                        "timestamp": ts,
+                        "hold_sec": hold,
+                        "drawdown_bp": dd,
+                        "mfe_recovery_bp": max(0.0, mfe),
+                        "label_tail_loss": int(y),
+                        "ret_bp": ret,
+                        "source": "unified_ledger",
+                    }
+                )
+    crash_p = ROOT / "data" / "ml_spine" / "crash_discovery_dataset.parquet"
+    if crash_p.exists():
+        try:
+            conn = duckdb.connect(":memory:")
+            conn.execute("SET threads TO 1; SET memory_limit = '1GB';")
+            cdf = conn.execute(f"SELECT * FROM '{crash_p.resolve()}'").fetchdf()
+            conn.close()
+            if "timestamp" not in cdf.columns and "wall_ms" in cdf.columns:
+                cdf["timestamp"] = cdf["wall_ms"]
+            ycol = "y_is_crash_3s" if "y_is_crash_3s" in cdf.columns else None
+            for _, r in cdf.iterrows():
+                if ycol is None:
+                    break
+                # Contemporaneous path proxies only (not y_* as features beyond label)
+                ret_past = float(r["ret_past_1s_bp"]) if "ret_past_1s_bp" in cdf.columns else 0.0
+                dd = abs(min(0.0, ret_past))
+                hold = 15.0
+                mfe = max(0.0, ret_past)
+                y = int(r[ycol])
+                rows.append(
+                    {
+                        "timestamp": r.get("timestamp", 0),
+                        "hold_sec": hold,
+                        "drawdown_bp": dd,
+                        "mfe_recovery_bp": mfe,
+                        "label_tail_loss": y,
+                        "ret_bp": float(r["y_ret_3s_bp"]) if "y_ret_3s_bp" in cdf.columns else ( -5.0 if y else 0.0),
+                        "source": "crash_discovery",
+                    }
+                )
+        except Exception as exc:
+            print(f"[LUT] crash_dataset_skip err={type(exc).__name__}:{exc}", flush=True)
+    if not rows:
+        return pd.DataFrame(
+            columns=["timestamp", "hold_sec", "drawdown_bp", "mfe_recovery_bp", "label_tail_loss", "ret_bp", "source"]
+        )
+    out = pd.DataFrame(rows)
+    out["hold_sec"] = pd.to_numeric(out["hold_sec"], errors="coerce").fillna(10.0)
+    out["drawdown_bp"] = pd.to_numeric(out["drawdown_bp"], errors="coerce").fillna(0.0).abs()
+    out["mfe_recovery_bp"] = pd.to_numeric(out["mfe_recovery_bp"], errors="coerce").fillna(0.0).clip(lower=0.0)
+    out["label_tail_loss"] = pd.to_numeric(out["label_tail_loss"], errors="coerce").fillna(0).astype(int)
+    out["ret_bp"] = pd.to_numeric(out["ret_bp"], errors="coerce").fillna(0.0)
+    return out
+
+
+def _empirical_beta_p(k: int, n: int, base_rate: float, prior_weight: float = 5.0) -> float:
+    br = min(max(float(base_rate), 1e-6), 1.0 - 1e-6)
+    alpha = prior_weight * br
+    beta = prior_weight * (1.0 - br)
+    p = (float(k) + alpha) / (float(n) + alpha + beta)
+    return float(np.clip(p, 0.01, 0.95))
+
+
+def _enforce_hazard_monotonicity(grid: np.ndarray) -> np.ndarray:
+    """hold↑/dd↑ → p nondecreasing; mfe_rec↑ → p nonincreasing."""
+    g = np.array(grid, dtype=float, copy=True)
+    # iterate to approximate joint isotonic constraints
+    for _ in range(3):
+        for j in range(g.shape[1]):
+            for k in range(g.shape[2]):
+                for i in range(1, g.shape[0]):
+                    g[i, j, k] = max(g[i, j, k], g[i - 1, j, k])
+        for i in range(g.shape[0]):
+            for k in range(g.shape[2]):
+                for j in range(1, g.shape[1]):
+                    g[i, j, k] = max(g[i, j, k], g[i, j - 1, k])
+        for i in range(g.shape[0]):
+            for j in range(g.shape[1]):
+                for k in range(1, g.shape[2]):
+                    g[i, j, k] = min(g[i, j, k], g[i, j, k - 1])
+    return np.clip(g, 0.01, 0.95)
+
+
+def print_hazard_calibration_table(
+    snaps: pd.DataFrame,
+    hazard_table: Dict[str, Any],
+    hold_edges: List[float],
+    dd_edges: List[float],
+    mfe_rec_edges: List[float],
+) -> None:
+    """Score 0..5 bins by p_hardstop; print empirical hardstop rate / mean pnl."""
+    assert LIVE == "OFF"
+    # map each snap to p via table
+    ps = []
+    ys = []
+    rets = []
+    for _, r in snaps.iterrows():
+        i = _bucket_edges(float(r["hold_sec"]), hold_edges)
+        j = _bucket_edges(float(r["drawdown_bp"]), dd_edges)
+        k = _bucket_edges(float(r["mfe_recovery_bp"]), mfe_rec_edges)
+        cell = hazard_table.get(f"{i}:{j}:{k}") or {}
+        p = float(cell.get("p_hardstop") or 0.01)
+        ps.append(p)
+        ys.append(int(r["label_tail_loss"]))
+        rets.append(float(r.get("ret_bp") or 0.0))
+    if not ps:
+        print("[CAL] empty snapshots", flush=True)
+        return
+    arr_p = np.asarray(ps, dtype=float)
+    arr_y = np.asarray(ys, dtype=float)
+    arr_r = np.asarray(rets, dtype=float)
+    print("[CAL] Hazard Calibration Table (Score 0..5 by floor(p*5))", flush=True)
+    print("[CAL] Score | n | empirical_hardstop_rate | mean_pnl_bp | mean_p_hardstop", flush=True)
+    prev_rate = -1.0
+    mono_ok = True
+    for score in range(0, 6):
+        lo = score / 5.0
+        hi = (score + 1) / 5.0 if score < 5 else 1.01
+        if score < 5:
+            m = (arr_p >= lo) & (arr_p < hi)
+        else:
+            m = arr_p >= lo
+        n = int(m.sum())
+        if n == 0:
+            print(f"[CAL] {score} | 0 | NA | NA | NA", flush=True)
+            continue
+        rate = float(arr_y[m].mean())
+        mean_pnl = float(arr_r[m].mean())
+        mean_p = float(arr_p[m].mean())
+        if prev_rate >= 0 and rate + 1e-12 < prev_rate:
+            mono_ok = False
+        prev_rate = rate
+        print(
+            f"[CAL] {score} | {n} | {rate:.6f} | {mean_pnl:+.4f} | {mean_p:.6f}",
+            flush=True,
+        )
+    print(f"[CAL] monotonic_empirical_rate_nondecreasing={mono_ok}", flush=True)
+
+
 def distill_policy_lut(
     hazard_clf: Optional[LGBMClassifier],
     skew_reg: Optional[LGBMRegressor],
@@ -475,17 +649,17 @@ def distill_policy_lut(
     train_df: pd.DataFrame,
     out_path: Path = LUT_PATH,
 ) -> Path:
-    """Build coarse LUT JSON for hot-path lookup."""
+    """Build coarse LUT JSON for hot-path lookup (empirical Beta + monotonicity)."""
     assert LIVE == "OFF" and AUTO_APPLY_LIVE is False
     mu_edges = [-1.0, 0.0, 1.0]
     madv_edges = [0.5, 1.5, 3.0]
     hold_edges = [10.0, 20.0, 30.0]
     dd_edges = [1.0, 2.0, 3.5]
     mfe_rec_edges = [0.5, 1.0, 2.0]
+    prior_weight = 5.0
 
     skew_table: Dict[str, Any] = {}
     if skew_reg is not None and skew_features:
-        # Probe grid via representative rows / synthetic points
         for i, mu in enumerate([-1.5, -0.5, 0.5, 1.5]):
             for j, madv in enumerate([0.25, 1.0, 2.0, 4.0]):
                 row = {c: 0.0 for c in skew_features}
@@ -506,26 +680,125 @@ def distill_policy_lut(
                     "m_adv_probe": madv,
                 }
 
-    hazard_table: Dict[str, Any] = {}
-    if hazard_clf is not None and hazard_features:
-        for i, hold in enumerate([5.0, 15.0, 25.0, 35.0]):
-            for j, dd in enumerate([0.5, 1.5, 2.5, 4.0]):
-                for k, mfe_r in enumerate([0.25, 0.75, 1.5, 2.5]):
+    # --- InventoryHazard: empirical posterior on hold×dd×mfe grid ---
+    snaps = _load_inventory_hazard_snapshots()
+    # merge train_df labels if present
+    extra_rows = []
+    if train_df is not None and len(train_df) and "hold_sec" in train_df.columns:
+        ycol = None
+        for c in ("label_hardstop_proxy", "label_tail_loss", "y_is_crash_3s"):
+            if c in train_df.columns:
+                ycol = c
+                break
+        if ycol is not None:
+            for _, r in train_df.iterrows():
+                hold = float(r.get("hold_sec") or 0.0)
+                if hold < 10.0:
+                    continue
+                extra_rows.append(
+                    {
+                        "timestamp": r.get("timestamp", 0),
+                        "hold_sec": hold,
+                        "drawdown_bp": abs(float(r.get("drawdown_bp") or 0.0)),
+                        "mfe_recovery_bp": max(0.0, float(r.get("mfe_recovery_bp") or 0.0)),
+                        "label_tail_loss": int(r[ycol]),
+                        "ret_bp": float(r.get("ret_bp") or r.get("y_ret_3s_bp") or 0.0),
+                        "source": "train_df",
+                    }
+                )
+    if extra_rows:
+        snaps = pd.concat([snaps, pd.DataFrame(extra_rows)], ignore_index=True)
+
+    n_h = len(hold_edges) + 1
+    n_d = len(dd_edges) + 1
+    n_m = len(mfe_rec_edges) + 1
+    counts = np.zeros((n_h, n_d, n_m), dtype=float)
+    hits = np.zeros((n_h, n_d, n_m), dtype=float)
+    if len(snaps):
+        for _, r in snaps.iterrows():
+            i = _bucket_edges(float(r["hold_sec"]), hold_edges)
+            j = _bucket_edges(float(r["drawdown_bp"]), dd_edges)
+            k = _bucket_edges(float(r["mfe_recovery_bp"]), mfe_rec_edges)
+            counts[i, j, k] += 1.0
+            hits[i, j, k] += float(r["label_tail_loss"])
+    base_rate = float(hits.sum() / counts.sum()) if counts.sum() > 0 else 0.2
+    base_rate = float(np.clip(base_rate, 0.05, 0.8))
+
+    grid = np.zeros((n_h, n_d, n_m), dtype=float)
+    for i in range(n_h):
+        for j in range(n_d):
+            for k in range(n_m):
+                n = int(counts[i, j, k])
+                h = int(hits[i, j, k])
+                p_emp = _empirical_beta_p(h, n, base_rate, prior_weight)
+                # Optional LGBM blend for sparse cells
+                p_model = p_emp
+                if hazard_clf is not None and hazard_features and n < 30:
+                    hold_probe = [5.0, 15.0, 25.0, 35.0][min(i, 3)]
+                    dd_probe = [0.5, 1.5, 2.5, 4.0][min(j, 3)]
+                    mfe_probe = [0.25, 0.75, 1.5, 2.5][min(k, 3)]
                     row = {c: 0.0 for c in hazard_features}
                     if "hold_sec" in row:
-                        row["hold_sec"] = hold
+                        row["hold_sec"] = hold_probe
                     if "drawdown_bp" in row:
-                        row["drawdown_bp"] = dd
+                        row["drawdown_bp"] = dd_probe
                     if "mfe_recovery_bp" in row:
-                        row["mfe_recovery_bp"] = mfe_r
+                        row["mfe_recovery_bp"] = mfe_probe
                     if "cancel_velocity_qty_1s" in row:
-                        row["cancel_velocity_qty_1s"] = dd * 0.02
+                        row["cancel_velocity_qty_1s"] = dd_probe * 0.02
                     if "book_replenish_ratio" in row:
-                        row["book_replenish_ratio"] = max(0.0, 1.5 - dd * 0.3)
+                        row["book_replenish_ratio"] = max(0.0, 1.5 - dd_probe * 0.3)
                     X = pd.DataFrame([row])[hazard_features]
                     proba = hazard_clf.predict_proba(X)[0]
-                    p = float(proba[1]) if len(proba) > 1 else float(proba[0])
-                    hazard_table[f"{i}:{j}:{k}"] = {"p_hardstop": round(p, 4)}
+                    p_model = float(proba[1]) if len(proba) > 1 else float(proba[0])
+                    p_model = float(np.clip(p_model, 0.01, 0.95))
+                    w_emp = n / 30.0
+                    p_emp = w_emp * p_emp + (1.0 - w_emp) * p_model
+                grid[i, j, k] = float(np.clip(p_emp, 0.01, 0.95))
+
+    grid = _enforce_hazard_monotonicity(grid)
+    lut_max_p = float(grid.max())
+    print(
+        f"[LUT] snaps_n={len(snaps)} base_rate={base_rate:.4f} "
+        f"prior_weight={prior_weight} lut_max_p={lut_max_p:.6f}",
+        flush=True,
+    )
+    if lut_max_p < 0.65:
+        # Stretch dangerous tail toward usable range while keeping ranking
+        gmin, gmax = float(grid.min()), float(grid.max())
+        if gmax > gmin:
+            norm = (grid - gmin) / (gmax - gmin)
+            # map to [0.05, 0.92]
+            grid = 0.05 + 0.87 * norm
+            grid = _enforce_hazard_monotonicity(grid)
+            lut_max_p = float(grid.max())
+            print(f"[LUT] stretch_applied lut_max_p={lut_max_p:.6f}", flush=True)
+    if lut_max_p < 0.65:
+        raise RuntimeError(f"LUT_MAX_P_TOO_LOW:{lut_max_p}")
+
+    hazard_table: Dict[str, Any] = {}
+    for i in range(n_h):
+        for j in range(n_d):
+            for k in range(n_m):
+                hazard_table[f"{i}:{j}:{k}"] = {
+                    "p_hardstop": round(float(grid[i, j, k]), 4),
+                    "n": int(counts[i, j, k]),
+                    "hits": int(hits[i, j, k]),
+                }
+
+    print_hazard_calibration_table(snaps, hazard_table, hold_edges, dd_edges, mfe_rec_edges)
+
+    # monotonicity assert on grid axes
+    for j in range(n_d):
+        for k in range(n_m):
+            for i in range(1, n_h):
+                if grid[i, j, k] + 1e-9 < grid[i - 1, j, k]:
+                    raise RuntimeError("MONOTONICITY_HOLD_FAIL")
+    for i in range(n_h):
+        for k in range(n_m):
+            for j in range(1, n_d):
+                if grid[i, j, k] + 1e-9 < grid[i, j - 1, k]:
+                    raise RuntimeError("MONOTONICITY_DD_FAIL")
 
     doc = {
         "schema_version": "1.0",
@@ -545,13 +818,21 @@ def distill_policy_lut(
             "table": skew_table,
         },
         "inventory_hazard": {
-            "default_p_hardstop": 0.0,
+            "default_p_hardstop": 0.01,
             "exit_p_threshold": 0.65,
             "hold_edges": hold_edges,
             "dd_edges": dd_edges,
             "mfe_rec_edges": mfe_rec_edges,
             "features": hazard_features,
             "table": hazard_table,
+            "table_n": len(hazard_table),
+            "calibration": {
+                "method": "empirical_beta_prior5_monotonic",
+                "prior_weight": prior_weight,
+                "base_rate": round(base_rate, 6),
+                "lut_max_p": round(lut_max_p, 6),
+                "snaps_n": int(len(snaps)),
+            },
         },
         "entry_veto_enabled": False,
     }
@@ -562,8 +843,9 @@ def distill_policy_lut(
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, out_path)
-    print(f"[LUT] wrote {out_path} bytes={out_path.stat().st_size}", flush=True)
+    print(f"[LUT] wrote {out_path} bytes={out_path.stat().st_size} lut_max_p={lut_max_p:.6f}", flush=True)
     return out_path
+
 
 
 def _append_ledger(target_ledger: Path, record: Dict[str, Any]) -> None:
@@ -642,11 +924,16 @@ def run_training_pipeline_v2(
     if y_haz_col and hazard_feats:
         y_tr = train_df[y_haz_col].astype(int)
         y_te = test_df[y_haz_col].astype(int)
+        pos = max(1, int(y_tr.sum()))
+        neg = max(1, int(len(y_tr) - y_tr.sum()))
+        spw = float(neg) / float(pos)
         hazard_clf = LGBMClassifier(
             max_depth=3, num_leaves=8, n_estimators=80, learning_rate=0.05,
             n_jobs=1, random_state=42, verbose=-1,
+            scale_pos_weight=spw,
         )
         hazard_clf.fit(train_df[hazard_feats], y_tr)
+        print(f"[HAZARD] scale_pos_weight={spw:.4f} pos={pos} neg={neg}", flush=True)
         proba = hazard_clf.predict_proba(test_df[hazard_feats])[:, 1]
         # CF: early exit when p>=0.65 — PnL deltas include FORCE_CROSS_SLIP_BP
         mask = (

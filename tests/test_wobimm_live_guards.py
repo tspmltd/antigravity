@@ -930,6 +930,7 @@ class TestWobimmLiveGuards(unittest.TestCase):
     def test_four_losses_rest_does_not_stop_or_flatten(self):
         from antigravity.quant_pipeline.run_wobimm_live import (
             LOSS_REST_SEC,
+            STOP_CONSEC_LOSS,
             WOBIMMLiveRunner,
             WorkingOrder,
         )
@@ -937,7 +938,7 @@ class TestWobimmLiveGuards(unittest.TestCase):
         runner = WOBIMMLiveRunner(real=True, size=0.001)
         runner.client = MagicMock()
         try:
-            runner.consec_losses = 4
+            runner.consec_losses = STOP_CONSEC_LOSS  # threshold (now 8)
             runner.ask = WorkingOrder(
                 side="SELL",
                 price=100.0,
@@ -1789,7 +1790,9 @@ class TestWobimmLiveGuards(unittest.TestCase):
         runner = WOBIMMLiveRunner(real=False, size=0.001)
         try:
             now = 1000.0
-            runner.last_api_ts = now - 0.5  # 0.5s ago
+            # Order-slot gate uses last_order_ts (polls must not starve POST/cancel).
+            runner.last_order_ts = now - 0.5  # 0.5s ago
+            runner.last_api_ts = now - 0.5
 
             with patch("time.time", return_value=now):
                 # Non-priority (new orders) blocked by 2.0s interval
@@ -1798,6 +1801,7 @@ class TestWobimmLiveGuards(unittest.TestCase):
                 self.assertTrue(runner._can_call_api(priority=True))
 
                 # Test 300s window limit asymmetry
+                runner.last_order_ts = now - 5.0
                 runner.last_api_ts = now - 5.0
                 runner.request_history.clear()
                 for _ in range(32):

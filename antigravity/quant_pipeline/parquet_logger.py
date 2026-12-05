@@ -37,6 +37,8 @@ class ParquetBatchLogger:
             "core_event": queue.Queue(),
             "signal_metrics": queue.Queue(),
             "fusion_log": queue.Queue(),
+            # CSR-529: realized_pnl 事後紐付け済み行（Librarian 優先読取）
+            "fusion_log_labeled": queue.Queue(),
             "execution_log": queue.Queue(),
             "pnl_log": queue.Queue(),
         }
