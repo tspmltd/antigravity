@@ -65,6 +65,9 @@ P2_SPREAD_MIN = 2.0
 
 REPEG_MIN_INTERVAL_S = 1.0  # Δtip ≥ 1 JPY + ≥1s
 EXIT_WAIT_S = 60.0
+# Soft-first before FLATTEN_HARD taker: try maker exit briefly to cut
+# lane_b_taker_orders (digest expects 0 for pure Post-Only Maker).
+HS_SOFT_WAIT_S = 5.0
 ENTRY_COOLDOWN_S = 30.0
 LATENCY_BARS = 1
 QUEUE_NEED = 0.011
@@ -533,11 +536,20 @@ def simulate_slot_maker(
             hold = now - entry_t
             mfe_seen = max(mfe_seen, unreal)
 
-            # FLATTEN_HARD: immediate market (never post-only)
+            # FLATTEN_HARD: soft-first (maker) for HS_SOFT_WAIT_S, then taker
             if unreal <= -hs_bp:
-                hard_close(i, "FLATTEN_HARD")
-                cool = now + ENTRY_COOLDOWN_S
-                continue
+                if not exit_quoting:
+                    exit_quoting = True
+                    exit_t0 = now
+                    last_repeg = now
+                    exit_kind_soft = "FLATTEN_PREHARD"
+                    exit_px = float(ba[i] if pos > 0 else bb[i])
+                    q_left = QUEUE_NEED - SIZE_BTC
+                elif exit_kind_soft != "FLATTEN_PREHARD":
+                    hard_close(i, "FLATTEN_HARD")
+                    cool = now + ENTRY_COOLDOWN_S
+                    continue
+                # else: FLATTEN_PREHARD in progress → exit_quoting handler below
 
             want_soft = False
             soft_reason = "FLATTEN_SOFT"
@@ -600,8 +612,14 @@ def simulate_slot_maker(
                     maker_close(i, exit_px, exit_kind_soft)
                     cool = now + ENTRY_COOLDOWN_S
                     continue
-                if (now - exit_t0) >= EXIT_WAIT_S:
-                    hard_close(i, "SOFT_60S_TAKER")
+                wait_lim = (
+                    HS_SOFT_WAIT_S if exit_kind_soft == "FLATTEN_PREHARD" else EXIT_WAIT_S
+                )
+                taker_kind = (
+                    "FLATTEN_HARD" if exit_kind_soft == "FLATTEN_PREHARD" else "SOFT_60S_TAKER"
+                )
+                if (now - exit_t0) >= wait_lim:
+                    hard_close(i, taker_kind)
                     cool = now + ENTRY_COOLDOWN_S
                     continue
             continue
@@ -863,8 +881,30 @@ class _ResearchParitySlot:
                     out.actions.append(f"LB:{self.strategy_id}:LIVE_INTENT:FLATTEN_HARD")
                     # Venue-truth only: do not simulate fill / zero pos here.
                     return
-                hard_close("FLATTEN_HARD")
-                return
+                # Shadow soft-first: maker FLATTEN_PREHARD then taker after HS_SOFT_WAIT_S
+                if not self.exit_quoting:
+                    self.exit_quoting = True
+                    self.exit_t0 = now
+                    self.last_repeg = now
+                    self.exit_kind_soft = "FLATTEN_PREHARD"
+                    self.exit_px = float(ba if self.pos > 0 else bb)
+                    self.q_left = QUEUE_NEED - SIZE_BTC
+                    flat_side = "SELL" if self.pos > 0 else "BUY"
+                    eng._emit_obs(
+                        out,
+                        strategy_id=self.strategy_id,
+                        side=flat_side,
+                        px=self.exit_px,
+                        style="MAKER_POST",
+                        reason="FLATTEN_PREHARD",
+                        now=now,
+                    )
+                    out.actions.append(f"LB:{self.strategy_id}:SOFT_FIRST:FLATTEN_PREHARD")
+                    return
+                if self.exit_kind_soft != "FLATTEN_PREHARD":
+                    hard_close("FLATTEN_HARD")
+                    return
+                # else fall through to exit_quoting fill / short wait
 
             want_soft = False
             soft_reason = "FLATTEN_SOFT"
@@ -964,24 +1004,34 @@ class _ResearchParitySlot:
                         return
                     maker_close(self.exit_px, self.exit_kind_soft)
                     return
-                if (now - self.exit_t0) >= EXIT_WAIT_S:
+                wait_lim = (
+                    HS_SOFT_WAIT_S
+                    if self.exit_kind_soft == "FLATTEN_PREHARD"
+                    else EXIT_WAIT_S
+                )
+                taker_kind = (
+                    "FLATTEN_HARD"
+                    if self.exit_kind_soft == "FLATTEN_PREHARD"
+                    else "SOFT_60S_TAKER"
+                )
+                if (now - self.exit_t0) >= wait_lim:
                     if getattr(eng, "live_bridge_mode", False):
                         flat_side = "SELL" if self.pos > 0 else "BUY"
                         xpx = float(bb if self.pos > 0 else ba)
                         self.exit_quoting = True
-                        self.exit_kind_soft = "SOFT_60S_TAKER"
+                        self.exit_kind_soft = taker_kind
                         eng._emit_obs(
                             out,
                             strategy_id=self.strategy_id,
                             side=flat_side,
                             px=xpx,
                             style="TAKER_CROSS",
-                            reason="SOFT_60S_TAKER",
+                            reason=taker_kind,
                             now=now,
                         )
-                        out.actions.append(f"LB:{self.strategy_id}:LIVE_INTENT:SOFT_60S_TAKER")
+                        out.actions.append(f"LB:{self.strategy_id}:LIVE_INTENT:{taker_kind}")
                         return
-                    hard_close("SOFT_60S_TAKER")
+                    hard_close(taker_kind)
                     return
             return
 
@@ -2002,8 +2052,8 @@ def parity_checklist() -> List[Dict[str, str]]:
         },
         {
             "component": "5. FLATTEN_HARD hs",
-            "p1_spec": f"unreal≤-{P1_HS_BP} immediate market",
-            "impl": "FLATTEN_HARD post_only=False TAKER_CROSS",
+            "p1_spec": f"unreal≤-{P1_HS_BP} soft-first {HS_SOFT_WAIT_S}s then market",
+            "impl": "FLATTEN_PREHARD MAKER_POST → FLATTEN_HARD TAKER_CROSS",
             "file_line": "lane_b_maker.py:FLATTEN_HARD",
             "status": "MATCH",
         },

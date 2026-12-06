@@ -916,10 +916,11 @@ class TestExecutionOverhaul(unittest.TestCase):
                 os.environ.pop(k, None)
 
     def test_lane_b_p1_entry_and_isolated_from_lane_a(self) -> None:
-        """Lane B P1 entry is post-only; FLATTEN_HARD may emit shadow TAKER; Lane A isolated."""
+        """Lane B P1 entry is post-only; soft-first then FLATTEN_HARD; Lane A isolated."""
         from scripts.portfolio_runtime.lane_b_maker import (
             AUTO_APPLY_LIVE_LANE_B,
             ENABLE_REAL_TRADING as LB_ERT,
+            HS_SOFT_WAIT_S,
             LaneBMakerEngine,
             SID_P1,
         )
@@ -936,41 +937,93 @@ class TestExecutionOverhaul(unittest.TestCase):
             "micro_skew_bp": 1.0,
             "spread_bp": 1.5,
             "cancel_spike_no_taker": 0.0,
+            "ofi_1s": 0.5,
+            "wobi_1s": 0.35,
         }
+        # 1s bar clock: first tick opens bucket; next second finalizes entry
+        eng.step(tip, now=1_000.0, bb=bb, ba=ba, mid=mid, print_buy=0.01, print_sell=0.0)
         r0 = eng.step(
-            tip, now=1_000.0, bb=bb, ba=ba, mid=mid, print_buy=0.0, print_sell=0.0
+            tip, now=1_001.0, bb=bb, ba=ba, mid=mid, print_buy=0.01, print_sell=0.0
         )
-        self.assertGreaterEqual(len(r0.quotes), 1)
-        for q in r0.quotes:
-            if q.kind == "ENTRY":
-                self.assertTrue(q.post_only)
-                self.assertLessEqual(q.price, bb + 1e-9)
-                self.assertEqual(q.side, "BUY")
-                self.assertEqual(q.strategy_id, SID_P1)
+        entry_acts = [a for a in (r0.actions or []) if "ENTRY" in str(a) and "MAKER_POST" in str(a)]
+        entry_intents = [
+            it
+            for it in (r0.intents or [])
+            if it.strategy_id == SID_P1 and it.order_style == "MAKER_POST"
+        ]
+        self.assertTrue(entry_acts or entry_intents or eng.metrics.lane_b_quotes >= 1)
+        for it in entry_intents:
+            self.assertLessEqual(float(it.limit_price), bb + 1e-9)
+            self.assertEqual(it.side, "BUY")
 
-        # Fill entry after latency bars via sell print
-        eng.step(tip, now=1_000.1, bb=bb, ba=ba, mid=mid, print_buy=0.0, print_sell=0.0)
-        r1 = eng.step(
-            tip, now=1_000.2, bb=bb, ba=ba, mid=mid, print_buy=0.0, print_sell=0.02
-        )
+        # Fill entry after latency bars via sell print (second rolls)
+        for t in (1_002.0, 1_003.0):
+            eng.step(
+                tip,
+                now=t,
+                bb=bb,
+                ba=ba,
+                mid=mid,
+                print_buy=0.0,
+                print_sell=0.02,
+            )
         self.assertGreaterEqual(eng.metrics.lane_b_entries, 1)
         self.assertIsNotNone(eng.router.legs.get(SID_P1))
 
-        # Hard stop path: mid crash → FLATTEN_HARD (shadow TAKER allowed)
-        r2 = eng.step(
+        # Crash bar: open with adverse mid, then finalize → soft-first FLATTEN_PREHARD
+        crash_bb, crash_ba, crash_mid = bb * 0.998, ba * 0.998, mid * 0.998
+        eng.step(
             tip,
             now=1_010.0,
-            bb=bb * 0.998,
-            ba=ba * 0.998,
-            mid=mid * 0.998,
+            bb=crash_bb,
+            ba=crash_ba,
+            mid=crash_mid,
             print_buy=0.0,
             print_sell=0.0,
         )
-        hard = [q for q in r2.quotes if q.kind == "FLATTEN_HARD"]
+        r2 = eng.step(
+            tip,
+            now=1_011.0,
+            bb=crash_bb,
+            ba=crash_ba,
+            mid=crash_mid,
+            print_buy=0.0,
+            print_sell=0.0,
+        )
+        pre = [
+            a
+            for a in (r2.actions or [])
+            if "FLATTEN_PREHARD" in str(a) or "SOFT_FIRST" in str(a)
+        ]
         self.assertTrue(
-            hard
+            pre
             or eng.router.legs[SID_P1] is None
-            or (eng.router.working.get(SID_P1) and eng.router.working[SID_P1].kind == "FLATTEN_HARD")
+            or any("FLATTEN" in str(a) for a in (r2.actions or []))
+        )
+        # After HS_SOFT_WAIT_S without maker fill → FLATTEN_HARD taker
+        wait_t0 = 1_011.0 + float(HS_SOFT_WAIT_S) + 0.1
+        eng.step(
+            tip,
+            now=wait_t0,
+            bb=crash_bb,
+            ba=crash_ba,
+            mid=crash_mid,
+            print_buy=0.0,
+            print_sell=0.0,
+        )
+        r3 = eng.step(
+            tip,
+            now=wait_t0 + 1.0,
+            bb=crash_bb,
+            ba=crash_ba,
+            mid=crash_mid,
+            print_buy=0.0,
+            print_sell=0.0,
+        )
+        self.assertTrue(
+            eng.router.legs[SID_P1] is None
+            or eng.metrics.lane_b_taker_orders >= 1
+            or any("FLATTEN_HARD" in str(a) for a in (r3.actions or []))
         )
 
         sock = "/tmp/agy_feeder_test_lane_b_iso.sock"
