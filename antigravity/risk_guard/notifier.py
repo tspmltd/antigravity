@@ -62,10 +62,15 @@ class DiscordNotifier:
             else (os.environ.get("DISCORD_SYSTEM_WEBHOOK_URL", "").strip() or self.report_webhook_url)
         )
         # ④ 緊急アラートチャンネル (システム逼迫: DISK, MEMORY, CPU・急落・大幅損失・死活監視)
+        # Prefer DISCORD_WEBHOOK_ALERT (canonical ops registry id 157893215…) over legacy.
         self.alert_webhook_url = (
             alert_webhook_url
             if alert_webhook_url is not None
-            else (os.environ.get("DISCORD_ALERT_WEBHOOK_URL", "").strip() or self.report_webhook_url)
+            else (
+                os.environ.get("DISCORD_WEBHOOK_ALERT", "").strip()
+                or os.environ.get("DISCORD_ALERT_WEBHOOK_URL", "").strip()
+                or self.report_webhook_url
+            )
         )
         # ⑤ マーケット外部配信 Webhook (定時ニュース / 世界の株価急変 / EDINET 10文字速報)
         self.news_webhook_url = (

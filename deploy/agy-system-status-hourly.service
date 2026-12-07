@@ -1,0 +1,22 @@
+[Unit]
+Description=System CPU/MEM/DISK/PID status hourly → Discord ALERT (Feeder+Alpha)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+EnvironmentFile=-/home/azureuser/gapcore-platform-alpha/scripts/ops/discord.env
+Environment=PYTHONUNBUFFERED=1
+Environment=WIRE=NO
+Environment=LIVE=OFF
+Environment=AUTO_APPLY_LIVE=False
+Nice=19
+CPUQuota=10%
+MemoryMax=256M
+ExecStart=/home/azureuser/antigravity/scripts/ops/run-system-status-hourly.sh
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

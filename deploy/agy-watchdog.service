@@ -1,0 +1,24 @@
+[Unit]
+Description=Antigravity Watchdog Sentinel (resource/PID pressure → Discord ALERT)
+After=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+EnvironmentFile=-/home/azureuser/gapcore-platform-alpha/scripts/ops/discord.env
+Environment=PYTHONUNBUFFERED=1
+Environment=WIRE=NO
+Environment=LIVE=OFF
+Environment=AUTO_APPLY_LIVE=False
+Nice=19
+CPUQuota=10%
+MemoryMax=256M
+# Do not auto-restart trading engines from unit failure alone
+ExecStart=/home/azureuser/antigravity/venv/bin/python3 -u -m antigravity.risk_guard.watchdog
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

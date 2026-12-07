@@ -1,0 +1,13 @@
+[Unit]
+Description=System status hourly Discord ALERT timer (:06)
+After=network.target
+
+[Timer]
+# Offset: lake:00 ops:02 R&D:03 WATCH:04 AlphaShadow:05 SYS:06
+OnCalendar=*-*-* *:06:00
+Persistent=true
+AccuracySec=30s
+Unit=agy-system-status-hourly.service
+
+[Install]
+WantedBy=timers.target
