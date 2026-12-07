@@ -12,6 +12,7 @@
 | `scripts/research/modeld_dwell_flow_hold_exit_cf.py` | ModelD dwell/opp-flow + hold/adverse/exit CF across 5 strategies |
 | `scripts/research/imp_val_repeg_modeld_tfoh.py` | Imp-val A re-peg / B ModelD / C TF_OH (**methodology fixed 2026-12-07**) |
 | `scripts/research/modeld_b1_queue_observe.py` | Real-session ModelD B1 tip0 vs B0 queue-reach observe (**methodology fixed 2026-12-07 #15**) |
+| `scripts/research/alpha_rt100_settled_trade_join.py` | Alpha↔RT100 settled RT join (bp, tol=120s); ALPHA-SETTLED-JOIN-001 |
 
 ## Imp-val methodology defects (invalidated prior mid-exit run)
 
@@ -34,7 +35,7 @@ Re-run: `overall=FAIL_NO_CANDIDATE_PASS` (SHA256_8=`9401db7c`); train selected B
 
 ## Local artifacts (gitignored under `data/`)
 
-`data/research/signal_interaction/{cf_ticks_pfill_ev_grid,imp_val_repeg_modeld_tfoh,modeld_b1_queue_observe}.{json,md}`
+`data/research/signal_interaction/{cf_ticks_pfill_ev_grid,imp_val_repeg_modeld_tfoh,modeld_b1_queue_observe,alpha_rt100_settled_trade_join}.{json,md}`
 
 ## ModelD B1 observe defects (invalidated prior decision basis)
 
@@ -58,8 +59,13 @@ Fixed: empirical cal∈[0,0.99]; `end_exclusive`; costed taker exit; single occu
 
 Script: `modeld_dwell_flow_hold_exit_cf.py`. SHA `4dee0d45`. **overall=FAIL_NO_CANDIDATE_PASS**. Part1 train selected MD2 tip0+oppvel but OOS FAIL (WF 0/5). Part2: no train-pass hold/exit candidate on any of ModelD/TF_OH/P2_VR1/TF_BO/TF_TT. Edges=proxy; ledger not appended (USER_LOCK).
 
+## Settled trade join (ALPHA-SETTLED-JOIN-001)
+
+Script: `alpha_rt100_settled_trade_join.py`. Tests: `tests/test_alpha_rt100_settled_trade_join.py`. First run overall=`GAP_PRESENT` (matched=72); P1/P2 `INSUFFICIENT_OVERLAP` (exit times diverge >120s); ModelD Alpha-only; TF RT from intent flat proxy. **Not** portfolio parity proof / not adoption.
+
 ## Decision snapshot
 
 - ModelD B1 tip0: observe-positive on ALL basis after fix, still **promote=false**.
 - Imp-val / CF ticks / dwell-hold CF after fixes: **FAIL_NO_CANDIDATE_PASS** (honest costs).
+- Settled join: runnable diagnosis path; still **GAP_PRESENT** / insufficient P1–P2 overlap.
 - Do not touch feeder / RT100 / Alpha PIDs or distilled LUTs / experiment_ledger from these runs.
