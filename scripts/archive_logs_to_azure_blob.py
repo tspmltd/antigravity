@@ -245,11 +245,7 @@ def main() -> int:
 
 if __name__ == "__main__":
     # Prefer dedicated venv interpreter if this file was started with system python.
-    try:
-        same = Path(sys.executable).resolve() == VENV_PY.resolve()
-    except OSError:
-        same = False
-    if (not same) and VENV_PY.exists():
+    if Path(sys.executable).resolve() != VENV_PY.resolve() and VENV_PY.exists():
         os.execv(str(VENV_PY), [str(VENV_PY), str(Path(__file__).resolve()), *sys.argv[1:]])
     try:
         raise SystemExit(main())
