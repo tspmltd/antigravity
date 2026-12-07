@@ -219,12 +219,17 @@ def resolve_live_webhook_url() -> Optional[str]:
     return None
 
 
+# 運用成績_1時間 (SHADOW/DRYRUN hourly digest). Never RESEARCH/WATCH/PROMOTE/LIVE.
+ALLOWED_HOURLY_OPS_WEBHOOK_ID = "1570667394093809694"
+
+
 def resolve_shadow_webhook_url() -> Optional[str]:
+    """Resolve HOURLY ops digest webhook only (not agent RESEARCH)."""
     for key in (
         "RUNTIME100_DISCORD_WEBHOOK",
-        "AGY_RESEARCH_DISCORD_WEBHOOK",
         "AGY_RUNTIME100_DISCORD_WEBHOOK",
-        "DISCORD_OBSERVATION_WEBHOOK_URL",
+        "DISCORD_WEBHOOK_HOURLY",
+        "AGY_HOURLY_OPS_DISCORD_WEBHOOK",
     ):
         v = os.environ.get(key, "").strip()
         if v:
@@ -232,18 +237,31 @@ def resolve_shadow_webhook_url() -> Optional[str]:
     if WEBHOOK_CFG.exists():
         try:
             cfg = json.loads(WEBHOOK_CFG.read_text(encoding="utf-8"))
+            ch = cfg.get("channels") if isinstance(cfg.get("channels"), dict) else {}
             for k in (
-                "hourly_rd_digest_webhook",
-                "research_webhook",
-                "shadow_webhook",
-                "AGY_RESEARCH_DISCORD_WEBHOOK",
+                "hourly_ops",
+                "hourly_ops_webhook",
+                "shadow_hourly_webhook",
+                "unified_hourly_ops_webhook",
             ):
-                v = str(cfg.get(k) or "").strip()
+                v = str(ch.get(k) or cfg.get(k) or "").strip()
                 if v:
+                    return v
+            # legacy fallback only if id matches HOURLY ops channel
+            for k in ("default_research_webhook", "agy_research_webhook"):
+                v = str(cfg.get(k) or "").strip()
+                if v and _webhook_id(v) == ALLOWED_HOURLY_OPS_WEBHOOK_ID:
                     return v
         except Exception:
             pass
     return None
+
+
+def _webhook_id(url: str) -> str:
+    try:
+        return url.rstrip("/").split("/")[-2]
+    except Exception:
+        return ""
 
 
 def _clip_discord(text: str, limit: int = DISCORD_CONTENT_MAX) -> str:
@@ -1720,7 +1738,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--channel",
         choices=["live", "shadow", "all"],
         default="all",
-        help="live=LIVE webhook only; shadow=research webhook; all=both",
+        help="live=LIVE webhook only; shadow=HOURLY ops webhook; all=both",
     )
     ap.add_argument("--dry-run", action="store_true", help="Print only; do not POST")
     ap.add_argument("--window-h", type=float, default=1.0)
@@ -1772,8 +1790,19 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"[digest] ERROR: {name} webhook URL not resolved", file=sys.stderr, flush=True)
             rc = 2
             continue
+        if name == "shadow" and not (args.webhook_url or "").strip():
+            wid = _webhook_id(dest)
+            if wid != ALLOWED_HOURLY_OPS_WEBHOOK_ID:
+                print(
+                    f"[digest] ERROR: shadow/hourly webhook id={wid} "
+                    f"want={ALLOWED_HOURLY_OPS_WEBHOOK_ID} (refusing RESEARCH/WATCH/LIVE mix)",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                rc = 2
+                continue
         ok, detail = send_discord(text, dest)
-        print(f"[digest] post[{name}] ok={ok} detail={detail}", flush=True)
+        print(f"[digest] post[{name}] ok={ok} detail={detail} id={_webhook_id(dest)}", flush=True)
         if not ok:
             rc = 1
     return rc
