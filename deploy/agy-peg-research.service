@@ -1,0 +1,23 @@
+[Unit]
+Description=Agy PEG-only research AGENT (RESEARCH Discord; WIRE=NO)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=WIRE=NO
+Environment=ENFORCE=0
+Environment=LIVE=OFF
+Environment=AUTO_APPLY=OFF
+Environment=AUTO_APPLY_LIVE=False
+Nice=19
+CPUQuota=25%
+MemoryMax=768M
+ExecStart=/home/azureuser/antigravity/scripts/ops/run-agy-peg-research.sh
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

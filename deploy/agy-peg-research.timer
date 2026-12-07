@@ -1,0 +1,12 @@
+[Unit]
+Description=Agy PEG research timer (every 6h at :10)
+After=network.target
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:10:00
+Persistent=true
+AccuracySec=1min
+Unit=agy-peg-research.service
+
+[Install]
+WantedBy=timers.target

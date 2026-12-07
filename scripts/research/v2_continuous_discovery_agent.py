@@ -121,12 +121,18 @@ DISCORD_CONTENT_MAX = 1900
 
 BLOCKED_WEBHOOK_IDS = frozenset(
     {
-        "1571953699109212260",  # live
-        "1486980493063749722",  # dryrun
+        "1571953699109212260",  # live only — never auto-post
     }
 )
-ALLOWED_RESEARCH_ID = "1570667394093809694"  # agy_research
-ALLOWED_AUDIT_ID = "1570679712920109126"  # audit_agent
+# Research digest channel (user-assigned 2026-12-07); legacy 157066… still accepted.
+ALLOWED_RESEARCH_IDS = frozenset(
+    {
+        "1578930973444276295",  # agent_研究開発 (canonical)
+        "1570667394093809694",  # legacy agy_research
+    }
+)
+ALLOWED_AUDIT_ID = "1570679712920109126"  # audit_agent / WATCH misconduct
+ALLOWED_PROMOTE_ID = "1486980493063749722"  # agent_昇格 (promotion candidates; ≠ LIVE)
 
 FORBIDDEN_LEAK = ("fwd_", "y_", "label_", "realized_", "ae_", "mfe_", "mae_")
 # Zero-hyperbole filter tokens (escaped so source itself stays Gate-d clean)
@@ -181,15 +187,21 @@ def _assert_not_blocked(url: str, purpose: str) -> None:
     wid = _webhook_id(url)
     assert wid not in BLOCKED_WEBHOOK_IDS, (
         f"BLOCKED_CHANNEL: v2_continuous_discovery_agent must never post to "
-        f"live/dryrun (id={wid}, purpose={purpose})"
+        f"LIVE (id={wid}, purpose={purpose})"
     )
 
 
 def resolve_channel_url(channel: str) -> Optional[str]:
     """Resolve channel URL from env then discord_webhooks.json."""
     env_map = {
-        "agy_research": ("AGY_RESEARCH_DISCORD_WEBHOOK",),
-        "audit_agent": ("AGY_AUDIT_DISCORD_WEBHOOK",),
+        "agy_research": ("AGY_RESEARCH_DISCORD_WEBHOOK", "DISCORD_WEBHOOK_RESEARCH"),
+        "audit_agent": ("AGY_AUDIT_DISCORD_WEBHOOK", "DISCORD_WEBHOOK_WATCH"),
+        "promote": (
+            "AGY_PROMOTE_DISCORD_WEBHOOK",
+            "DISCORD_WEBHOOK_PROMOTE",
+            "AGY_DRYRUN_WEBHOOK",  # legacy alias: same webhook id as 昇格
+            "DISCORD_DRYRUN_CHANNEL_WEBHOOK",
+        ),
         "crsr_research": ("AGY_CRSR_RESEARCH_WEBHOOK",),
         "live": ("DISCORD_LIVE_WEBHOOK_URL", "DISCORD_TF2B_WOBI3_LIVE_WEBHOOK_URL"),
         "dryrun": ("AGY_DRYRUN_WEBHOOK", "DISCORD_DRYRUN_CHANNEL_WEBHOOK"),
@@ -209,10 +221,20 @@ def resolve_channel_url(channel: str) -> Optional[str]:
             legacy = {
                 "agy_research": "agy_research_webhook",
                 "audit_agent": "audit_agent_webhook",
+                "promote": "promote_webhook",
                 "crsr_research": "cursor_research_webhook",
                 "live": "live_webhook",
                 "dryrun": "unified_dryrun_webhook",
             }
+            if channel == "promote" and not url:
+                url = str(
+                    cfg.get("promote_webhook")
+                    or ch.get("promote")
+                    or cfg.get("unified_dryrun_webhook")
+                    or ""
+                ).strip()
+                if url:
+                    return url
             url = str(cfg.get(legacy.get(channel, ""), "") or "").strip()
             if url:
                 return url
@@ -229,11 +251,14 @@ def strip_hyperbole(text: str) -> str:
 
 
 def post_discord(channel: str, text: str) -> Tuple[bool, str]:
-    """Post to allowed channels only. Hard-block live/dryrun."""
+    """Post to allowed channels only. Hard-block LIVE. promote=昇格候補 (≠LIVE GO)."""
     global _last_discord_post
-    if channel in ("live", "dryrun"):
+    if channel == "live":
         raise AssertionError(f"FORBIDDEN_CHANNEL:{channel}")
-    if channel not in ("agy_research", "audit_agent"):
+    if channel == "dryrun":
+        # Ops dryrun channel posts are forbidden from this agent; use promote instead.
+        raise AssertionError(f"FORBIDDEN_CHANNEL:{channel}")
+    if channel not in ("agy_research", "audit_agent", "promote"):
         return False, f"channel_not_allowed:{channel}"
 
     url = resolve_channel_url(channel)
@@ -243,9 +268,11 @@ def post_discord(channel: str, text: str) -> Tuple[bool, str]:
     _assert_not_blocked(url, channel)
     wid = _webhook_id(url)
     if channel == "agy_research":
-        assert wid == ALLOWED_RESEARCH_ID, f"agy_research id mismatch: {wid}"
+        assert wid in ALLOWED_RESEARCH_IDS, f"agy_research id mismatch: {wid}"
     if channel == "audit_agent":
         assert wid == ALLOWED_AUDIT_ID, f"audit_agent id mismatch: {wid}"
+    if channel == "promote":
+        assert wid == ALLOWED_PROMOTE_ID, f"promote id mismatch: {wid}"
 
     # rate limit
     wait = DISCORD_MIN_INTERVAL_S - (time.time() - _last_discord_post)
@@ -1638,14 +1665,19 @@ def main() -> int:
         for c in cand_list:
             if c.get("verdict") == "VERIFIED_PASS_V2":
                 verified.append(c)
-                ok, st = post_discord(
-                    "agy_research",
+                note = (
                     f"VERIFIED_PASS_V2 `{c.get('name')}` path={c.get('promotion_path')} "
                     f"ΔNet={c.get('delta_oos_net_bp')} "
                     f"OOS_PF={(c.get('oos') or {}).get('Net_PF')} "
-                    f"WF={c.get('wf_pass')}/5 (Cycle #{cycle} v{AGENT_VERSION})",
+                    f"WF={c.get('wf_pass')}/5 (Cycle #{cycle} v{AGENT_VERSION})"
                 )
-                print(f"[v2disc] VERIFIED post {st}", flush=True)
+                ok, st = post_discord("agy_research", note)
+                print(f"[v2disc] VERIFIED research post {st} ok={ok}", flush=True)
+                pok, pst = post_discord(
+                    "promote",
+                    f"[agy-昇格候補] {note} ≠LIVE_GO ≠WIRE (review only)",
+                )
+                print(f"[v2disc] VERIFIED promote post {pst} ok={pok}", flush=True)
 
     elapsed = time.time() - t0
     payload = {

@@ -2125,10 +2125,23 @@ def main() -> None:
 
     print(f"[GOVERNANCE] WIRE={WIRE} ENFORCE={ENFORCE} LIVE={LIVE} AUTO_APPLY_LIVE={AUTO_APPLY_LIVE}")
 
+    # Misconduct / integrity alerts → WATCH (AGY_AUDIT), never LIVE / research digest.
+    audit_wh = (os.environ.get("AGY_AUDIT_DISCORD_WEBHOOK") or "").strip() or None
+    if not audit_wh:
+        try:
+            cfg = json.loads((ROOT / "data" / "config" / "discord_webhooks.json").read_text(encoding="utf-8"))
+            audit_wh = str(
+                (cfg.get("channels") or {}).get("audit_agent")
+                or cfg.get("audit_agent_webhook")
+                or ""
+            ).strip() or None
+        except Exception:
+            audit_wh = None
     sentinel = UnifiedCriticSentinel(
         ledger_path=args.ledger_path,
         rejected_path=args.rejected_path,
         active_rules_path=args.active_rules_path,
+        discord_webhook=audit_wh,
     )
     res = sentinel.execute_and_log(notify_discord=bool(args.notify_discord))
 
