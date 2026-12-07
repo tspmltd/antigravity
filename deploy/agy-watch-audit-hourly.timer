@@ -1,0 +1,13 @@
+[Unit]
+Description=WATCH audit hourly Discord timer (:04)
+After=network.target
+
+[Timer]
+# Offset: lake :00 · ops :02 · R&D :03 · WATCH :04
+OnCalendar=*-*-* *:04:00
+Persistent=true
+AccuracySec=30s
+Unit=agy-watch-audit-hourly.service
+
+[Install]
+WantedBy=timers.target

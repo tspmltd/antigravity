@@ -1,0 +1,23 @@
+[Unit]
+Description=WATCH integrity audit hourly → Discord WATCH (misconduct/false reports)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=WIRE=NO
+Environment=ENFORCE=0
+Environment=LIVE=OFF
+Environment=AUTO_APPLY_LIVE=False
+Environment=PYTHONPATH=/home/azureuser/gapcore-platform-alpha/python
+Nice=19
+CPUQuota=15%
+MemoryMax=256M
+ExecStart=/home/azureuser/antigravity/scripts/ops/run-watch-audit-hourly.sh
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target
