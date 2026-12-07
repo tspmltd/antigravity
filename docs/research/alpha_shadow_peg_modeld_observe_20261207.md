@@ -55,6 +55,8 @@ Prior `cf_ticks_pfill_ev_grid` with CalMap remapped to **[0.60,0.99]** (vs `PFIL
 
 Fixed: empirical cal∈[0,0.99]; `end_exclusive`; costed taker exit; single occupancy. Re-run SHA `2b426986` — all policies **FAIL_RESEARCH_GATES** / NEED_MORE (no promote). Note: empirical bin fill≈0.78 so θ=0.50 cancel rarely fires on this lake (data, not remapped floor).
 
+**2026-12-07 NaN/select fix:** `ev_adverse_proxy` returns `(nan,nan)` on non-finite inputs; gates fail-closed; aggregates drop non-finite bp; **train-select / OOS-eval** (baseline a@0 + selected only). Prior OOS-all-13 PASS labeling **invalidated**. Re-run SHA `0e03ed58` overall=`FAIL_NO_CANDIDATE_PASS`.
+
 ## ModelD dwell/flow + hold/exit (2026-12-07)
 
 Script: `modeld_dwell_flow_hold_exit_cf.py`. SHA `4dee0d45`. **overall=FAIL_NO_CANDIDATE_PASS**. Part1 train selected MD2 tip0+oppvel but OOS FAIL (WF 0/5). Part2: no train-pass hold/exit candidate on any of ModelD/TF_OH/P2_VR1/TF_BO/TF_TT. Edges=proxy; ledger not appended (USER_LOCK).

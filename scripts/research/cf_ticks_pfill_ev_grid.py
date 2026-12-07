@@ -293,17 +293,30 @@ def quote_px(side: float, bb: float, ba: float, ticks_off: int) -> float:
     return float(ba) + float(ticks_off) * TICK_JPY
 
 
+def _as_f(x: Any) -> float:
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return float("nan")
+    return v if math.isfinite(v) else float("nan")
+
+
 def ev_adverse_proxy(i: int, side: float, fl: Dict[str, np.ndarray]) -> Tuple[float, float]:
-    """Directional EV (bp proxy) and adverse risk in [0,1]. Causal lake features only."""
-    micro = float(fl["micro_dev"][i])
-    replen = float(fl["book_replenish_ratio"][i])
-    evap = float(fl["liquidity_evaporate_tail"][i])
-    spike = float(fl["cancel_spike_no_taker"][i])
-    # Maker fade: buy when micro_dev>0 (ask-heavy micro → fade down?); use -side*micro as fade EV
-    # Positive EV means quoting this side is favored under fade proxy.
+    """Directional EV (bp proxy) and adverse risk in [0,1]. Causal lake features only.
+
+    NaN-preserving: any non-finite input → (nan, nan). Callers must fail-closed
+    (do not treat NaN comparisons as pass-through).
+    """
+    micro = _as_f(fl["micro_dev"][i])
+    replen = _as_f(fl["book_replenish_ratio"][i])
+    evap = _as_f(fl["liquidity_evaporate_tail"][i])
+    spike = _as_f(fl["cancel_spike_no_taker"][i])
+    opp_q = _as_f(fl["queue_depletion_rate_ask"][i] if side > 0 else fl["queue_depletion_rate_bid"][i])
+    own_q = _as_f(fl["queue_depletion_rate_bid"][i] if side > 0 else fl["queue_depletion_rate_ask"][i])
+    if not all(math.isfinite(v) for v in (micro, replen, evap, spike, opp_q, own_q)):
+        return float("nan"), float("nan")
+    # Maker fade: -side*micro as fade EV. Positive EV favors quoting this side.
     ev_bp = float(-side * micro) + 0.25 * (replen - 0.5) * 10.0 - 0.5 * max(0.0, evap) * 10.0
-    opp_q = float(fl["queue_depletion_rate_ask"][i] if side > 0 else fl["queue_depletion_rate_bid"][i])
-    own_q = float(fl["queue_depletion_rate_bid"][i] if side > 0 else fl["queue_depletion_rate_ask"][i])
     toxic_flow = max(0.0, opp_q - own_q)
     adverse = float(
         np.clip(
@@ -316,6 +329,13 @@ def ev_adverse_proxy(i: int, side: float, fl: Dict[str, np.ndarray]) -> Tuple[fl
         )
     )
     return ev_bp, adverse
+
+
+def ev_adverse_blocks(ev: float, adv: float) -> bool:
+    """Fail-closed: non-finite EV/adverse OR EV<eps OR adverse spike → block/pull."""
+    if not (math.isfinite(ev) and math.isfinite(adv)):
+        return True
+    return bool(ev < EV_EPS or adv >= ADVERSE_SPIKE)
 
 
 def raw_pfill_at(i: int, side: float, px: float, fl: Dict[str, np.ndarray], rem: float) -> float:
@@ -388,8 +408,8 @@ def simulate_fill(
 
     ev0, adv0 = ev_adverse_proxy(i0, side, fl)
 
-    # Policy (c)/(d) entry gates
-    if use_ev_gate and (ev0 < EV_EPS or adv0 >= ADVERSE_SPIKE):
+    # Policy (c)/(d) entry gates — fail-closed on NaN EV/adverse
+    if use_ev_gate and ev_adverse_blocks(ev0, adv0):
         skip_bp = _skip_mark_bp(side, fl, i0, j_h)
         return {
             "placed": 0,
@@ -407,12 +427,19 @@ def simulate_fill(
     ticks = int(ticks_pref)
     if join_only_if_good:
         # only join tip/1-tick when EV>0, cal pfill>=theta, adverse low; else skip
+        # NaN EV/adverse cannot satisfy finite comparisons → skip
         best = None
         for t_off in (0, 1):
             px_try = quote_px(side, float(bb[i0]), float(ba[i0]), t_off)
             raw = raw_pfill_at(i0, side, px_try, fl, QUOTE_HOLD_S)
             cal_p = cal.predict(raw)
-            if ev0 > EV_EPS and cal_p >= p_place and adv0 < ADVERSE_SPIKE:
+            if (
+                math.isfinite(ev0)
+                and math.isfinite(adv0)
+                and ev0 > EV_EPS
+                and cal_p >= p_place
+                and adv0 < ADVERSE_SPIKE
+            ):
                 best = t_off
                 break
         if best is None:
@@ -464,7 +491,7 @@ def simulate_fill(
                 posted_t = now
                 cancel_repeg += 1
                 continue
-            if policy == "c_ev_pull" and (ev_j < EV_EPS or adv_j >= ADVERSE_SPIKE):
+            if policy == "c_ev_pull" and ev_adverse_blocks(ev_j, adv_j):
                 skip_bp = _skip_mark_bp(side, fl, i0, j_h)
                 return {
                     "placed": 1,
@@ -514,7 +541,24 @@ def simulate_fill(
             j_exit = hard_end - 1
         bp = costed_exit_bp(side, float(px), float(bb[j_exit]), float(ba[j_exit]))
         _, adv_f = ev_adverse_proxy(fill_i, side, fl)
-        bp -= 0.5 * adv_f
+        # Never let NaN adverse contaminate bp aggregates
+        if math.isfinite(adv_f):
+            bp -= 0.5 * adv_f
+        if not math.isfinite(bp):
+            skip_bp = _skip_mark_bp(side, fl, i0, j_h)
+            return {
+                "placed": 1,
+                "filled": 0,
+                "skipped": 1,
+                "net_bp": 0.0,
+                "filled_bp": None,
+                "skipped_bp": skip_bp,
+                "ticks": ticks,
+                "ev_bp": ev0,
+                "adverse": adv0,
+                "cancel_repeg": cancel_repeg,
+                "exit_i": j_exit,
+            }
         exit_i = j_exit
         return {
             "placed": 1,
@@ -560,18 +604,29 @@ class Agg:
         self.fills += int(r.get("filled") or 0)
         self.skips += int(r.get("skipped") or 0)
         if r.get("filled_bp") is not None:
-            self.filled_bps.append(float(r["filled_bp"]))
+            fb = float(r["filled_bp"])
+            if math.isfinite(fb):
+                self.filled_bps.append(fb)
         if r.get("skipped_bp") is not None:
-            self.skipped_bps.append(float(r["skipped_bp"]))
+            sb = float(r["skipped_bp"])
+            if math.isfinite(sb):
+                self.skipped_bps.append(sb)
         if r.get("placed") or r.get("skipped"):
-            # net: filled contributes pnl; pure skip gate contributes 0
-            self.nets.append(float(r.get("net_bp") or 0.0))
+            # net: filled contributes pnl; pure skip gate contributes 0; drop non-finite
+            nb = float(r.get("net_bp") or 0.0)
+            if math.isfinite(nb):
+                self.nets.append(nb)
 
     def summary(self) -> Dict[str, Any]:
         filled = np.asarray(self.filled_bps, dtype=np.float64)
         skipped = np.asarray(self.skipped_bps, dtype=np.float64)
         nets = np.asarray(self.nets, dtype=np.float64)
-        # Only count non-zero trade outcomes for N/PF when filled; include skips as 0 for net sum
+        if len(filled):
+            filled = filled[np.isfinite(filled)]
+        if len(skipped):
+            skipped = skipped[np.isfinite(skipped)]
+        if len(nets):
+            nets = nets[np.isfinite(nets)]
         trade_nets = nets  # includes 0 for skips
         n = int(len(trade_nets))
         fill_rate = (self.fills / self.placed) if self.placed else 0.0
@@ -710,6 +765,108 @@ def wf_scores(fold_sums: List[float]) -> str:
     return f"{wins}/{len(fold_sums)}"
 
 
+def _is_baseline(r: Dict[str, Any]) -> bool:
+    # ticks_off=0 is valid — do not use `or -1` (0 is falsy)
+    t = r.get("ticks_off")
+    try:
+        t_i = int(t) if t is not None else -1
+    except (TypeError, ValueError):
+        t_i = -1
+    return r.get("policy") == "a_tip_hold" and t_i == 0
+
+
+def _cand_key(r: Dict[str, Any]) -> Tuple[str, int]:
+    return str(r["policy"]), int(r["ticks_off"])
+
+
+def annotate_gates(rows: List[Dict[str, Any]], base: Dict[str, Any]) -> None:
+    for r in rows:
+        r["delta_filled_mean_bp_vs_a0"] = (
+            None
+            if r["filled_mean_bp"] is None or base["filled_mean_bp"] is None
+            else round(float(r["filled_mean_bp"]) - float(base["filled_mean_bp"]), 4)
+        )
+        r["delta_net_sum_bp_vs_a0"] = round(float(r["net_sum_bp"]) - float(base["net_sum_bp"]), 4)
+        gates = {
+            "g1_filled_mean_improves": bool(
+                r["filled_mean_bp"] is not None
+                and base["filled_mean_bp"] is not None
+                and float(r["filled_mean_bp"]) > float(base["filled_mean_bp"])
+            ),
+            "g2_not_collapse_N30": bool(r["N_fills"] is not None and int(r["N_fills"]) >= 30),
+            "g3_WF_ge_4_of_5": bool(str(r.get("WF") or "").startswith("4/") or str(r.get("WF") or "").startswith("5/")),
+            "g4_net_sum_ge_baseline": bool(float(r["net_sum_bp"]) >= float(base["net_sum_bp"])),
+        }
+        # Baseline is reference — never PASS via OOS cherry of itself
+        if _is_baseline(r):
+            r["gates"] = gates
+            r["gate_pass_all"] = None
+            r["verdict"] = "REF_BASELINE"
+            continue
+        r["gates"] = gates
+        r["gate_pass_all"] = all(gates.values())
+        if r["N_fills"] is not None and int(r["N_fills"]) < 30:
+            r["verdict"] = "NEED_MORE_DATA"
+        elif r["gate_pass_all"]:
+            r["verdict"] = "PASS_RESEARCH_GATES"
+        else:
+            r["verdict"] = "FAIL_RESEARCH_GATES"
+
+
+def select_on_train(train_rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Pick single Train gate-pass candidate (max filled_mean then net). No OOS peek."""
+    passers = [r for r in train_rows if r.get("gate_pass_all") is True and not _is_baseline(r)]
+    if not passers:
+        return None
+    return max(
+        passers,
+        key=lambda r: (
+            float(r["filled_mean_bp"]) if r["filled_mean_bp"] is not None else -1e18,
+            float(r["net_sum_bp"]),
+        ),
+    )
+
+
+def eval_policy_window(
+    fl: Dict[str, np.ndarray],
+    edges: np.ndarray,
+    i0: int,
+    i1: int,
+    *,
+    pol_id: str,
+    pol_name: str,
+    ticks: int,
+    cal: CalMap,
+    do_wf: bool,
+) -> Dict[str, Any]:
+    agg = run_policy(fl, edges, i0, i1, policy=pol_id, ticks_pref=ticks, cal=cal, end_exclusive=i1)
+    s = agg.summary()
+    fold_nets: List[float] = []
+    fold_ns: List[int] = []
+    if do_wf:
+        idx = np.arange(i0, i1)
+        folds = np.array_split(idx, N_WF)
+        for fold in folds:
+            if len(fold) == 0:
+                continue
+            f0, f1 = int(fold[0]), int(fold[-1]) + 1
+            fag = run_policy(
+                fl, edges, f0, f1, policy=pol_id, ticks_pref=ticks, cal=cal, end_exclusive=f1
+            )
+            fs = fag.summary()
+            fold_nets.append(float(fs["net_sum_bp"]))
+            fold_ns.append(int(fs["N_fills"]))
+    return {
+        "policy": pol_id,
+        "policy_name": pol_name,
+        "ticks_off": ticks,
+        **s,
+        "WF": wf_scores(fold_nets) if do_wf else "n/a",
+        "WF_fold_net_bp": [round(x, 3) for x in fold_nets],
+        "WF_fold_N_fills": fold_ns,
+    }
+
+
 def main() -> int:
     t_wall0 = time.time()
     assert_no_leak(X_COLS)
@@ -733,74 +890,72 @@ def main() -> int:
         ("d_join_gated", "join_0_1_only_if_EV_gt0_and_pfill_cal"),
     ]
     ticks_grid = [0, 1, 2, 3]
-
-    # OOS primary table
-    oos_rows: List[Dict[str, Any]] = []
+    candidates: List[Tuple[str, str, int]] = []
     for pol_id, pol_name in policies:
         tick_iter = [0] if pol_id == "d_join_gated" else ticks_grid
         for ticks in tick_iter:
-            agg = run_policy(fl, edges, split, n, policy=pol_id, ticks_pref=ticks, cal=cal, end_exclusive=n)
-            s = agg.summary()
-            # walk-forward on OOS segment — each fold end_exclusive=f1 (no next-fold peek)
-            oos_idx = np.arange(split, n)
-            folds = np.array_split(oos_idx, N_WF)
-            fold_nets: List[float] = []
-            fold_ns: List[int] = []
-            for fold in folds:
-                if len(fold) == 0:
-                    continue
-                f0, f1 = int(fold[0]), int(fold[-1]) + 1
-                fag = run_policy(
-                    fl, edges, f0, f1, policy=pol_id, ticks_pref=ticks, cal=cal, end_exclusive=f1
-                )
-                fs = fag.summary()
-                fold_nets.append(float(fs["net_sum_bp"]))
-                fold_ns.append(int(fs["N_fills"]))
-            row = {
-                "policy": pol_id,
-                "policy_name": pol_name,
-                "ticks_off": ticks,
-                **s,
-                "WF": wf_scores(fold_nets),
-                "WF_fold_net_bp": [round(x, 3) for x in fold_nets],
-                "WF_fold_N_fills": fold_ns,
-            }
-            # Gate labels (research only — no promotion)
-            verdict = "NEED_MORE_DATA"
-            if s["N_fills"] is not None and s["N_fills"] >= 30 and s["filled_mean_bp"] is not None:
-                # research gate: improve filled_mean vs tip-hold0 later; provisional
-                verdict = "EVAL_ONLY"
-            row["verdict"] = verdict
-            oos_rows.append(row)
+            candidates.append((pol_id, pol_name, ticks))
 
-    # Reference: a@0 as baseline for gate compare
-    base = next(r for r in oos_rows if r["policy"] == "a_tip_hold" and r["ticks_off"] == 0)
-    for r in oos_rows:
-        r["delta_filled_mean_bp_vs_a0"] = (
-            None
-            if r["filled_mean_bp"] is None or base["filled_mean_bp"] is None
-            else round(r["filled_mean_bp"] - base["filled_mean_bp"], 4)
+    # Train scan (all candidates) — selection only; no OOS cherry-pick
+    train_rows: List[Dict[str, Any]] = []
+    for pol_id, pol_name, ticks in candidates:
+        train_rows.append(
+            eval_policy_window(
+                fl, edges, 0, split, pol_id=pol_id, pol_name=pol_name, ticks=ticks, cal=cal, do_wf=True
+            )
         )
-        r["delta_net_sum_bp_vs_a0"] = round(r["net_sum_bp"] - base["net_sum_bp"], 4)
-        # Research gates (no LIVE touch)
-        gates = {
-            "g1_filled_mean_improves": bool(
-                r["filled_mean_bp"] is not None
-                and base["filled_mean_bp"] is not None
-                and r["filled_mean_bp"] > base["filled_mean_bp"]
-            ),
-            "g2_not_collapse_N30": bool(r["N_fills"] is not None and r["N_fills"] >= 30),
-            "g3_WF_ge_4_of_5": bool(r["WF"].startswith("4/") or r["WF"].startswith("5/")),
-            "g4_net_sum_ge_baseline": bool(r["net_sum_bp"] >= base["net_sum_bp"]),
+    train_base = next(r for r in train_rows if _is_baseline(r))
+    annotate_gates(train_rows, train_base)
+    selected = select_on_train(train_rows)
+    selection = None
+    if selected is not None:
+        selection = {
+            "policy": selected["policy"],
+            "ticks_off": selected["ticks_off"],
+            "policy_name": selected["policy_name"],
+            "train_filled_mean_bp": selected["filled_mean_bp"],
+            "train_net_sum_bp": selected["net_sum_bp"],
+            "train_WF": selected["WF"],
         }
-        r["gates"] = gates
-        r["gate_pass_all"] = all(gates.values())
-        if r["N_fills"] is not None and r["N_fills"] < 30:
-            r["verdict"] = "NEED_MORE_DATA"
-        elif r["gate_pass_all"]:
-            r["verdict"] = "PASS_RESEARCH_GATES"
-        else:
-            r["verdict"] = "FAIL_RESEARCH_GATES"
+
+    # OOS: baseline a@0 + selected only (if any)
+    oos_keys = {("a_tip_hold", 0)}
+    if selected is not None:
+        oos_keys.add(_cand_key(selected))
+    oos_rows: List[Dict[str, Any]] = []
+    for pol_id, pol_name, ticks in candidates:
+        if (pol_id, ticks) not in oos_keys:
+            continue
+        row = eval_policy_window(
+            fl, edges, split, n, pol_id=pol_id, pol_name=pol_name, ticks=ticks, cal=cal, do_wf=True
+        )
+        row["selected_on_train"] = bool(selected and _cand_key(row) == _cand_key(selected))
+        oos_rows.append(row)
+
+    base = next(r for r in oos_rows if _is_baseline(r))
+    annotate_gates(oos_rows, base)
+    for r in oos_rows:
+        if _is_baseline(r):
+            continue
+        if not r.get("selected_on_train"):
+            r["verdict"] = "NOT_SELECTED_TRAIN"
+            r["gate_pass_all"] = False
+    if selected is None:
+        oos_rows.append(
+            {
+                "policy": "_NO_TRAIN_PASS",
+                "policy_name": "no_train_gate_pass_candidate",
+                "ticks_off": None,
+                "verdict": "FAIL_NO_CANDIDATE_PASS",
+                "gate_pass_all": False,
+                "selected_on_train": False,
+                "N_fills": 0,
+                "filled_mean_bp": None,
+                "net_sum_bp": 0.0,
+                "WF": "0/0",
+                "gates": {},
+            }
+        )
 
     # LUT read-only snapshot (do not modify)
     lut_meta = {"path": str(LUT_PATH), "readable": LUT_PATH.exists(), "used_as": "NOT_APPLIED_RUNTIME — OOS_FAIL_SAFE; EV proxy is lake-derived"}
@@ -834,7 +989,21 @@ def main() -> int:
             "single_position_occupancy": True,
             "own_size_consume": True,
             "nan_preserved": True,
+            "ev_adverse_nan_fail_closed": True,
+            "agg_drops_nonfinite_bp": True,
+            "train_select_oos_eval": True,
         },
+        "selection": selection,
+        "train_scan": train_rows,
+        "overall": (
+            "PASS_RESEARCH_GATES"
+            if any(r.get("verdict") == "PASS_RESEARCH_GATES" and r.get("selected_on_train") for r in oos_rows)
+            else (
+                "FAIL_NO_CANDIDATE_PASS"
+                if selected is None
+                else "FAIL_RESEARCH_GATES"
+            )
+        ),
         "calibration": {
             "formula": "P_fill=clip((1-exp(-(opp_vel*rem_ttl)/need))*exp(-2*ticks_off),0,1)",
             "cal_band": "[0,0.99]_empirical_bin (prior [0.60,0.99] remapped band INVALIDATED)",
@@ -854,6 +1023,7 @@ def main() -> int:
             "adverse": "clip(0.35*spike + 0.25*evap + 0.20*toxic_flow + 0.20*|micro|/5)",
             "adverse_spike_threshold": ADVERSE_SPIKE,
             "status": "PROXY",
+            "nan_policy": "any non-finite input → (nan,nan); gates fail-closed; bp penalty skips non-finite adv",
         },
         "params": {
             "ticks_off_grid": ticks_grid,
@@ -885,7 +1055,8 @@ def main() -> int:
     lines.append("# Offline CF Grid — ticks_off × calibrated P_fill × EV/ADVERSE [methodology fixed]\n")
     lines.append(f"- ts_jst: `{report['ts_jst']}`\n")
     lines.append("- governance: WIRE=NO ENFORCE=0 LIVE=OFF AUTO_APPLY=OFF ledger_append=False\n")
-    lines.append("- fixes: cal∈[0,0.99] empirical; end_exclusive Train/WF; costed taker exit; single occupancy\n")
+    lines.append("- fixes: cal∈[0,0.99]; end_exclusive; costed exit; occupancy; NaN fail-closed; train-select/oos-eval\n")
+    lines.append(f"- overall: `{report['overall']}` selection=`{json.dumps(selection, ensure_ascii=False)}`\n")
     lines.append(f"- feature_lake rows={cov['feature_lake_rows']} span_h={cov['feature_lake_span_h']}\n")
     lines.append(f"- executions: {cov['executions_jsonl'].get('overlap_with_feature_lake')}\n")
     lines.append(f"- liveparity: {cov['liveparity_gap']}\n")
@@ -895,23 +1066,24 @@ def main() -> int:
     lines.append(f"- formula: `{c['formula']}`\n")
     lines.append(f"- cal band {c['cal_band']}; Train N={c['n_train']} fill={c['train_realized_fill_rate']}; OOS N={c['n_oos']} fill={c['oos_realized_fill_rate']}\n")
     lines.append(f"- Brier raw Train→OOS {c['raw_brier_train']} → {c['raw_brier_oos']}; cal {c['cal_brier_train']} → {c['cal_brier_oos']}\n")
-    lines.append("\n## OOS Results (bp)\n\n")
+    lines.append("\n## OOS Results (baseline + train-selected only)\n\n")
     lines.append("| policy | ticks | fill_rate | N_fills | filled_mean_bp | skipped_mean_bp | net_sum_bp | PF | MaxDD_bp | WF | verdict |\n")
     lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|\n")
     for r in oos_rows:
         lines.append(
-            f"| {r['policy']} | {r['ticks_off']} | {r['fill_rate']} | {r['N_fills']} | {r['filled_mean_bp']} | {r['skipped_mean_bp']} | {r['net_sum_bp']} | {r['PF']} | {r['MaxDD_bp']} | {r['WF']} | {r['verdict']} |\n"
+            f"| {r.get('policy')} | {r.get('ticks_off')} | {r.get('fill_rate')} | {r.get('N_fills')} | {r.get('filled_mean_bp')} | {r.get('skipped_mean_bp')} | {r.get('net_sum_bp')} | {r.get('PF')} | {r.get('MaxDD_bp')} | {r.get('WF')} | {r.get('verdict')} |\n"
         )
-    lines.append("\n## Gates vs a@0\n\n")
+    lines.append("\n## Gates vs a@0 (OOS)\n\n")
     lines.append("| policy | ticks | d_filled_mean_bp | d_net_sum_bp | g1 | g2 | g3 | g4 | all |\n")
     lines.append("|---|---:|---:|---:|---|---|---|---|---|\n")
     for r in oos_rows:
-        g = r["gates"]
+        g = r.get("gates") or {}
         lines.append(
-            f"| {r['policy']} | {r['ticks_off']} | {r['delta_filled_mean_bp_vs_a0']} | {r['delta_net_sum_bp_vs_a0']} | {g['g1_filled_mean_improves']} | {g['g2_not_collapse_N30']} | {g['g3_WF_ge_4_of_5']} | {g['g4_net_sum_ge_baseline']} | {r['gate_pass_all']} |\n"
+            f"| {r.get('policy')} | {r.get('ticks_off')} | {r.get('delta_filled_mean_bp_vs_a0')} | {r.get('delta_net_sum_bp_vs_a0')} | {g.get('g1_filled_mean_improves')} | {g.get('g2_not_collapse_N30')} | {g.get('g3_WF_ge_4_of_5')} | {g.get('g4_net_sum_ge_baseline')} | {r.get('gate_pass_all')} |\n"
         )
     lines.append("\n## Notes\n\n")
-    lines.append("- EV/ADVERSE are PROXY scores from feature_lake; distilled_entry_ev_lut is OOS_FAIL_SAFE and not applied.\n")
+    lines.append("- EV/ADVERSE are PROXY; NaN inputs → (nan,nan) with fail-closed gates; aggregates drop non-finite bp.\n")
+    lines.append("- Train selects at most one gate-pass policy; OOS evaluates baseline a@0 + selected only.\n")
     lines.append("- No process changes; PEG_v3/v4 not promoted.\n")
 
     json_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
@@ -925,33 +1097,50 @@ def main() -> int:
     print("REPORT_MD", md_path)
     print("SHA256", sha)
     print("SHA256_8", sha[:8])
-    print("BASELINE", json.dumps({k: base[k] for k in ("policy", "ticks_off", "filled_mean_bp", "skipped_mean_bp", "net_sum_bp", "PF", "MaxDD_bp", "fill_rate", "N_fills", "WF", "verdict")}))
-    # print compact table
+    print("OVERALL", report["overall"])
+    print("SELECTION", json.dumps(selection, ensure_ascii=False))
+    print(
+        "BASELINE",
+        json.dumps(
+            {
+                k: base[k]
+                for k in (
+                    "policy",
+                    "ticks_off",
+                    "filled_mean_bp",
+                    "skipped_mean_bp",
+                    "net_sum_bp",
+                    "PF",
+                    "MaxDD_bp",
+                    "fill_rate",
+                    "N_fills",
+                    "WF",
+                    "verdict",
+                )
+            }
+        ),
+    )
     for r in oos_rows:
         print(
             "ROW",
-            r["policy"],
+            r.get("policy"),
             "t",
-            r["ticks_off"],
+            r.get("ticks_off"),
             "fr",
-            r["fill_rate"],
+            r.get("fill_rate"),
             "N",
-            r["N_fills"],
+            r.get("N_fills"),
             "fmean",
-            r["filled_mean_bp"],
-            "smean",
-            r["skipped_mean_bp"],
+            r.get("filled_mean_bp"),
             "net",
-            r["net_sum_bp"],
-            "PF",
-            r["PF"],
-            "dd",
-            r["MaxDD_bp"],
+            r.get("net_sum_bp"),
             "WF",
-            r["WF"],
-            r["verdict"],
+            r.get("WF"),
+            r.get("verdict"),
             "pass_all",
-            r["gate_pass_all"],
+            r.get("gate_pass_all"),
+            "sel",
+            r.get("selected_on_train"),
         )
     print("ELAPSED_S", report["elapsed_s"])
     print("CAL", json.dumps(report["calibration"]))
