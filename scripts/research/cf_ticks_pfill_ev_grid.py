@@ -50,17 +50,19 @@ LUT_PATH = ROOT / "data" / "config" / "distilled_entry_ev_lut.json"
 
 QUEUE_NEED = 0.011
 SIZE_BTC = 0.001
+AHEAD_BTC = QUEUE_NEED - SIZE_BTC  # 0.010
 TICK_JPY = 1.0
 QUOTE_HOLD_S = 60.0
 HORIZON_S = 60.0
 MIN_REST_S = 2.5
-PFILL_THETA = 0.50
+PFILL_THETA = 0.50  # threshold on calibrated P(fill) ∈ [0,1] (NOT remapped band)
 REPEG_CD_S = 2.5
 COOLDOWN_S = 30.0
 EDGE_STRIDE_S = 5.0
 ADVERSE_SPIKE = 0.55
 EV_EPS = 0.0
 N_WF = 5
+TAKER_FEE_BP = 3.0
 LEAK_PREFIXES = ("fwd_", "y_", "label_", "realized_", "ae_", "mfe_", "mae_")
 
 # Causal feature columns used as X (no leak prefixes)
@@ -104,11 +106,23 @@ def _maxdd(arr: np.ndarray) -> float:
     return float((eq - peak).min())
 
 
-def _pnl_bp(side: float, entry_mid: float, exit_mid: float) -> float:
-    if entry_mid <= 0 or exit_mid <= 0:
+def _pnl_bp(side: float, entry_px: float, exit_px: float) -> float:
+    if entry_px <= 0 or exit_px <= 0:
         return 0.0
-    ret = (exit_mid - entry_mid) / entry_mid * 1e4
+    ret = (exit_px - entry_px) / entry_px * 1e4
     return float(side * ret)
+
+
+def taker_exit_px(side: float, bb: float, ba: float) -> float:
+    """Close long @bid; close short @ask."""
+    return float(bb) if side > 0 else float(ba)
+
+
+def costed_exit_bp(side: float, entry_px: float, bb: float, ba: float, *, fee_bp: float = TAKER_FEE_BP) -> float:
+    """Horizon flat via taker tip + fee — never raw mid fill."""
+    if not (np.isfinite(bb) and np.isfinite(ba) and bb > 0 and ba > bb and entry_px > 0):
+        return 0.0
+    return _pnl_bp(side, entry_px, taker_exit_px(side, bb, ba)) - float(fee_bp)
 
 
 @dataclass
@@ -127,14 +141,15 @@ class CalMap:
     oos_fill_rate: float
 
     def predict(self, raw: float) -> float:
+        """Return calibrated P(fill) in [0, 0.99] — empirical bin rate, NOT remapped to [0.60,0.99].
+
+        Prior bug: mapping into [0.60,0.99] made cal_p < PFILL_THETA=0.50 unreachable,
+        so b_pfill cancel and d_join_gated pfill gates were dead.
+        """
         r = float(np.clip(raw, 0.0, 1.0))
         idx = int(np.searchsorted(self.bin_edges, r, side="right") - 1)
         idx = int(np.clip(idx, 0, len(self.bin_emp) - 1))
-        emp = float(self.bin_emp[idx])
-        span = max(1e-9, self.emp_max - self.emp_min)
-        z = (emp - self.emp_min) / span
-        # Cap band so raw ~1.0 saturation cannot score as certainty
-        return float(0.60 + 0.39 * float(np.clip(z, 0.0, 1.0)))
+        return float(np.clip(self.bin_emp[idx], 0.0, 0.99))
 
 
 def _brier(pred: np.ndarray, y: np.ndarray) -> float:
@@ -226,10 +241,10 @@ def load_feature_lake() -> Dict[str, np.ndarray]:
             out[c] = np.asarray(v, dtype=np.float64)
         else:
             out[c] = np.asarray(v, dtype=np.float64)
-    # sort by time
+    # sort by time — preserve NaN (do NOT nan_to_num→0)
     order = np.argsort(out["t_sec"])
     for k in list(out.keys()):
-        out[k] = np.nan_to_num(out[k][order], nan=0.0, posinf=0.0, neginf=0.0)
+        out[k] = out[k][order]
     return out
 
 
@@ -319,6 +334,16 @@ def raw_pfill_at(i: int, side: float, px: float, fl: Dict[str, np.ndarray], rem:
     )
 
 
+def _skip_mark_bp(side: float, fl: Dict[str, np.ndarray], i0: int, j_h: int) -> float:
+    """Would-have mark at horizon via taker book (not free mid)."""
+    if j_h < 0 or j_h >= len(fl["t_sec"]):
+        return 0.0
+    mid0 = float(fl["mid"][i0])
+    if not (np.isfinite(mid0) and mid0 > 0):
+        return 0.0
+    return costed_exit_bp(side, mid0, float(fl["bb"][j_h]), float(fl["ba"][j_h]))
+
+
 def simulate_fill(
     i0: int,
     side: float,
@@ -332,33 +357,51 @@ def simulate_fill(
     allow_repeg: bool,
     use_ev_gate: bool,
     join_only_if_good: bool,
+    end_exclusive: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Path-dependent CF for one decision. Returns fill/skip metrics in bp."""
+    """Path-dependent CF for one decision. Returns fill/skip metrics in bp.
+
+    end_exclusive: hard clamp — quote/exit search cannot peek past this index (Train/OOS/WF).
+    """
     ts = fl["t_sec"]
-    mid = fl["mid"]
     bb = fl["bb"]
     ba = fl["ba"]
     n = len(ts)
+    hard_end = n if end_exclusive is None else min(int(end_exclusive), n)
+    if i0 >= hard_end - 1:
+        return {
+            "placed": 0,
+            "filled": 0,
+            "skipped": 1,
+            "net_bp": 0.0,
+            "filled_bp": None,
+            "skipped_bp": 0.0,
+            "ticks": None,
+            "ev_bp": 0.0,
+            "adverse": 0.0,
+            "exit_i": i0,
+        }
+
     t_end = float(ts[i0]) + QUOTE_HOLD_S
-    j_end = int(np.searchsorted(ts, t_end, side="right"))
-    j_h = int(np.searchsorted(ts, float(ts[i0]) + HORIZON_S, side="left"))
-    mx_h = float(mid[j_h]) if j_h < n else float("nan")
+    j_end = min(hard_end, int(np.searchsorted(ts, t_end, side="right")))
+    j_h = min(hard_end - 1, int(np.searchsorted(ts, float(ts[i0]) + HORIZON_S, side="left")))
 
     ev0, adv0 = ev_adverse_proxy(i0, side, fl)
 
     # Policy (c)/(d) entry gates
     if use_ev_gate and (ev0 < EV_EPS or adv0 >= ADVERSE_SPIKE):
-        skip_bp = _pnl_bp(side, float(mid[i0]), mx_h) if math.isfinite(mx_h) else 0.0
+        skip_bp = _skip_mark_bp(side, fl, i0, j_h)
         return {
             "placed": 0,
             "filled": 0,
             "skipped": 1,
-            "net_bp": 0.0,  # skip → 0 bp realization
+            "net_bp": 0.0,
             "filled_bp": None,
             "skipped_bp": skip_bp,
             "ticks": None,
             "ev_bp": ev0,
             "adverse": adv0,
+            "exit_i": i0,
         }
 
     ticks = int(ticks_pref)
@@ -373,7 +416,7 @@ def simulate_fill(
                 best = t_off
                 break
         if best is None:
-            skip_bp = _pnl_bp(side, float(mid[i0]), mx_h) if math.isfinite(mx_h) else 0.0
+            skip_bp = _skip_mark_bp(side, fl, i0, j_h)
             return {
                 "placed": 0,
                 "filled": 0,
@@ -384,50 +427,45 @@ def simulate_fill(
                 "ticks": None,
                 "ev_bp": ev0,
                 "adverse": adv0,
+                "exit_i": i0,
             }
         ticks = int(best)
 
     px = quote_px(side, float(bb[i0]), float(ba[i0]), ticks)
-    raw0 = raw_pfill_at(i0, side, px, fl, QUOTE_HOLD_S)
-    if policy in ("b_pfill", "d_join_gated") and cal.predict(raw0) < p_place and join_only_if_good is False and policy == "b_pfill":
-        # still place; cancel later if pfill drops — baseline place always for b
-        pass
+    # b_pfill: place always; cancel/repeg later when cal_p < PFILL_THETA (now reachable)
 
-    # MinRest tip-hold: cannot repeg/cancel before MIN_REST_S (policy a & shared)
     posted_t = float(ts[i0])
     last_repeg_t = posted_t
-    q_left = QUEUE_NEED - SIZE_BTC
+    ahead_left = AHEAD_BTC
+    own_left = SIZE_BTC
     filled = False
     fill_i = None
     cancel_repeg = 0
+    exit_i = i0
 
-    for j in range(i0 + 1, min(j_end, n)):
+    for j in range(i0 + 1, j_end):
+        if not (np.isfinite(bb[j]) and np.isfinite(ba[j]) and ba[j] > bb[j]):
+            continue
         now = float(ts[j])
         rem = max(0.0, t_end - now)
         age = now - posted_t
 
-        # tip-follow / pfill cancel after MinRest
-        tip = float(bb[j] if side > 0 else ba[j])
-        desired = quote_px(side, float(bb[j]), float(ba[j]), 0 if policy != "grid_fixed" else ticks)
-        # For fixed ticks_off grid policies, keep relative offset vs current tip
-        if policy in ("a_tip_hold", "b_pfill", "c_ev_pull", "d_join_gated"):
-            desired = quote_px(side, float(bb[j]), float(ba[j]), ticks)
-
+        desired = quote_px(side, float(bb[j]), float(ba[j]), ticks)
         raw = raw_pfill_at(j, side, px, fl, rem)
         cal_p = cal.predict(raw)
         ev_j, adv_j = ev_adverse_proxy(j, side, fl)
 
         if age >= MIN_REST_S:
             if policy == "b_pfill" and (now - last_repeg_t) >= REPEG_CD_S and cal_p < PFILL_THETA:
-                # cancel → rejoin tip at same ticks preference
                 px = quote_px(side, float(bb[j]), float(ba[j]), ticks)
-                q_left = QUEUE_NEED - SIZE_BTC
+                ahead_left = AHEAD_BTC
+                own_left = SIZE_BTC
                 last_repeg_t = now
-                posted_t = now  # reset post clock for post-after-ish
+                posted_t = now
                 cancel_repeg += 1
                 continue
             if policy == "c_ev_pull" and (ev_j < EV_EPS or adv_j >= ADVERSE_SPIKE):
-                skip_bp = _pnl_bp(side, float(mid[i0]), mx_h) if math.isfinite(mx_h) else 0.0
+                skip_bp = _skip_mark_bp(side, fl, i0, j_h)
                 return {
                     "placed": 1,
                     "filled": 0,
@@ -439,56 +477,45 @@ def simulate_fill(
                     "ev_bp": ev0,
                     "adverse": adv0,
                     "cancel_repeg": cancel_repeg,
+                    "exit_i": j,
                 }
             if policy == "a_tip_hold" and abs(desired - px) >= TICK_JPY - 1e-9 and allow_repeg:
-                # after MinRest, chase tip by 1+ ticks
                 px = desired
-                q_left = QUEUE_NEED - SIZE_BTC
+                ahead_left = AHEAD_BTC
+                own_left = SIZE_BTC
                 last_repeg_t = now
                 posted_t = now
                 cancel_repeg += 1
 
-        # Fill model: book cross through limit OR opposing queue depletion eats ahead
-        if side > 0:
-            if float(ba[j]) <= px + 1e-9:
-                filled = True
-                fill_i = j
-                break
-            hit = max(0.0, float(fl["queue_depletion_rate_bid"][j])) * max(1e-6, float(ts[j] - ts[j - 1]))
-            if float(bb[j]) <= px + 1e-9:
-                if q_left > 0:
-                    take = min(q_left, hit)
-                    q_left -= take
-                    hit -= take
-                if hit > 0 and q_left <= 1e-12:
-                    filled = True
-                    fill_i = j
-                    break
-        else:
-            if float(bb[j]) >= px - 1e-9:
-                filled = True
-                fill_i = j
-                break
-            hit = max(0.0, float(fl["queue_depletion_rate_ask"][j])) * max(1e-6, float(ts[j] - ts[j - 1]))
-            if float(ba[j]) >= px - 1e-9:
-                if q_left > 0:
-                    take = min(q_left, hit)
-                    q_left -= take
-                    hit -= take
-                if hit > 0 and q_left <= 1e-12:
-                    filled = True
-                    fill_i = j
+        # Fill: cross OR drain ahead then own SIZE
+        hit_raw = float(fl["queue_depletion_rate_bid"][j] if side > 0 else fl["queue_depletion_rate_ask"][j])
+        hit = max(0.0, hit_raw) if np.isfinite(hit_raw) else 0.0
+        hit *= max(1e-6, float(ts[j] - ts[j - 1]))
+        crossed = (side > 0 and float(ba[j]) <= px + 1e-9) or (side < 0 and float(bb[j]) >= px - 1e-9)
+        at_touch = (side > 0 and float(bb[j]) <= px + 1e-9) or (side < 0 and float(ba[j]) >= px - 1e-9)
+        if crossed:
+            filled, fill_i = True, j
+            break
+        if at_touch:
+            if ahead_left > 1e-12:
+                take = min(ahead_left, hit)
+                ahead_left -= take
+                hit -= take
+            if hit > 1e-12 and ahead_left <= 1e-12:
+                take = min(own_left, hit)
+                own_left -= take
+                if own_left <= 1e-12:
+                    filled, fill_i = True, j
                     break
 
     if filled and fill_i is not None:
-        # hold to horizon from fill
         j_exit = int(np.searchsorted(ts, float(ts[fill_i]) + HORIZON_S, side="left"))
-        exit_mid = float(mid[j_exit]) if j_exit < n else float(mid[min(n - 1, fill_i)])
-        # entry at limit; markout vs mid path (maker adverse selection embedded in mid move)
-        bp = _pnl_bp(side, float(px), exit_mid)
-        # small adverse fill bias if adverse high at fill
+        if j_exit >= hard_end:
+            j_exit = hard_end - 1
+        bp = costed_exit_bp(side, float(px), float(bb[j_exit]), float(ba[j_exit]))
         _, adv_f = ev_adverse_proxy(fill_i, side, fl)
-        bp -= 0.5 * adv_f  # ≤0.5 bp toxicity haircut proxy
+        bp -= 0.5 * adv_f
+        exit_i = j_exit
         return {
             "placed": 1,
             "filled": 1,
@@ -500,9 +527,10 @@ def simulate_fill(
             "ev_bp": ev0,
             "adverse": adv0,
             "cancel_repeg": cancel_repeg,
+            "exit_i": exit_i,
         }
 
-    skip_bp = _pnl_bp(side, float(mid[i0]), mx_h) if math.isfinite(mx_h) else 0.0
+    skip_bp = _skip_mark_bp(side, fl, i0, j_h)
     return {
         "placed": 1,
         "filled": 0,
@@ -514,6 +542,7 @@ def simulate_fill(
         "ev_bp": ev0,
         "adverse": adv0,
         "cancel_repeg": cancel_repeg,
+        "exit_i": max(i0, j_end - 1) if j_end > i0 else i0,
     }
 
 
@@ -572,29 +601,42 @@ def build_edges(fl: Dict[str, np.ndarray]) -> np.ndarray:
         if t - last_t < EDGE_STRIDE_S:
             continue
         micro = float(fl["micro_dev"][i])
-        if abs(micro) < 0.35:
+        if not np.isfinite(micro) or abs(micro) < 0.35:
             continue
-        if float(fl["bb"][i]) <= 0 or float(fl["ba"][i]) <= float(fl["bb"][i]):
+        if not (
+            np.isfinite(fl["bb"][i])
+            and np.isfinite(fl["ba"][i])
+            and float(fl["bb"][i]) > 0
+            and float(fl["ba"][i]) > float(fl["bb"][i])
+        ):
             continue
-        # fade: buy when micro_dev > 0 (micro above mid → expect revert down? wait)
-        # Convention: positive micro_dev → mid below micro → upward pressure → SELL fade
+        # Convention: positive micro_dev → SELL fade
         side = -1.0 if micro > 0 else 1.0
         edges[i] = side
         last_t = t
     return edges
 
 
-def collect_cal_obs(fl: Dict[str, np.ndarray], edges: np.ndarray, i0: int, i1: int) -> Tuple[np.ndarray, np.ndarray]:
+def collect_cal_obs(
+    fl: Dict[str, np.ndarray],
+    edges: np.ndarray,
+    i0: int,
+    i1: int,
+    *,
+    end_exclusive: Optional[int] = None,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Collect raw P_fill vs realized fill. Labels clamped to end_exclusive (no Train→OOS peek)."""
     preds: List[float] = []
     ys: List[float] = []
-    ts = fl["t_sec"]
-    n = len(ts)
-    idx = np.where(edges[i0:i1] != 0)[0] + i0
+    hard = i1 if end_exclusive is None else min(i1, int(end_exclusive))
+    dummy_cal = CalMap(np.linspace(0, 1, 11), np.full(10, 0.55), 0.55, 0.55, 1, 1, 1, 1, 0, 0, 0, 0)
+    idx = np.where(edges[i0:hard] != 0)[0] + i0
     for i in idx:
         side = float(edges[i])
+        if not (np.isfinite(fl["bb"][i]) and np.isfinite(fl["ba"][i])):
+            continue
         px = quote_px(side, float(fl["bb"][i]), float(fl["ba"][i]), 0)
         raw = raw_pfill_at(i, side, px, fl, QUOTE_HOLD_S)
-        # realized tip fill within hold using same engine
         r = simulate_fill(
             i,
             side,
@@ -602,11 +644,12 @@ def collect_cal_obs(fl: Dict[str, np.ndarray], edges: np.ndarray, i0: int, i1: i
             fl,
             policy="a_tip_hold",
             ticks_pref=0,
-            cal=CalMap(np.linspace(0, 1, 11), np.full(10, 0.55), 0.55, 0.55, 1, 1, 1, 1, 0, 0, 0, 0),
+            cal=dummy_cal,
             p_place=0.0,
             allow_repeg=False,
             use_ev_gate=False,
             join_only_if_good=False,
+            end_exclusive=hard,
         )
         preds.append(raw)
         ys.append(1.0 if r["filled"] else 0.0)
@@ -622,12 +665,17 @@ def run_policy(
     policy: str,
     ticks_pref: int,
     cal: CalMap,
+    end_exclusive: Optional[int] = None,
 ) -> Agg:
+    """Single-position occupancy: busy until exit/cancel + COOLDOWN (no 4× overlap)."""
     agg = Agg()
-    cool_until = -1e18
-    idx = np.where(edges[i0:i1] != 0)[0] + i0
+    hard = i1 if end_exclusive is None else min(i1, int(end_exclusive))
+    busy_until = -1e18
+    idx = np.where(edges[i0:hard] != 0)[0] + i0
     for i in idx:
-        if float(fl["t_sec"][i]) < cool_until:
+        if float(fl["t_sec"][i]) < busy_until:
+            continue
+        if not (np.isfinite(fl["bb"][i]) and np.isfinite(fl["ba"][i])):
             continue
         side = float(edges[i])
         use_ev = policy in ("c_ev_pull",)
@@ -645,9 +693,12 @@ def run_policy(
             allow_repeg=allow_repeg,
             use_ev_gate=use_ev,
             join_only_if_good=join_gated,
+            end_exclusive=hard,
         )
         agg.add(r)
-        cool_until = float(fl["t_sec"][i]) + COOLDOWN_S
+        exit_i = int(r.get("exit_i") or i)
+        exit_i = min(max(exit_i, i), hard - 1)
+        busy_until = float(fl["t_sec"][exit_i]) + COOLDOWN_S
     return agg
 
 
@@ -670,8 +721,9 @@ def main() -> int:
     split = int(n * 0.60)
     assert float(fl["t_sec"][:split].max()) < float(fl["t_sec"][split:].min()), "TIME_SPLIT_VIOLATION"
 
-    pred_tr, y_tr = collect_cal_obs(fl, edges, 0, split)
-    pred_oos, y_oos = collect_cal_obs(fl, edges, split, n)
+    # Train labels clamped to split (no OOS peek into fill/horizon)
+    pred_tr, y_tr = collect_cal_obs(fl, edges, 0, split, end_exclusive=split)
+    pred_oos, y_oos = collect_cal_obs(fl, edges, split, n, end_exclusive=n)
     cal = fit_cal(pred_tr, y_tr, pred_oos, y_oos)
 
     policies = [
@@ -687,9 +739,9 @@ def main() -> int:
     for pol_id, pol_name in policies:
         tick_iter = [0] if pol_id == "d_join_gated" else ticks_grid
         for ticks in tick_iter:
-            agg = run_policy(fl, edges, split, n, policy=pol_id, ticks_pref=ticks, cal=cal)
+            agg = run_policy(fl, edges, split, n, policy=pol_id, ticks_pref=ticks, cal=cal, end_exclusive=n)
             s = agg.summary()
-            # walk-forward on OOS segment
+            # walk-forward on OOS segment — each fold end_exclusive=f1 (no next-fold peek)
             oos_idx = np.arange(split, n)
             folds = np.array_split(oos_idx, N_WF)
             fold_nets: List[float] = []
@@ -698,7 +750,9 @@ def main() -> int:
                 if len(fold) == 0:
                     continue
                 f0, f1 = int(fold[0]), int(fold[-1]) + 1
-                fag = run_policy(fl, edges, f0, f1, policy=pol_id, ticks_pref=ticks, cal=cal)
+                fag = run_policy(
+                    fl, edges, f0, f1, policy=pol_id, ticks_pref=ticks, cal=cal, end_exclusive=f1
+                )
                 fs = fag.summary()
                 fold_nets.append(float(fs["net_sum_bp"]))
                 fold_ns.append(int(fs["N_fills"]))
@@ -770,9 +824,20 @@ def main() -> int:
         },
         "x_cols": list(X_COLS),
         "coverage": cov,
+        "methodology_fixes": {
+            "cal_predict_empirical_not_060_band": True,
+            "pfill_theta_reachable": True,
+            "train_oos_end_exclusive": True,
+            "wf_end_exclusive": True,
+            "costed_taker_exit": True,
+            "taker_fee_bp": TAKER_FEE_BP,
+            "single_position_occupancy": True,
+            "own_size_consume": True,
+            "nan_preserved": True,
+        },
         "calibration": {
             "formula": "P_fill=clip((1-exp(-(opp_vel*rem_ttl)/need))*exp(-2*ticks_off),0,1)",
-            "cal_band": "[0.60,0.99]",
+            "cal_band": "[0,0.99]_empirical_bin (prior [0.60,0.99] remapped band INVALIDATED)",
             "n_train": cal.n_train,
             "n_oos": cal.n_oos,
             "train_realized_fill_rate": round(cal.train_fill_rate, 4),
@@ -817,9 +882,10 @@ def main() -> int:
 
     # markdown
     lines = []
-    lines.append("# Offline CF Grid — ticks_off × calibrated P_fill × EV/ADVERSE\n")
+    lines.append("# Offline CF Grid — ticks_off × calibrated P_fill × EV/ADVERSE [methodology fixed]\n")
     lines.append(f"- ts_jst: `{report['ts_jst']}`\n")
     lines.append("- governance: WIRE=NO ENFORCE=0 LIVE=OFF AUTO_APPLY=OFF ledger_append=False\n")
+    lines.append("- fixes: cal∈[0,0.99] empirical; end_exclusive Train/WF; costed taker exit; single occupancy\n")
     lines.append(f"- feature_lake rows={cov['feature_lake_rows']} span_h={cov['feature_lake_span_h']}\n")
     lines.append(f"- executions: {cov['executions_jsonl'].get('overlap_with_feature_lake')}\n")
     lines.append(f"- liveparity: {cov['liveparity_gap']}\n")
