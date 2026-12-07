@@ -1,0 +1,22 @@
+[Unit]
+Description=Agy+Alpha R&D agents hourly status → Discord RESEARCH
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/antigravity
+EnvironmentFile=-/home/azureuser/antigravity/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=WIRE=NO
+Environment=ENFORCE=0
+Environment=LIVE=OFF
+Environment=AUTO_APPLY_LIVE=False
+Nice=19
+CPUQuota=15%
+MemoryMax=256M
+ExecStart=/home/azureuser/antigravity/scripts/ops/run-research-agents-hourly.sh
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

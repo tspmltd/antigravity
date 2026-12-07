@@ -1,0 +1,13 @@
+[Unit]
+Description=R&D agents hourly Discord RESEARCH digest (:03)
+After=network.target
+
+[Timer]
+# Offset from runtime100 ops digest (:02) and feature-lake (:00)
+OnCalendar=*-*-* *:03:00
+Persistent=true
+AccuracySec=30s
+Unit=agy-research-agents-hourly.service
+
+[Install]
+WantedBy=timers.target
