@@ -1278,12 +1278,47 @@ def collect_alerts(
     elif ticks <= 0:
         alerts.append("Alpha=RUNだが1h tick=0（途絶疑い）")
 
-    ipc_gaps = sh_hb.get("ipc_gaps")
+    # Lifetime ipc_gaps is dominated by process-start seq jumps — alert on
+    # digest-to-digest delta (and optional gap_rate) only (FOUND ladder ①A).
     try:
-        if ipc_gaps is not None and int(ipc_gaps) > 0:
-            alerts.append(f"ipc_gaps={int(ipc_gaps)}")
+        gaps_now = int(sh_hb.get("ipc_gaps") or 0)
+        frames_now = int(sh_hb.get("frames") or 0)
     except (TypeError, ValueError):
+        gaps_now, frames_now = 0, 0
+    state_path = SHADOW_DIR / "digest_ipc_gaps_state.json"
+    prev_gaps = None
+    try:
+        if state_path.exists():
+            prev = json.loads(state_path.read_text(encoding="utf-8"))
+            prev_gaps = int(prev.get("ipc_gaps") or 0)
+    except Exception:
+        prev_gaps = None
+    try:
+        state_path.write_text(
+            json.dumps(
+                {
+                    "ipc_gaps": gaps_now,
+                    "frames": frames_now,
+                    "ts_jst": sh_hb.get("ts_jst"),
+                    "updated_at": now.isoformat(),
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+    except Exception:
         pass
+    if prev_gaps is not None:
+        delta = gaps_now - prev_gaps
+        if delta < 0:
+            # Process restart reset the counter — not an alert by itself.
+            delta = 0
+        if delta > 0:
+            alerts.append(f"ipc_gaps_delta={delta}（digest間）")
+        if frames_now > 0 and gaps_now / max(frames_now, 1) >= 0.25 and delta > 0:
+            alerts.append(
+                f"ipc_gap_rate={gaps_now / frames_now:.2f}（lifetime; delta>0時のみ）"
+            )
 
     cycle = sh_hb.get("cycle_cpu_ms")
     try:

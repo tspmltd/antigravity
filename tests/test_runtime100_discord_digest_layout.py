@@ -50,7 +50,12 @@ def test_collect_alerts_none_when_healthy():
     assert alerts == []
 
 
-def test_collect_alerts_alpha_stop_and_taker():
+def test_collect_alerts_alpha_stop_and_taker(tmp_path, monkeypatch):
+    monkeypatch.setattr(dig, "SHADOW_DIR", tmp_path)
+    # Seed prior digest gaps so lifetime=2 alone does not alert; delta does.
+    (tmp_path / "digest_ipc_gaps_state.json").write_text(
+        '{"ipc_gaps": 0, "frames": 0}', encoding="utf-8"
+    )
     alerts = dig.collect_alerts(
         feeder="active",
         shadow="active",
@@ -58,6 +63,7 @@ def test_collect_alerts_alpha_stop_and_taker():
         sh_hb={
             "ts_jst": datetime.now(JST).isoformat(),
             "ipc_gaps": 2,
+            "frames": 100,
             "cycle_cpu_ms": 1.0,
             "err": None,
         },
@@ -67,7 +73,8 @@ def test_collect_alerts_alpha_stop_and_taker():
     )
     joined = " | ".join(alerts)
     assert "Alpha=STOP(tick=0)" in joined
-    assert "ipc_gaps=2" in joined
+    assert "ipc_gaps_delta=2" in joined
+    assert "ipc_gaps=2" not in joined  # lifetime-only alert removed
     assert "lane_b_taker_orders(1h)=3" in joined
 
 

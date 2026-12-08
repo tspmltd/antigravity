@@ -39,11 +39,12 @@ BLOCKED = frozenset(
     }
 )
 
-# Expected critical PIDs / process patterns (do not restart them from this script)
+# Process patterns only (do not hard-code PIDs — restarts invalidate them).
+# This script never restarts processes.
 WATCH = [
-    ("feeder", "151944", "market_feeder_service"),
-    ("RT100", "886879", "runtime100.py --mode shadow"),
-    ("Alpha", "952532", "bin/alpha-shadow"),
+    ("feeder", "", "market_feeder_service"),
+    ("RT100", "", "runtime100.py --mode shadow"),
+    ("Alpha", "", "bin/alpha-shadow"),
     ("watchdog", "", "antigravity.risk_guard.watchdog"),
 ]
 

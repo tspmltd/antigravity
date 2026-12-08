@@ -53,7 +53,7 @@ class TestFeederIpcPerPeerDrops(unittest.TestCase):
         self.assertEqual(fr.seq, 7)
         self.assertEqual(fr.prints[0][0], "BUY")
 
-    def test_drops_by_peer_and_reason(self) -> None:
+    def test_unbound_peers_are_skipped_not_damage_drops(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             peers = (
                 os.path.join(td, "agy_feeder_shadow.sock"),
@@ -62,7 +62,7 @@ class TestFeederIpcPerPeerDrops(unittest.TestCase):
             )
             pub = FeederIpcPublisher(peers=peers)
             try:
-                # No listeners → ENOENT (or ECONNREFUSED) on each sendto
+                # Missing sock paths → skip_unbound (not damage drops)
                 ok = pub.publish_book(
                     wall_ms=1,
                     board_wall_ms=1,
@@ -76,51 +76,45 @@ class TestFeederIpcPerPeerDrops(unittest.TestCase):
                     micro_skew_bp=0.0,
                 )
                 self.assertEqual(ok, 0)
-                self.assertEqual(pub.drops, 3)
+                self.assertEqual(pub.drops, 0)
                 snap = pub.metrics_snapshot()
-                self.assertEqual(snap["ipc_drops"], 3)
-                by_peer = snap["ipc_drops_by_peer"]
-                self.assertEqual(by_peer.get("agy_feeder_shadow"), 1)
-                self.assertEqual(by_peer.get("agy_feeder_dryrun"), 1)
-                self.assertEqual(by_peer.get("agy_feeder_live"), 1)
+                self.assertEqual(snap["ipc_drops"], 0)
                 reasons = snap["ipc_drops_by_reason"]
-                self.assertGreaterEqual(
-                    int(reasons.get("enoent", 0))
-                    + int(reasons.get("econnrefused", 0))
-                    + int(reasons.get("eagain", 0)),
-                    3,
-                )
+                self.assertEqual(int(reasons.get("skip_unbound", 0)), 3)
             finally:
                 pub.close()
 
     def test_eagain_reason_bucket(self) -> None:
-        path = "/tmp/agy_feeder_shadow_p4_test.sock"
-        pub = FeederIpcPublisher(peers=(path,))
-        try:
-            pub.close()
-            sock = mock.Mock()
-            sock.sendto.side_effect = OSError(
-                errno.EAGAIN, "resource temporarily unavailable"
-            )
-            sock.close = mock.Mock()
-            pub._sock = sock
-            ok = pub.publish_book(
-                wall_ms=1,
-                board_wall_ms=1,
-                bb=1.0,
-                ba=2.0,
-                mid=1.5,
-                bb_sz=0.1,
-                ba_sz=0.1,
-                bid_depth5=0.0,
-                ask_depth5=0.0,
-                micro_skew_bp=0.0,
-            )
-            self.assertEqual(ok, 0)
-            self.assertEqual(pub.drops_by_reason.get("eagain"), 1)
-            self.assertEqual(pub.drops_by_peer.get("agy_feeder_shadow_p4_test"), 1)
-        finally:
-            pub.close()
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "agy_feeder_shadow_p4_test.sock")
+            # Exists as a placeholder so publisher attempts sendto (damage path).
+            open(path, "wb").close()
+            pub = FeederIpcPublisher(peers=(path,))
+            try:
+                pub.close()
+                sock = mock.Mock()
+                sock.sendto.side_effect = OSError(
+                    errno.EAGAIN, "resource temporarily unavailable"
+                )
+                sock.close = mock.Mock()
+                pub._sock = sock
+                ok = pub.publish_book(
+                    wall_ms=1,
+                    board_wall_ms=1,
+                    bb=1.0,
+                    ba=2.0,
+                    mid=1.5,
+                    bb_sz=0.1,
+                    ba_sz=0.1,
+                    bid_depth5=0.0,
+                    ask_depth5=0.0,
+                    micro_skew_bp=0.0,
+                )
+                self.assertEqual(ok, 0)
+                self.assertEqual(pub.drops_by_reason.get("eagain"), 1)
+                self.assertEqual(pub.drops_by_peer.get("agy_feeder_shadow_p4_test"), 1)
+            finally:
+                pub.close()
 
     def test_partial_ok_increments_sent(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -150,8 +144,10 @@ class TestFeederIpcPerPeerDrops(unittest.TestCase):
                     )
                     self.assertEqual(ok, 1)
                     self.assertEqual(pub.sent, 1)
-                    self.assertEqual(pub.drops, 1)
-                    self.assertEqual(pub.drops_by_peer.get(_peer_label(bad)), 1)
+                    self.assertEqual(pub.drops, 0)  # missing peer is skip, not damage
+                    self.assertEqual(
+                        int(pub.drops_by_reason.get("skip_unbound", 0)), 1
+                    )
                 finally:
                     pub.close()
             finally:

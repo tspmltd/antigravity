@@ -262,11 +262,22 @@ class FeederIpcPublisher:
         )
         ok = 0
         for path in self.peers:
+            # Unbound peers (esp. live.sock with no consumer) are skip, not damage.
+            # Only count drops for peers that exist but fail (EAGAIN etc.).
+            if not os.path.exists(path):
+                label = _peer_label(path)
+                self.drops_by_reason["skip_unbound"] = (
+                    int(self.drops_by_reason.get("skip_unbound", 0)) + 1
+                )
+                # Keep per-peer skip visible without inflating damage drops.
+                key = f"skip_{label}"
+                self.drops_by_reason[key] = int(self.drops_by_reason.get(key, 0)) + 1
+                continue
             try:
                 self._sock.sendto(frame, path)
                 ok += 1
             except OSError as exc:
-                # ENOENT: peer not bound; EAGAIN: peer buffer full — drop (counted)
+                # ENOENT race / EAGAIN: peer buffer full — drop (counted)
                 self._record_drop(path, exc.errno)
                 continue
         if ok:
