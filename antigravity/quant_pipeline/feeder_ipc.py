@@ -154,6 +154,26 @@ def unpack_tick_frame(buf: bytes) -> TickFrame:
     )
 
 
+def _peer_label(path: str) -> str:
+    """Stable short label for metrics (basename without .sock)."""
+    base = os.path.basename(path or "") or "unknown"
+    if base.endswith(".sock"):
+        base = base[: -len(".sock")]
+    return base or "unknown"
+
+
+def _drop_reason(err_no: Optional[int]) -> str:
+    if err_no == errno.ENOENT:
+        return "enoent"
+    if err_no in (errno.EAGAIN, errno.EWOULDBLOCK):
+        return "eagain"
+    if err_no == errno.ECONNREFUSED:
+        return "econnrefused"
+    if err_no is None:
+        return "other"
+    return f"errno_{err_no}"
+
+
 class FeederIpcPublisher:
     """Non-blocking fan-out to peer datagram sockets."""
 
@@ -161,7 +181,9 @@ class FeederIpcPublisher:
         self.peers = tuple(peers)
         self.seq = 0
         self.sent = 0
-        self.drops = 0
+        self.drops = 0  # aggregate (compat)
+        self.drops_by_peer: dict[str, int] = {_peer_label(p): 0 for p in self.peers}
+        self.drops_by_reason: dict[str, int] = {}
         self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self._sock.setblocking(False)
         # Pending prints coalesced between publishes
@@ -172,6 +194,24 @@ class FeederIpcPublisher:
             self._sock.close()
         except Exception:
             pass
+
+    def metrics_snapshot(self) -> dict:
+        """Observability for health / D2.3 silent peer drop."""
+        return {
+            "ipc_sent": int(self.sent),
+            "ipc_seq": int(self.seq),
+            "ipc_drops": int(self.drops),
+            "ipc_drops_by_peer": dict(self.drops_by_peer),
+            "ipc_drops_by_reason": dict(self.drops_by_reason),
+            "ipc_peers": list(self.peers),
+        }
+
+    def _record_drop(self, path: str, err_no: Optional[int]) -> None:
+        self.drops += 1
+        label = _peer_label(path)
+        self.drops_by_peer[label] = int(self.drops_by_peer.get(label, 0)) + 1
+        reason = _drop_reason(err_no)
+        self.drops_by_reason[reason] = int(self.drops_by_reason.get(reason, 0)) + 1
 
     def buffer_prints(self, rows: Sequence[dict]) -> None:
         for r in rows:
@@ -226,12 +266,8 @@ class FeederIpcPublisher:
                 self._sock.sendto(frame, path)
                 ok += 1
             except OSError as exc:
-                # ENOENT: peer not bound; EAGAIN: peer buffer full — drop
-                if exc.errno in (errno.ENOENT, errno.EAGAIN, errno.EWOULDBLOCK, errno.ECONNREFUSED):
-                    self.drops += 1
-                    continue
-                # Other path errors (ENOTSOCK etc.) — also drop, never raise
-                self.drops += 1
+                # ENOENT: peer not bound; EAGAIN: peer buffer full — drop (counted)
+                self._record_drop(path, exc.errno)
                 continue
         if ok:
             self.sent += 1

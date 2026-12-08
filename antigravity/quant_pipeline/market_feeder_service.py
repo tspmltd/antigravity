@@ -486,6 +486,8 @@ class MarketFeederService:
                 "raw_qsize_peak": self._raw_q_peak,
                 "rss_mb": metrics.get("rss_mb"),
                 "cpu_pct": metrics.get("cpu_pct"),
+                # P4 D2.3: per-peer UDS fan-out drops (observe-only; no restart)
+                **(self._ipc.metrics_snapshot() if self._ipc is not None else {}),
             },
             "paths": {
                 "latest": str(LATEST_PATH),
