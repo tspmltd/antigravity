@@ -16,6 +16,7 @@ AUTO_APPLY = False
 assert WIRE == "NO" and ENFORCE == 0 and LIVE == "OFF" and AUTO_APPLY is False, "GOVERNANCE_VIOLATION"
 
 import json
+import os
 import sys
 import time
 from dataclasses import dataclass, field
@@ -48,8 +49,33 @@ from scripts.research.tape_feature_lab.pfill import (  # noqa: E402
 OUT_DIR = ROOT / "data" / "research" / "signal_interaction"
 OUT_MD = OUT_DIR / "hybrid_taker_maker_bt.md"
 OUT_JSON = OUT_DIR / "hybrid_taker_maker_bt.json"
-CACHE = Path("/tmp/peg_hyst_bars_cache_fl_v1.npz")
+# fl_v2_exec: real lake micro cols + executions buy/sell (tip-Δ banned).
+CACHE = Path("/tmp/peg_hyst_bars_cache_fl_v2_exec.npz")
 FEATURE_LAKE = ROOT / "data" / "feature_lake"
+EXEC_ROOT = ROOT / "data" / "market_feeder"
+VOLUME_COVERAGE_MIN = float(os.environ.get("AGY_VOLUME_COVERAGE_MIN", "0.15"))
+
+# Measured feature_lake columns (not ofi/spread proxies).
+LAKE_MICRO_COLS = (
+    "cancel_velocity_qty_1s",
+    "cancel_velocity_qty_3s",
+    "cancel_spike_no_taker",
+    "book_replenish_ratio",
+    "book_regen_vs_evaporate",
+    "liquidity_evaporate_tail",
+    "queue_depletion_rate_bid",
+    "queue_depletion_rate_ask",
+    "micro_dev",
+    "micro_dev_delta_rate",
+    "bb_sz",
+    "ba_sz",
+    "l2_wall_bid_sz",
+    "l2_wall_ask_sz",
+    "l2_vacuum_bid",
+    "l2_vacuum_ask",
+    "l2_queue_ahead_bid",
+    "l2_queue_ahead_ask",
+)
 
 QUEUE_NEED = 0.011
 SIZE_BTC = 0.001
@@ -74,8 +100,83 @@ SHOCK_BPS = [None, -3.0, -4.0]
 # ---------------------------------------------------------------------------
 
 
+def _exec_files() -> List[Path]:
+    out: List[Path] = []
+    live = EXEC_ROOT / "executions.jsonl"
+    if live.exists():
+        out.append(live)
+    arch = EXEC_ROOT / "archive"
+    if arch.is_dir():
+        out.extend(sorted(arch.glob("executions_*.jsonl")))
+    return out
+
+
+def _load_exec_buy_sell(
+    sec_keys: np.ndarray, *, t0_ms: int, t1_ms: int
+) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """Join market_feeder executions → per-second buy/sell. Tip-size Δ is banned (G1)."""
+    n = len(sec_keys)
+    buy = np.zeros(n, dtype=np.float64)
+    sell = np.zeros(n, dtype=np.float64)
+    files = _exec_files()
+    if not files or n == 0:
+        return buy, sell, {
+            "volume_source": "none",
+            "volume_coverage": 0.0,
+            "volume_ok": False,
+            "n_prints": 0,
+        }
+    sec_to_i = {int(s): i for i, s in enumerate(sec_keys.tolist())}
+    n_prints = 0
+    pad = 2000
+    for path in files:
+        try:
+            with path.open("r", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        o = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    wall = int(o.get("wall_ms") or 0)
+                    if wall <= 0 or wall < t0_ms - pad:
+                        continue
+                    if wall > t1_ms + pad:
+                        if path.name == "executions.jsonl" and wall > t1_ms + 60_000:
+                            break
+                        continue
+                    i = sec_to_i.get(wall // 1000)
+                    if i is None:
+                        continue
+                    for r in o.get("rows") or []:
+                        side = str(r.get("side") or "").upper()
+                        sz = float(r.get("size") or 0.0)
+                        if sz <= 0:
+                            continue
+                        if side == "BUY":
+                            buy[i] += sz
+                            n_prints += 1
+                        elif side == "SELL":
+                            sell[i] += sz
+                            n_prints += 1
+        except OSError:
+            continue
+    active = (buy > 0) | (sell > 0)
+    coverage = float(active.sum()) / float(n) if n else 0.0
+    ok = n_prints > 0 and coverage >= VOLUME_COVERAGE_MIN
+    return buy, sell, {
+        "volume_source": "executions" if n_prints > 0 else "none",
+        "volume_coverage": round(coverage, 6),
+        "volume_ok": bool(ok),
+        "n_prints": int(n_prints),
+        "volume_coverage_min": VOLUME_COVERAGE_MIN,
+    }
+
+
 def _load_feature_lake_bars(max_hours: int = 72) -> Dict[str, Any]:
-    """Primary R&D bars from feature_lake (liveparity_tape stopped 2026-12-02)."""
+    """Primary R&D bars from feature_lake + executions volume (liveparity stopped)."""
     import pyarrow.parquet as pq
 
     files = sorted(FEATURE_LAKE.glob("date=*/hour=*.parquet"))
@@ -83,8 +184,8 @@ def _load_feature_lake_bars(max_hours: int = 72) -> Dict[str, Any]:
         raise FileNotFoundError(f"no feature_lake under {FEATURE_LAKE}")
     if max_hours > 0:
         files = files[-max_hours:]
-    cols = ("t_sec", "mid", "bb", "ba", "spread_bp", "bb_sz", "ba_sz")
-    data = {c: [] for c in cols}
+    cols = ("t_sec", "mid", "bb", "ba", "spread_bp") + LAKE_MICRO_COLS
+    data: Dict[str, List[Any]] = {c: [] for c in cols}
     for f in files:
         d = pq.read_table(f).to_pydict()
         n = len(next(iter(d.values())))
@@ -103,16 +204,14 @@ def _load_feature_lake_bars(max_hours: int = 72) -> Dict[str, Any]:
     mid[inv] = arr["mid"]
     bb[inv] = arr["bb"]
     ba[inv] = arr["ba"]
-    bb_sz = np.zeros(n)
-    ba_sz = np.zeros(n)
-    bb_sz[inv] = np.nan_to_num(arr["bb_sz"], nan=0.0)
-    ba_sz[inv] = np.nan_to_num(arr["ba_sz"], nan=0.0)
-    buy = np.maximum(0.0, np.diff(ba_sz, prepend=ba_sz[0]))
-    sell = np.maximum(0.0, np.diff(bb_sz, prepend=bb_sz[0]))
     spread = np.zeros(n)
     ok = (bb > 0) & (ba > bb)
     spread[ok] = (ba[ok] - bb[ok]) / bb[ok] * 1e4
-    return {
+    t0_ms = int(uniq[0] * 1000)
+    t1_ms = int(uniq[-1] * 1000)
+    buy, sell, vol = _load_exec_buy_sell(uniq, t0_ms=t0_ms, t1_ms=t1_ms)
+    mean_gap_s = float((uniq[-1] - uniq[0]) / max(n - 1, 1)) if n > 1 else 0.0
+    out: Dict[str, Any] = {
         "ts": uniq.astype(np.float64),
         "mid": mid,
         "bb": bb,
@@ -122,54 +221,99 @@ def _load_feature_lake_bars(max_hours: int = 72) -> Dict[str, Any]:
         "spread_bp": spread,
         "raw_n": int(len(arr["t_sec"])),
         "span_h": float((uniq[-1] - uniq[0]) / 3600.0) if n > 1 else 0.0,
-        "t0_ms": int(uniq[0] * 1000),
-        "t1_ms": int(uniq[-1] * 1000),
+        "t0_ms": t0_ms,
+        "t1_ms": t1_ms,
         "source": "feature_lake",
+        "volume_source": vol["volume_source"],
+        "volume_coverage": float(vol["volume_coverage"]),
+        "volume_ok": bool(vol["volume_ok"]),
+        "n_prints": int(vol["n_prints"]),
+        "unique_sec": n,
+        "mean_gap_s": mean_gap_s,
+        "feat_source": "feature_lake_measured",
     }
+    for c in LAKE_MICRO_COLS:
+        col = np.full(n, np.nan, dtype=np.float64)
+        col[inv] = arr[c]
+        out[c] = col
+    # Aliases used by v2 discovery track grids (same arrays — measured, not proxy).
+    out["cancel_velocity_1s"] = out["cancel_velocity_qty_1s"]
+    out["cancel_velocity_3s"] = out["cancel_velocity_qty_3s"]
+    return out
 
 
 def load_bars() -> Dict[str, Any]:
     lake_mtime = 0.0
+    exec_mtime = 0.0
     if FEATURE_LAKE.exists():
         files = sorted(FEATURE_LAKE.glob("date=*/hour=*.parquet"))
         if files:
             lake_mtime = files[-1].stat().st_mtime
-    cache_ok = CACHE.exists() and CACHE.stat().st_mtime >= lake_mtime - 1.0
+    live_exec = EXEC_ROOT / "executions.jsonl"
+    if live_exec.exists():
+        exec_mtime = live_exec.stat().st_mtime
+    newest = max(lake_mtime, exec_mtime)
+    cache_ok = CACHE.exists() and CACHE.stat().st_mtime >= newest - 1.0
     if cache_ok:
-        z = np.load(CACHE)
-        bar = {k: z[k] for k in z.files}
-        bar["raw_n"] = int(bar["raw_n"])
-        bar["span_h"] = float(bar["span_h"])
-        bar["t0_ms"] = int(bar["t0_ms"])
-        bar["t1_ms"] = int(bar["t1_ms"])
+        z = np.load(CACHE, allow_pickle=False)
+        bar: Dict[str, Any] = {k: z[k] for k in z.files}
+        for k in ("raw_n", "t0_ms", "t1_ms", "n_prints", "unique_sec"):
+            if k in bar:
+                bar[k] = int(bar[k])
+        for k in ("span_h", "volume_coverage", "mean_gap_s"):
+            if k in bar:
+                bar[k] = float(bar[k])
+        if "volume_ok" in bar:
+            bar["volume_ok"] = bool(bar["volume_ok"])
+        for k in ("source", "volume_source", "feat_source"):
+            if k in bar and hasattr(bar[k], "item"):
+                bar[k] = str(bar[k])
+            elif k in bar:
+                bar[k] = str(bar[k])
         print(
-            f"[hybrid] cache hit bars={len(bar['ts'])} span_h={bar['span_h']:.3f} src=feature_lake",
+            f"[hybrid] cache hit bars={len(bar['ts'])} span_h={bar['span_h']:.3f} "
+            f"src=feature_lake vol={bar.get('volume_source')} "
+            f"cov={bar.get('volume_coverage')} ok={bar.get('volume_ok')}",
             flush=True,
         )
         return bar
     try:
         bar = _load_feature_lake_bars(72)
         print(
-            f"[hybrid] feature_lake bars={len(bar['ts'])} span_h={bar['span_h']:.3f}",
+            f"[hybrid] feature_lake bars={len(bar['ts'])} span_h={bar['span_h']:.3f} "
+            f"vol={bar['volume_source']} cov={bar['volume_coverage']} "
+            f"ok={bar['volume_ok']} mean_gap_s={bar['mean_gap_s']:.2f}",
             flush=True,
         )
     except Exception as e:  # noqa: BLE001
         print(f"[hybrid] feature_lake failed ({e}); refuse stale liveparity cache", flush=True)
         raise
-    np.savez(
-        CACHE,
-        ts=bar["ts"],
-        mid=bar["mid"],
-        bb=bar["bb"],
-        ba=bar["ba"],
-        buy=bar["buy"],
-        sell=bar["sell"],
-        spread_bp=bar["spread_bp"],
-        raw_n=np.asarray(bar["raw_n"]),
-        span_h=np.asarray(bar["span_h"]),
-        t0_ms=np.asarray(bar["t0_ms"]),
-        t1_ms=np.asarray(bar["t1_ms"]),
-    )
+    save_kw: Dict[str, Any] = {
+        "ts": bar["ts"],
+        "mid": bar["mid"],
+        "bb": bar["bb"],
+        "ba": bar["ba"],
+        "buy": bar["buy"],
+        "sell": bar["sell"],
+        "spread_bp": bar["spread_bp"],
+        "raw_n": np.asarray(bar["raw_n"]),
+        "span_h": np.asarray(bar["span_h"]),
+        "t0_ms": np.asarray(bar["t0_ms"]),
+        "t1_ms": np.asarray(bar["t1_ms"]),
+        "volume_coverage": np.asarray(bar["volume_coverage"]),
+        "volume_ok": np.asarray(int(bar["volume_ok"])),
+        "n_prints": np.asarray(bar["n_prints"]),
+        "unique_sec": np.asarray(bar["unique_sec"]),
+        "mean_gap_s": np.asarray(bar["mean_gap_s"]),
+        "source": np.asarray(bar["source"]),
+        "volume_source": np.asarray(bar["volume_source"]),
+        "feat_source": np.asarray(bar["feat_source"]),
+    }
+    for c in LAKE_MICRO_COLS:
+        save_kw[c] = bar[c]
+    save_kw["cancel_velocity_1s"] = bar["cancel_velocity_1s"]
+    save_kw["cancel_velocity_3s"] = bar["cancel_velocity_3s"]
+    np.savez(CACHE, **save_kw)
     return bar
 
 

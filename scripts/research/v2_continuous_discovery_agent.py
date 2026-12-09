@@ -393,39 +393,72 @@ def prune_corr(
 # ---------------------------------------------------------------------------
 
 
-def build_discovery_features(bar: Dict[str, Any], base: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
+def _bar_series(bar: Dict[str, Any], *names: str) -> Optional[np.ndarray]:
+    """Return first present finite-capable series from bar (feature_lake measured)."""
+    for name in names:
+        if name in bar and bar[name] is not None:
+            arr = np.asarray(bar[name], dtype=np.float64)
+            if arr.shape[0] == len(bar["ts"]):
+                return arr
+    return None
+
+
+def build_discovery_features(
+    bar: Dict[str, Any],
+    base: Dict[str, np.ndarray],
+    *,
+    split: Optional[int] = None,
+) -> Dict[str, np.ndarray]:
+    """Causal discovery features.
+
+    Prefer measured feature_lake columns on ``bar`` (no ofi/spread name-colliding proxies).
+    G5: never compute full-sample percentiles on Train+OOS; train-only if a threshold is needed.
+    """
     ts, mid, buy, sell = bar["ts"], bar["mid"], bar["buy"], bar["sell"]
-    bb, ba = bar["bb"], bar["ba"]
     n = len(ts)
     ofi = base["ofi"]
     spread = base["spread_bp"]
 
-    # cancel_velocity proxy: absolute ofi change rate (1s/3s) — no cancel_mass on 1s
-    d_ofi = np.zeros(n)
-    d_ofi[1:] = np.abs(ofi[1:] - ofi[:-1])
-    cancel_velocity_1s = d_ofi
-    cancel_velocity_3s = _window_sum(ts, d_ofi, 3.0)
+    # Measured lake cols (required for T1/T4 lake-named feats). Fallbacks are
+    # differently named so WATCH cannot confuse them with lake measurements.
+    lake_cv1 = _bar_series(bar, "cancel_velocity_1s", "cancel_velocity_qty_1s")
+    lake_cv3 = _bar_series(bar, "cancel_velocity_3s", "cancel_velocity_qty_3s")
+    lake_br = _bar_series(bar, "book_replenish_ratio")
+    lake_spike = _bar_series(bar, "cancel_spike_no_taker")
+    lake_regen = _bar_series(bar, "book_regen_vs_evaporate")
+    lake_evap = _bar_series(bar, "liquidity_evaporate_tail")
+    lake_qd_bid = _bar_series(bar, "queue_depletion_rate_bid")
+    lake_qd_ask = _bar_series(bar, "queue_depletion_rate_ask")
+    lake_mddr = _bar_series(bar, "micro_dev_delta_rate")
 
-    # book_replenish_ratio: spread tighten vs prior widen (proxy)
-    ds = np.zeros(n)
-    ds[1:] = spread[1:] - spread[:-1]
-    tighten = np.clip(-ds, 0.0, None)
-    widen = np.clip(ds, 0.0, None)
-    w3 = _window_sum(ts, widen, 3.0)
-    t3 = _window_sum(ts, tighten, 3.0)
-    book_replenish_ratio = np.where(w3 + t3 > 1e-9, t3 / (w3 + t3), 0.5)
+    if lake_cv1 is not None:
+        cancel_velocity_1s = lake_cv1
+    else:
+        d_ofi = np.zeros(n)
+        d_ofi[1:] = np.abs(ofi[1:] - ofi[:-1])
+        cancel_velocity_1s = d_ofi  # proxy only when lake missing
+    cancel_velocity_3s = lake_cv3 if lake_cv3 is not None else _window_sum(ts, cancel_velocity_1s, 3.0)
 
-    # tip_depletion: mid move against resting tip pressure
+    if lake_br is not None:
+        book_replenish_ratio = lake_br
+    else:
+        ds = np.zeros(n)
+        ds[1:] = spread[1:] - spread[:-1]
+        tighten = np.clip(-ds, 0.0, None)
+        widen = np.clip(ds, 0.0, None)
+        w3 = _window_sum(ts, widen, 3.0)
+        t3 = _window_sum(ts, tighten, 3.0)
+        book_replenish_ratio = np.where(w3 + t3 > 1e-9, t3 / (w3 + t3), 0.5)
+
+    # tip_depletion: derived (not a lake column name collision)
     tip_move = np.zeros(n)
     tip_move[1:] = (mid[1:] - mid[:-1]) / np.maximum(mid[:-1], 1.0) * 1e4
-    tip_depletion = np.abs(tip_move) * (1.0 - book_replenish_ratio)
+    tip_depletion = np.abs(tip_move) * (1.0 - np.nan_to_num(book_replenish_ratio, nan=0.5))
 
-    # ofi_shock: |ofi| spike vs 30s mean abs
     abs_ofi = np.abs(ofi)
     ofi_30 = _window_sum(ts, abs_ofi, 30.0) / 30.0
     ofi_shock = abs_ofi - ofi_30
 
-    # swing exhaustion / flow deceleration (Track 2)
     m15 = _window_first(ts, mid, 900.0)
     ret15 = np.zeros(n)
     ok = (mid > 0) & (m15 > 0)
@@ -435,14 +468,12 @@ def build_discovery_features(bar: Dict[str, Any], base: Dict[str, np.ndarray]) -
     flow_decel = np.where(v120 > 1e-9, 1.0 - (v30 / (v120 / 4.0)), 0.0)
     swing_exhaust = np.abs(ret15) * np.clip(flow_decel, 0.0, 3.0)
 
-    # volume-clock / burstiness (Track 3) — 1–3m
     v60 = _window_sum(ts, buy + sell, 60.0)
     v180 = _window_sum(ts, buy + sell, 180.0)
     burstiness = np.where(v180 > 1e-9, v60 / (v180 / 3.0), 1.0)
     signed60 = _window_sum(ts, buy - sell, 60.0)
     init_burst = burstiness * np.sign(signed60)
 
-    # exit control features (Track 4) — causal only
     m_prev = _window_first(ts, mid, 15.0)
     rebound = np.zeros(n)
     okm = (mid > 0) & (m_prev > 0)
@@ -450,27 +481,52 @@ def build_discovery_features(bar: Dict[str, Any], base: Dict[str, np.ndarray]) -
     hold_replenish = book_replenish_ratio * (1.0 - np.clip(np.abs(rebound) / 5.0, 0.0, 1.0))
     rebound_decel = np.zeros(n)
     rebound_decel[1:] = np.abs(rebound[1:]) - np.abs(rebound[:-1])
-    # slow_bleed_slope: mid drift bp over 30s
     m30 = _window_first(ts, mid, 30.0)
     slow_bleed_slope = np.zeros(n)
     ok30 = (mid > 0) & (m30 > 0)
     slow_bleed_slope[ok30] = (mid[ok30] - m30[ok30]) / m30[ok30] * 1e4
 
-    # pullback depth vs 1–3m extreme for maker TF
     m3 = _window_first(ts, mid, 180.0)
     ret3 = np.zeros(n)
     ok3 = (mid > 0) & (m3 > 0)
     ret3[ok3] = (mid[ok3] - m3[ok3]) / m3[ok3] * 1e4
 
-    # Adverse / evaporate / queue proxies (feature_lake-aligned names for Track grids).
-    cancel_spike_no_taker = (cancel_velocity_1s > np.nanpercentile(cancel_velocity_1s, 80)).astype(
-        np.float64
-    )
-    book_regen_vs_evaporate = book_replenish_ratio / np.maximum(1.0 - book_replenish_ratio, 1e-3)
-    queue_depletion_rate_bid = tip_depletion * (ofi < 0).astype(np.float64)
-    queue_depletion_rate_ask = tip_depletion * (ofi > 0).astype(np.float64)
-    liquidity_evaporate_tail = np.clip(1.0 - book_replenish_ratio, 0.0, 1.0) * widen
-    micro_dev_delta_rate = d_ofi
+    # Lake-named adverse / evaporate / queue — measured only (no fake proxies).
+    if lake_spike is not None:
+        cancel_spike_no_taker = lake_spike
+    else:
+        # Train-only threshold (G5). Never percentile over Train+OOS.
+        thr_src = cancel_velocity_1s[: split if split is not None else max(1, n // 2)]
+        thr_src = thr_src[np.isfinite(thr_src)]
+        thr = float(np.nanpercentile(thr_src, 80)) if len(thr_src) >= 30 else float("inf")
+        cancel_spike_no_taker = (cancel_velocity_1s > thr).astype(np.float64)
+
+    if lake_regen is None or lake_evap is None or lake_qd_bid is None or lake_qd_ask is None or lake_mddr is None:
+        missing = [
+            n
+            for n, v in (
+                ("book_regen_vs_evaporate", lake_regen),
+                ("liquidity_evaporate_tail", lake_evap),
+                ("queue_depletion_rate_bid", lake_qd_bid),
+                ("queue_depletion_rate_ask", lake_qd_ask),
+                ("micro_dev_delta_rate", lake_mddr),
+            )
+            if v is None
+        ]
+        # Soft: fill NaN so grids skip via finite checks; do not invent ofi proxies under lake names.
+        nan = np.full(n, np.nan, dtype=np.float64)
+        book_regen_vs_evaporate = lake_regen if lake_regen is not None else nan
+        liquidity_evaporate_tail = lake_evap if lake_evap is not None else nan
+        queue_depletion_rate_bid = lake_qd_bid if lake_qd_bid is not None else nan
+        queue_depletion_rate_ask = lake_qd_ask if lake_qd_ask is not None else nan
+        micro_dev_delta_rate = lake_mddr if lake_mddr is not None else nan
+        _ = missing
+    else:
+        book_regen_vs_evaporate = lake_regen
+        liquidity_evaporate_tail = lake_evap
+        queue_depletion_rate_bid = lake_qd_bid
+        queue_depletion_rate_ask = lake_qd_ask
+        micro_dev_delta_rate = lake_mddr
 
     feats = {
         "cancel_velocity_1s": cancel_velocity_1s,
@@ -1017,9 +1073,12 @@ def eval_package(
             except Exception:
                 pass
 
+    # G1: without executions-joined buy/sell, Maker queue eat is diagnostic-only.
+    vol_ok = bool(bar.get("volume_ok")) and str(bar.get("volume_source") or "") == "executions"
+    exec_model = P1_EXEC if vol_ok else "DIAGNOSTIC_NO_EXEC_VOLUME"
     scored = score_candidate(
         name=name,
-        exec_model=P1_EXEC,
+        exec_model=exec_model,
         train_m=tr,
         oos_m=oo,
         folds=folds,
@@ -1027,6 +1086,9 @@ def eval_package(
         trials=trials,
         params=params,
     )
+    scored["volume_ok"] = vol_ok
+    scored["volume_source"] = bar.get("volume_source")
+    scored["feat_source"] = bar.get("feat_source")
     beat = False
     if control_oos_net is not None and control_oos_dd is not None:
         d_net = float(oo["Net_sum_bp"]) - float(control_oos_net)
@@ -1636,7 +1698,19 @@ def main() -> int:
     feats = build_package_features(bar, fac)
     cancel_note = feats.pop("_cancel_spike_note", "")
     feats.pop("_meta_cancel_spike", None)
-    disc = build_discovery_features(bar, feats)
+    disc = build_discovery_features(bar, feats, split=split)
+    if not bool(bar.get("volume_ok")):
+        print(
+            f"[v2disc] WARN volume_ok=False source={bar.get('volume_source')} "
+            f"cov={bar.get('volume_coverage')} — Maker queue/OFI diagnostic-only (G1)",
+            flush=True,
+        )
+    feat_src = str(bar.get("feat_source") or "unknown")
+    print(
+        f"[v2disc] feats feat_source={feat_src} lake_spike="
+        f"{'cancel_spike_no_taker' in bar} mean_gap_s={bar.get('mean_gap_s')}",
+        flush=True,
+    )
 
     trials_planned = (
         len(T1_FEATS) * len(T1_QUANTILES) * len(T1_SKEWS_BP)
@@ -1739,6 +1813,14 @@ def main() -> int:
             "train_frac": TRAIN_FRAC,
             "split": split,
             "latency": lat,
+            "source": bar.get("source"),
+            "feat_source": bar.get("feat_source"),
+            "volume_source": bar.get("volume_source"),
+            "volume_coverage": bar.get("volume_coverage"),
+            "volume_ok": bool(bar.get("volume_ok")),
+            "mean_gap_s": bar.get("mean_gap_s"),
+            "unique_sec": bar.get("unique_sec"),
+            "sparse_note": "event-subsampled lake; use ts windows not row-index rolling",
         },
         "trials_tested": trials,
         "tried_signatures_total": len(tried),
