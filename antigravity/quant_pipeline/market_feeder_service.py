@@ -148,10 +148,10 @@ class AsyncExecLog:
                     continue
                 handle.write(line + "\n")
                 self.written += 1
-                # Opportunistic flush; never on the replica worker.
-                if self.written % 32 == 0:
-                    handle.flush()
-                    handle = self._maybe_rotate(handle)
+                # Flush every write so continuous trades are not stuck behind
+                # the %32 / 200ms idle gate (Alpha print consumers need low lag).
+                handle.flush()
+                handle = self._maybe_rotate(handle)
             handle.flush()
         finally:
             try:
