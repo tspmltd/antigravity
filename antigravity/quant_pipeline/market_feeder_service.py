@@ -138,6 +138,12 @@ class AsyncExecLog:
                 try:
                     line = self.q.get(timeout=0.2)
                 except queue.Empty:
+                    # Idle timeout: flush so Alpha/exec consumers are not stuck
+                    # behind Python's ~8KB buffer waiting for the next %32 write.
+                    try:
+                        handle.flush()
+                    except Exception:
+                        pass
                     handle = self._maybe_rotate(handle)
                     continue
                 handle.write(line + "\n")
