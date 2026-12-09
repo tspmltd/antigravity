@@ -83,11 +83,12 @@ from scripts.research.hybrid_taker_maker_bt import maker_exit_px  # noqa: E402
 OUT_DIR = ROOT / "data" / "research" / "discovery_v2"
 OUT_MD = OUT_DIR / "latest_cycle.md"
 OUT_JSON = OUT_DIR / "latest_cycle.json"
-TRIED_PATH = OUT_DIR / "tried_signatures.jsonl"
+# Schema bump: exhausted 45-sig liveparity ledger must not empty feature_lake cycles.
+TRIED_PATH = OUT_DIR / "tried_signatures_fl_v1.jsonl"
 WEBHOOK_CFG = ROOT / "data" / "config" / "discord_webhooks.json"
 ENV_PATH = ROOT / ".env"
 
-AGENT_VERSION = "1.1"
+AGENT_VERSION = "1.2-fl"
 
 # Frozen M1 Control Anchor = P1 + P2 (immutable)
 P1_T_UNWIND = 15.0
@@ -101,12 +102,26 @@ P2_TP = 2.0
 # Compact grids (v1.1)
 T1_QUANTILES = (0.70, 0.80, 0.90)
 T1_SKEWS_BP = (0.5, 1.0, 1.5)
-T1_FEATS = ("cancel_velocity_1s", "book_replenish_ratio", "tip_depletion")
+T1_FEATS = (
+    "cancel_velocity_1s",
+    "book_replenish_ratio",
+    "tip_depletion",
+    "cancel_spike_no_taker",
+    "book_regen_vs_evaporate",
+    "queue_depletion_rate_bid",
+    "liquidity_evaporate_tail",
+)
 T2_STRETCH = [15.0, 18.0, 20.0]
 T2_HS = [8.0, 10.0]
 T3_PULLBACK = [2.0, 4.0, 6.0]
 T4_QUANTILES = (0.70, 0.80, 0.90)
-T4_FEATS = ("hold_replenish", "rebound_decel", "slow_bleed_slope")
+T4_FEATS = (
+    "hold_replenish",
+    "rebound_decel",
+    "slow_bleed_slope",
+    "queue_depletion_rate_ask",
+    "micro_dev_delta_rate",
+)
 TRIGGER_RATE_MIN = 0.05
 TRIGGER_RATE_MAX = 0.40
 PORTFOLIO_CORR_MAX = 0.35
@@ -447,6 +462,16 @@ def build_discovery_features(bar: Dict[str, Any], base: Dict[str, np.ndarray]) -
     ok3 = (mid > 0) & (m3 > 0)
     ret3[ok3] = (mid[ok3] - m3[ok3]) / m3[ok3] * 1e4
 
+    # Adverse / evaporate / queue proxies (feature_lake-aligned names for Track grids).
+    cancel_spike_no_taker = (cancel_velocity_1s > np.nanpercentile(cancel_velocity_1s, 80)).astype(
+        np.float64
+    )
+    book_regen_vs_evaporate = book_replenish_ratio / np.maximum(1.0 - book_replenish_ratio, 1e-3)
+    queue_depletion_rate_bid = tip_depletion * (ofi < 0).astype(np.float64)
+    queue_depletion_rate_ask = tip_depletion * (ofi > 0).astype(np.float64)
+    liquidity_evaporate_tail = np.clip(1.0 - book_replenish_ratio, 0.0, 1.0) * widen
+    micro_dev_delta_rate = d_ofi
+
     feats = {
         "cancel_velocity_1s": cancel_velocity_1s,
         "cancel_velocity_3s": cancel_velocity_3s,
@@ -462,6 +487,12 @@ def build_discovery_features(bar: Dict[str, Any], base: Dict[str, np.ndarray]) -
         "slow_bleed_slope": slow_bleed_slope,
         "ret3_bp": ret3,
         "ret15_bp_disc": ret15,
+        "cancel_spike_no_taker": cancel_spike_no_taker,
+        "book_regen_vs_evaporate": book_regen_vs_evaporate,
+        "queue_depletion_rate_bid": queue_depletion_rate_bid,
+        "queue_depletion_rate_ask": queue_depletion_rate_ask,
+        "liquidity_evaporate_tail": liquidity_evaporate_tail,
+        "micro_dev_delta_rate": micro_dev_delta_rate,
     }
     for name in feats:
         low = name.lower()
@@ -1732,14 +1763,18 @@ def main() -> int:
     payload["discord_agy_research"] = st
     print(f"[v2disc] discord agy_research {st}", flush=True)
 
-    for blocked in ("live", "dryrun"):
+    for blocked in ("live",):
         burl = resolve_channel_url(blocked)
         if burl:
             assert _webhook_id(burl) in BLOCKED_WEBHOOK_IDS, f"map_mismatch:{blocked}"
+    promote_url = resolve_channel_url("promote")
+    if promote_url:
+        _assert_not_blocked(promote_url, "promote")
+        assert _webhook_id(promote_url) == ALLOWED_PROMOTE_ID, "map_mismatch:promote"
     research_url = resolve_channel_url("agy_research")
     assert research_url, "agy_research webhook missing"
     _assert_not_blocked(research_url, "agy_research")
-    assert _webhook_id(research_url) == ALLOWED_RESEARCH_ID
+    assert _webhook_id(research_url) in ALLOWED_RESEARCH_IDS
 
     write_cycle(payload)
     print(

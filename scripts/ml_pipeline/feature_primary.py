@@ -169,3 +169,86 @@ def dwell_mfe_mae(entry_mid: float, side: str, path_mids: Iterable[float]) -> Di
         "dwell_mae_bp": float(mae),
         "mfe_recovery_bp": float(max(0.0, recovery)),
     }
+
+
+def compute_l2_structure_features(
+    bids: Dict[float, float],
+    asks: Dict[float, float],
+    *,
+    tick_jpy: float = 1.0,
+    band_ticks: int = 40,
+) -> Dict[str, float]:
+    """L2 wall / vacuum / depth-slope / queue-ahead from resting book.
+
+    Used by ALPHA-RD-REWIRE-001 P2 → feature_lake columns (observe-only).
+    """
+    tick = max(float(tick_jpy), 1e-9)
+    band = max(int(band_ticks), 2)
+    out: Dict[str, float] = {
+        "l2_wall_bid_sz": 0.0,
+        "l2_wall_ask_sz": 0.0,
+        "l2_wall_bid_ticks_off": 0.0,
+        "l2_wall_ask_ticks_off": 0.0,
+        "l2_vacuum_bid": 0.0,
+        "l2_vacuum_ask": 0.0,
+        "l2_depth_slope_bid": 0.0,
+        "l2_depth_slope_ask": 0.0,
+        "l2_queue_ahead_bid": 0.0,
+        "l2_queue_ahead_ask": 0.0,
+        "l2_front_of_wall_bid_px": 0.0,
+        "l2_front_of_wall_ask_px": 0.0,
+    }
+    if not bids or not asks:
+        return out
+    bb = max(bids)
+    ba = min(asks)
+    if bb <= 0 or ba <= bb:
+        return out
+    out["l2_queue_ahead_bid"] = float(bids.get(bb, 0.0) or 0.0)
+    out["l2_queue_ahead_ask"] = float(asks.get(ba, 0.0) or 0.0)
+
+    def _side(
+        book: Dict[float, float], tip: float, *, bid_side: bool
+    ) -> Tuple[float, float, float, float, float]:
+        wall_sz = 0.0
+        wall_off = 0.0
+        filled = 0
+        sizes: List[float] = []
+        for i in range(band):
+            px = tip - i * tick if bid_side else tip + i * tick
+            sz = float(book.get(px, 0.0) or 0.0)
+            sizes.append(sz)
+            if sz > 0:
+                filled += 1
+            if sz > wall_sz:
+                wall_sz = sz
+                wall_off = float(i)
+        vacuum = 1.0 - safe_div(float(filled), float(band), 0.0)
+        # depth slope: tip-heavy → positive; deeper wall → negative
+        tip_sz = sizes[0] if sizes else 0.0
+        deep = sum(sizes[1:]) / max(band - 1, 1)
+        slope = safe_div(tip_sz - deep, tip_sz + deep + 1e-12, 0.0)
+        fow_px = (tip - tick) if bid_side else (tip + tick)
+        if wall_off >= 1.0:
+            # 1 tick in front of the thick wall (toward the spread)
+            wall_px = tip - wall_off * tick if bid_side else tip + wall_off * tick
+            fow_px = wall_px + tick if bid_side else wall_px - tick
+        return wall_sz, wall_off, vacuum, slope, float(fow_px)
+
+    wb, wo, vb, sb, fb = _side(bids, bb, bid_side=True)
+    wa, wo_a, va, sa, fa = _side(asks, ba, bid_side=False)
+    out.update(
+        {
+            "l2_wall_bid_sz": round(wb, 6),
+            "l2_wall_ask_sz": round(wa, 6),
+            "l2_wall_bid_ticks_off": wo,
+            "l2_wall_ask_ticks_off": wo_a,
+            "l2_vacuum_bid": round(vb, 6),
+            "l2_vacuum_ask": round(va, 6),
+            "l2_depth_slope_bid": round(sb, 6),
+            "l2_depth_slope_ask": round(sa, 6),
+            "l2_front_of_wall_bid_px": fb,
+            "l2_front_of_wall_ask_px": fa,
+        }
+    )
+    return out

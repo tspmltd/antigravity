@@ -31,6 +31,7 @@ assert (
 from scripts.ml_pipeline.feature_primary import (  # noqa: E402
     compute_book_replenish_ratio,
     compute_cancel_velocity_features,
+    compute_l2_structure_features,
     compute_queue_depletion_rate,
     infer_cancel_and_refill,
     safe_div,
@@ -67,6 +68,18 @@ class TestFeaturePrimary(unittest.TestCase):
         self.assertAlmostEqual(c, 0.3)
         self.assertAlmostEqual(t, 0.3)
         self.assertEqual(safe_div(1.0, 0.0), 0.0)
+
+    def test_l2_wall_vacuum_queue(self) -> None:
+        # tip@100, thick wall 3 ticks behind @97
+        bids = {100.0: 0.01, 99.0: 0.0, 98.0: 0.0, 97.0: 0.5}
+        asks = {101.0: 0.02, 102.0: 0.0, 103.0: 0.4}
+        out = compute_l2_structure_features(bids, asks, tick_jpy=1.0, band_ticks=10)
+        self.assertGreaterEqual(out["l2_wall_bid_sz"], 0.5)
+        self.assertAlmostEqual(out["l2_wall_bid_ticks_off"], 3.0)
+        self.assertGreater(out["l2_vacuum_bid"], 0.0)
+        self.assertAlmostEqual(out["l2_queue_ahead_bid"], 0.01)
+        self.assertAlmostEqual(out["l2_queue_ahead_ask"], 0.02)
+        self.assertGreater(out["l2_front_of_wall_bid_px"], 0.0)
 
 
 class TestDistilledLUTGovernance(unittest.TestCase):

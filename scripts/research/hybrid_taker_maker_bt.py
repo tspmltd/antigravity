@@ -48,7 +48,8 @@ from scripts.research.tape_feature_lab.pfill import (  # noqa: E402
 OUT_DIR = ROOT / "data" / "research" / "signal_interaction"
 OUT_MD = OUT_DIR / "hybrid_taker_maker_bt.md"
 OUT_JSON = OUT_DIR / "hybrid_taker_maker_bt.json"
-CACHE = Path("/tmp/peg_hyst_bars_cache.npz")
+CACHE = Path("/tmp/peg_hyst_bars_cache_fl_v1.npz")
+FEATURE_LAKE = ROOT / "data" / "feature_lake"
 
 QUEUE_NEED = 0.011
 SIZE_BTC = 0.001
@@ -73,8 +74,68 @@ SHOCK_BPS = [None, -3.0, -4.0]
 # ---------------------------------------------------------------------------
 
 
+def _load_feature_lake_bars(max_hours: int = 72) -> Dict[str, Any]:
+    """Primary R&D bars from feature_lake (liveparity_tape stopped 2026-12-02)."""
+    import pyarrow.parquet as pq
+
+    files = sorted(FEATURE_LAKE.glob("date=*/hour=*.parquet"))
+    if not files:
+        raise FileNotFoundError(f"no feature_lake under {FEATURE_LAKE}")
+    if max_hours > 0:
+        files = files[-max_hours:]
+    cols = ("t_sec", "mid", "bb", "ba", "spread_bp", "bb_sz", "ba_sz")
+    data = {c: [] for c in cols}
+    for f in files:
+        d = pq.read_table(f).to_pydict()
+        n = len(next(iter(d.values())))
+        for c in cols:
+            data[c].extend(d[c] if c in d else [float("nan")] * n)
+    arr = {c: np.asarray(v, dtype=np.float64) for c, v in data.items()}
+    order = np.argsort(arr["t_sec"])
+    for k in arr:
+        arr[k] = arr[k][order]
+    sec = np.floor(arr["t_sec"]).astype(np.int64)
+    uniq, inv = np.unique(sec, return_inverse=True)
+    n = len(uniq)
+    mid = np.zeros(n)
+    bb = np.zeros(n)
+    ba = np.zeros(n)
+    mid[inv] = arr["mid"]
+    bb[inv] = arr["bb"]
+    ba[inv] = arr["ba"]
+    bb_sz = np.zeros(n)
+    ba_sz = np.zeros(n)
+    bb_sz[inv] = np.nan_to_num(arr["bb_sz"], nan=0.0)
+    ba_sz[inv] = np.nan_to_num(arr["ba_sz"], nan=0.0)
+    buy = np.maximum(0.0, np.diff(ba_sz, prepend=ba_sz[0]))
+    sell = np.maximum(0.0, np.diff(bb_sz, prepend=bb_sz[0]))
+    spread = np.zeros(n)
+    ok = (bb > 0) & (ba > bb)
+    spread[ok] = (ba[ok] - bb[ok]) / bb[ok] * 1e4
+    return {
+        "ts": uniq.astype(np.float64),
+        "mid": mid,
+        "bb": bb,
+        "ba": ba,
+        "buy": buy,
+        "sell": sell,
+        "spread_bp": spread,
+        "raw_n": int(len(arr["t_sec"])),
+        "span_h": float((uniq[-1] - uniq[0]) / 3600.0) if n > 1 else 0.0,
+        "t0_ms": int(uniq[0] * 1000),
+        "t1_ms": int(uniq[-1] * 1000),
+        "source": "feature_lake",
+    }
+
+
 def load_bars() -> Dict[str, Any]:
-    if CACHE.exists():
+    lake_mtime = 0.0
+    if FEATURE_LAKE.exists():
+        files = sorted(FEATURE_LAKE.glob("date=*/hour=*.parquet"))
+        if files:
+            lake_mtime = files[-1].stat().st_mtime
+    cache_ok = CACHE.exists() and CACHE.stat().st_mtime >= lake_mtime - 1.0
+    if cache_ok:
         z = np.load(CACHE)
         bar = {k: z[k] for k in z.files}
         bar["raw_n"] = int(bar["raw_n"])
@@ -82,11 +143,19 @@ def load_bars() -> Dict[str, Any]:
         bar["t0_ms"] = int(bar["t0_ms"])
         bar["t1_ms"] = int(bar["t1_ms"])
         print(
-            f"[hybrid] cache hit bars={len(bar['ts'])} span_h={bar['span_h']:.3f}",
+            f"[hybrid] cache hit bars={len(bar['ts'])} span_h={bar['span_h']:.3f} src=feature_lake",
             flush=True,
         )
         return bar
-    bar = load_tape_1s(168.0)
+    try:
+        bar = _load_feature_lake_bars(72)
+        print(
+            f"[hybrid] feature_lake bars={len(bar['ts'])} span_h={bar['span_h']:.3f}",
+            flush=True,
+        )
+    except Exception as e:  # noqa: BLE001
+        print(f"[hybrid] feature_lake failed ({e}); refuse stale liveparity cache", flush=True)
+        raise
     np.savez(
         CACHE,
         ts=bar["ts"],

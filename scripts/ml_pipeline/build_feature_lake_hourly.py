@@ -26,6 +26,7 @@ sys.path.insert(0, str(AG))
 from scripts.ml_pipeline.feature_primary import (  # noqa: E402
     compute_book_replenish_ratio,
     compute_cancel_velocity_features,
+    compute_l2_structure_features,
     compute_queue_depletion_rate,
     infer_cancel_and_refill,
     safe_div,
@@ -266,6 +267,7 @@ def build_hour_parquet(hour_jst: datetime, out_root: Path = OUT_ROOT) -> Optiona
                     micro_dev_prev=micro_dev_prev,
                     micro_dev_curr=micro_dev,
                 )
+                l2 = compute_l2_structure_features(bids, asks, tick_jpy=1.0, band_ticks=40)
 
                 prev_bids = dict(bids)
                 prev_asks = dict(asks)
@@ -292,6 +294,7 @@ def build_hour_parquet(hour_jst: datetime, out_root: Path = OUT_ROOT) -> Optiona
                     **{k: round(float(v), 6) for k, v in cv.items()},
                     **{k: round(float(v), 6) for k, v in br.items()},
                     **{k: round(float(v), 6) for k, v in qd.items()},
+                    **{k: float(v) for k, v in l2.items()},
                 }
                 records.append(rec)
                 kept += 1
@@ -331,6 +334,18 @@ def build_hour_parquet(hour_jst: datetime, out_root: Path = OUT_ROOT) -> Optiona
                 "queue_depletion_rate_bid",
                 "queue_depletion_rate_ask",
                 "micro_dev_delta_rate",
+                "l2_wall_bid_sz",
+                "l2_wall_ask_sz",
+                "l2_wall_bid_ticks_off",
+                "l2_wall_ask_ticks_off",
+                "l2_vacuum_bid",
+                "l2_vacuum_ask",
+                "l2_depth_slope_bid",
+                "l2_depth_slope_ask",
+                "l2_queue_ahead_bid",
+                "l2_queue_ahead_ask",
+                "l2_front_of_wall_bid_px",
+                "l2_front_of_wall_ask_px",
             ]
         )
         df.to_parquet(out_path, index=False)

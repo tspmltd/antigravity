@@ -103,10 +103,53 @@ def _load_stem(stem: str) -> Dict[str, Any]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", type=Path, default=ROOT / "data" / "research" / "peg_research_agent")
+    ap.add_argument(
+        "--run-cf",
+        action="store_true",
+        help="Required for fresh verdict: run placement_cf.py (no static FAIL echo)",
+    )
+    ap.add_argument("--max-hours", type=int, default=24)
     args = ap.parse_args()
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
+    run_info: Dict[str, Any] = {"ran": False, "reason": "skipped"}
+    if args.run_cf:
+        import subprocess
+
+        script = ROOT / "scripts" / "research" / "placement_cf.py"
+        py = ROOT / "venv" / "bin" / "python3"
+        try:
+            proc = subprocess.run(
+                [
+                    "nice",
+                    "-n",
+                    "19",
+                    "ionice",
+                    "-c",
+                    "3",
+                    str(py),
+                    "-u",
+                    str(script),
+                    "--run-cf",
+                    "--max-hours",
+                    str(args.max_hours),
+                ],
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+                timeout=600,
+                check=False,
+            )
+            run_info = {
+                "ran": True,
+                "exit": proc.returncode,
+                "stdout_tail": (proc.stdout or "")[-400:],
+            }
+        except Exception as e:  # noqa: BLE001
+            run_info = {"ran": False, "reason": type(e).__name__}
+
     stems = [
+        "placement_cf",
         "cf_ticks_pfill_ev_grid",
         "imp_val_repeg_modeld_tfoh",
         "modeld_b1_queue_observe",
@@ -115,19 +158,27 @@ def main() -> int:
         "peg_alpha_v2_ablation",
     ]
     arts = {s: _load_stem(s) for s in stems}
-    overall = None
-    for ent in arts.values():
-        if ent.get("overall"):
-            overall = ent["overall"]
-            break
-        line = str(ent.get("md_line") or "")
-        if "FAIL_NO_CANDIDATE_PASS" in line:
-            overall = "FAIL_NO_CANDIDATE_PASS"
-            break
+
+    overall: Optional[str] = None
+    if args.run_cf:
+        pc = arts.get("placement_cf") or {}
+        overall = pc.get("overall")
+        if overall is None:
+            line = str(pc.get("md_line") or "")
+            if "FAIL_NO_CANDIDATE_PASS" in line:
+                overall = "FAIL_NO_CANDIDATE_PASS"
+            elif "PASS" in line:
+                overall = "PASS_HINT"
+            elif "NEED_L2" in line:
+                overall = "NEED_L2_COLUMNS"
+        if overall is None:
+            overall = "NEED_MORE"
+    else:
+        # P3: do not re-post stale 12/7 FAIL without recompute.
+        overall = "STALE_NO_RECOMPUTE"
 
     any_pass = bool(overall) and "FAIL" not in str(overall) and "PASS" in str(overall)
-    # current known BEST PEG grid is FAIL
-    if overall == "FAIL_NO_CANDIDATE_PASS":
+    if overall in ("FAIL_NO_CANDIDATE_PASS", "STALE_NO_RECOMPUTE", "NEED_L2_COLUMNS", None):
         any_pass = False
 
     research = _resolve(
@@ -144,11 +195,11 @@ def main() -> int:
         promote = ""
 
     msg = (
-        f"[agy-peg-research] overall={overall} any_pass={any_pass} "
+        f"[agy-peg-research] overall={overall} any_pass={any_pass} run_cf={bool(args.run_cf)} "
         f"wire=NO live=OFF peg_wire=FORBIDDEN ts={datetime.now(JST).isoformat()}"
     )
     discord = {
-        "research": _post(research, msg),
+        "research": _post(research, msg) if args.run_cf else "skipped_stale",
         "promote": (
             _post(promote, f"[agy-昇格候補/PEG] {msg} ≠LIVE_GO")
             if any_pass
@@ -167,6 +218,7 @@ def main() -> int:
             "adoption_evidence": False,
         },
         "overall": overall,
+        "run_cf": run_info,
         "artifacts": arts,
         "discord": discord,
         "watch_channel_id_for_misconduct": WATCH_ID,
@@ -174,7 +226,18 @@ def main() -> int:
     (args.out_dir / "latest_peg_research.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print(json.dumps({"ok": True, "overall": overall, "discord": discord, "wire": WIRE}, ensure_ascii=False))
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "overall": overall,
+                "run_cf": bool(args.run_cf),
+                "discord": discord,
+                "wire": WIRE,
+            },
+            ensure_ascii=False,
+        )
+    )
     return 0
 
 
