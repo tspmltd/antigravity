@@ -3411,3 +3411,18 @@ Git CSR-552–555: antigravity `5896839` · gapcore `4dd1e02`
 - **正本**: FIX.me CSR-705 · `docs/csr/CSR-705-promotion-gate-v2-long-horizon-feature-discovery.md` · `docs/findings.md`
 
 
+
+## 204. CSR-707 — Alpha EXECUTION研究 · 7指標 · 3論理台帳 · RA単独GO（2026-12-16）
+
+- **目的**: GapCore-Platform-Alpha の EXECUTION 研究閉塞を解消し、執行7指標と取引単位証跡（Trade ID / 3論理台帳）を研究サイクルへ接続する。
+- **実装（alpha `beedd9c`）**:
+  - `execution_research.py` + `research_agent_runtime` EXECUTION 分岐（Problem→Candidate→Critic→Observer→Adoption）
+  - `execution_research_metrics.py` 7指標第一級 · maker signal · PARTIAL は UNKNOWN/ESTIMATED
+  - `logical_ledger.py` DRYRUN_LEDGER / VIRTUAL_LIVE_LEDGER / LIVE_LEDGER（共通会計・独立状態）
+  - capabilities EXECUTION = supported · DevWatch D8 拡張
+- **Human GO**: Research Agent のみ再起動 `2254992`→`2337776` · focus=CLOSED_REJECT離脱→V3
+- **保護PID**: SOLE `1998000` · Observer `2081490` · C_V3 `2217078` 不変
+- **未達**: 自然サイクルで EXECUTION 完走証跡が出るまで **研究復旧 PASS としない**（V3 focus≠復旧成功）
+- **非変更**: ARM_LIVE · 実注文 · Scorecard/Adoption 手動更新 · SOLE/C_V3/Observer 再起動
+- **ガバナンス**: WIRE=NO · LIVE=OFF · AUTO_APPLY=False · ENFORCE=0 · Economic_PASS=NO
+- **正本**: FIX.me CSR-707 · `gapcore-platform-alpha/docs/ops/alpha_execution_research_p0_v2_csr707_20261216.md` · INDEX `ALPHA-EXEC-P0V2-001`
