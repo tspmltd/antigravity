@@ -3426,3 +3426,15 @@ Git CSR-552–555: antigravity `5896839` · gapcore `4dd1e02`
 - **非変更**: ARM_LIVE · 実注文 · Scorecard/Adoption 手動更新 · SOLE/C_V3/Observer 再起動
 - **ガバナンス**: WIRE=NO · LIVE=OFF · AUTO_APPLY=False · ENFORCE=0 · Economic_PASS=NO
 - **正本**: FIX.me CSR-707 · `gapcore-platform-alpha/docs/ops/alpha_execution_research_p0_v2_csr707_20261216.md` · INDEX `ALPHA-EXEC-P0V2-001`
+
+## 205. CSR-708 — Alpha Opportunity Analysis · Decision Evidence · Ops GOs（2026-12-16）
+
+- **目的**: 全取引の Entry/Exit/Cancel を損益符号と独立に評価し、新規 Decision を ID 付き証跡で追跡する基盤を作る（売買判断は変更しない）。
+- **GO-R1**: resident `1920864` 停止のみ。SOLE `1998000` · Observer `2081490` · C_V3 `2217078` · RA `2337776` 保護。
+- **GO-F1**: Feature Lake `OnCalendar=*-*-* 0/3:00:00`；CHECK_1805 で LastTrigger 18:00:01 確認；24h FINAL 待ち。
+- **Blob**: 3h timer + load_guard；高負荷時 defer；DevWatch D9。
+- **GO-1**: Inventory taxonomy ≠ Candidates RA → **STOP/HOLD**（推測マッピング禁止）。
+- **GO-1.5 PARTIAL**: `trade_opportunity_analysis.jsonl` · 47 closed · PLUS28/N1/MINUS18 · Entry U多 · Cancel 0 · opportunity_gap LOOKAHEAD。
+- **GO-1.6 PASS**: `decision_evidence.py` append-only · watermark後 unique Decisions · COMPLETE trade chain ≥1（例 corr-4ca1036f… · +15bp）· expected_net_ev_bp=null · evidence_complete=false。
+- **禁止**: ARM_LIVE · WIRE · auto_apply · O/X→売買入力 · Strategy閾値変更 · canonical破壊。
+- **正本**: FIX.me CSR-708 · `gapcore-platform-alpha/docs/ops/alpha_opportunity_evidence_go15_16_csr708_20261216.md` · INDEX `ALPHA-OPP-EVID-001`

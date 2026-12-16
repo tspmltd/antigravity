@@ -897,3 +897,13 @@ GOV: WIRE=NO · ENFORCE=0 · LIVE=OFF · AUTO_APPLY=False · ledger非追記 · 
 GOV: WIRE=NO · ENFORCE=0 · LIVE=OFF · AUTO_APPLY=False · ARM_LIVE禁止 · SOLE/C_V3/Observer非接触
 
 正本: gapcore-platform-alpha `docs/ops/alpha_execution_research_p0_v2_csr707_20261216.md` · MEM §204 · commit `beedd9c`
+
+**CSR-708（2026-12-16 · gapcore-platform-alpha）:** Opportunity Analysis Foundation + Decision Evidence Ledger + Ops GOs。(1) GO-R1 resident `1920864` SIGTERMのみ。(2) GO-F1 Feature Lake timer 3h OnCalendar・24h観測継続。(3) Blob archive 3h+load_guard+DevWatch D9。(4) GO-1 Inventory↛Candidates **STOP**。(5) GO-1.5 Opportunity Analysis **PARTIAL**（derived · ±1bp · Entry/Exit独立 · Cancel独立）。(6) GO-1.6 Decision Evidence **PASS**（append-only deriver · NEW Decision→Order→Trade→Exit→Result 同一 correlation_id · COMPLETE×3）。canonical非破壊 · Strategy/Entry/Exit/Cancel非変更 · expected EV推測埋め禁止 · ARM_LIVE禁止 · auto_apply=false。
+
+2026-12-16 | CSR-708 | Alpha Opportunity+Evidence · GO-R1/F1/1/1.5/1.6 | PASS/PARTIAL/STOP · Economic_PASS=NO
+
+GOV: WIRE=NO · ENFORCE=0 · LIVE=OFF · AUTO_APPLY=False · ARM_LIVE禁止 · SOLE/C_V3/Observer/RA保護 · Strategy非変更
+
+正本: gapcore-platform-alpha `docs/ops/alpha_opportunity_evidence_go15_16_csr708_20261216.md` · MEM §205 · `docs/csr/CSR-708-alpha-opportunity-decision-evidence.md`
+
+**commit 承認（2026-12-16 · ユーザー指示「AGENTMD,CSR,FIXMEに記録、GIT対応GO」· CSR-708）:** 派生証跡・運用GOを正本化。スコープ=decision_evidence·blob archive·ops docs·AGENTS·INDEX·FIX·MEM。無関係ダーティ·logs/data/.env·ledger·pushなし。

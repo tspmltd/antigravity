@@ -2,7 +2,7 @@
 Description=Agy Feature Lake Hourly Timer
 
 [Timer]
-OnCalendar=hourly
+OnCalendar=*-*-* 0/3:00:00
 Persistent=true
 Unit=agy-feature-lake-hourly.service
 
