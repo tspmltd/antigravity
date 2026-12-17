@@ -1,0 +1,4 @@
+[tf_dryrun] start strategies=['TF_BB_REENTRY_900', 'TF_BB_REENTRY_1200', 'TF_OVERHEAT_STALL_900', 'TF_REGIME_FLOW_600', 'TF_REGIME_FLOW_900', 'TF_RSI_STALL_1200', 'TF_BREAKOUT_FLOW_900', 'TF_BREAKOUT_FLOW_EV_900'] tape=/home/azureuser/antigravity/data/mm_research/liveparity_tape ledger=/home/azureuser/antigravity/data/mm_research/tf_dryrun/tf_dryrun_ledger.jsonl ring_min=30.0 interval=1.0 WIRE=NO LIVE=OFF AUTO_APPLY_LIVE=False
+[tf_dryrun] cycle=1 rows=8989 closed=0 rss=114.5MB err=None
+[tf_dryrun] signal=15 shutting down
+[tf_dryrun] exit clean

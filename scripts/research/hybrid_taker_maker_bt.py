@@ -51,8 +51,18 @@ OUT_MD = OUT_DIR / "hybrid_taker_maker_bt.md"
 OUT_JSON = OUT_DIR / "hybrid_taker_maker_bt.json"
 # fl_v2_exec: real lake micro cols + executions buy/sell (tip-Δ banned).
 CACHE = Path("/tmp/peg_hyst_bars_cache_fl_v2_exec.npz")
+MIRROR_CACHE = Path("/tmp/peg_hyst_bars_cache_mt_v1.npz")
 FEATURE_LAKE = ROOT / "data" / "feature_lake"
 EXEC_ROOT = ROOT / "data" / "market_feeder"
+MIRROR_TAP_ROOT = Path(
+    os.environ.get(
+        "AGY_MIRROR_TAP_ROOT",
+        "/home/azureuser/gapcore-platform-alpha/data/mirror_tap",
+    )
+)
+# Require ~20h of true 1s MirrorTap bars before auto-switching v2 5-fold WF off feature_lake.
+MIN_MIRROR_BARS = int(os.environ.get("AGY_V2_MIN_MIRROR_BARS", "72000"))
+MIRROR_MAX_STALE_H = float(os.environ.get("AGY_MIRROR_MAX_STALE_H", "2.0"))
 VOLUME_COVERAGE_MIN = float(os.environ.get("AGY_VOLUME_COVERAGE_MIN", "0.15"))
 
 # Measured feature_lake columns (not ofi/spread proxies).
@@ -242,52 +252,177 @@ def _load_feature_lake_bars(max_hours: int = 72) -> Dict[str, Any]:
     return out
 
 
-def load_bars() -> Dict[str, Any]:
-    lake_mtime = 0.0
-    exec_mtime = 0.0
-    if FEATURE_LAKE.exists():
-        files = sorted(FEATURE_LAKE.glob("date=*/hour=*.parquet"))
-        if files:
-            lake_mtime = files[-1].stat().st_mtime
-    live_exec = EXEC_ROOT / "executions.jsonl"
-    if live_exec.exists():
-        exec_mtime = live_exec.stat().st_mtime
-    newest = max(lake_mtime, exec_mtime)
-    cache_ok = CACHE.exists() and CACHE.stat().st_mtime >= newest - 1.0
-    if cache_ok:
-        z = np.load(CACHE, allow_pickle=False)
-        bar: Dict[str, Any] = {k: z[k] for k in z.files}
-        for k in ("raw_n", "t0_ms", "t1_ms", "n_prints", "unique_sec"):
-            if k in bar:
-                bar[k] = int(bar[k])
-        for k in ("span_h", "volume_coverage", "mean_gap_s"):
-            if k in bar:
-                bar[k] = float(bar[k])
-        if "volume_ok" in bar:
-            bar["volume_ok"] = bool(bar["volume_ok"])
-        for k in ("source", "volume_source", "feat_source"):
-            if k in bar and hasattr(bar[k], "item"):
-                bar[k] = str(bar[k])
-            elif k in bar:
-                bar[k] = str(bar[k])
-        print(
-            f"[hybrid] cache hit bars={len(bar['ts'])} span_h={bar['span_h']:.3f} "
-            f"src=feature_lake vol={bar.get('volume_source')} "
-            f"cov={bar.get('volume_coverage')} ok={bar.get('volume_ok')}",
-            flush=True,
+def _mirror_bar_files(tap_root: Path) -> List[Path]:
+    bars_dir = tap_root / "mirror_bars_1s"
+    if not bars_dir.is_dir():
+        return []
+    return sorted(bars_dir.glob("date=*/bars.jsonl"))
+
+
+def _count_lines_fast(files: Sequence[Path]) -> int:
+    total = 0
+    for p in files:
+        try:
+            with p.open("rb") as fh:
+                total += sum(chunk.count(b"\n") for chunk in iter(lambda: fh.read(1 << 20), b""))
+        except OSError:
+            continue
+    return total
+
+
+def _load_mirror_bars_1s(
+    max_hours: int = 72, *, tap_root: Optional[Path] = None
+) -> Dict[str, Any]:
+    """Load Go MirrorTap 1s L2 bars with causal feature_primary-parity micro cols (no pyarrow)."""
+    root = Path(tap_root) if tap_root is not None else MIRROR_TAP_ROOT
+    files = _mirror_bar_files(root)
+    if not files:
+        raise FileNotFoundError(f"no mirror_bars_1s under {root}")
+
+    rows: List[Dict[str, Any]] = []
+    for path in files:
+        try:
+            with path.open("r", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        r = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    t_sec = int(r.get("t_sec") or 0)
+                    mid_v = float(r.get("mid") or 0.0)
+                    bb_v = float(r.get("bb") or 0.0)
+                    ba_v = float(r.get("ba") or 0.0)
+                    if t_sec <= 0 or mid_v <= 0 or bb_v <= 0 or ba_v <= bb_v:
+                        continue
+                    rows.append(r)
+        except OSError:
+            continue
+
+    if not rows:
+        raise RuntimeError(f"empty mirror_bars_1s under {root}")
+
+    rows.sort(key=lambda r: int(r["t_sec"]))
+    if max_hours > 0:
+        t_cut = int(rows[-1]["t_sec"]) - int(max_hours * 3600)
+        rows = [r for r in rows if int(r["t_sec"]) >= t_cut]
+
+    dedup: Dict[int, Dict[str, Any]] = {}
+    for r in rows:
+        sec = int(r["t_sec"])
+        prev = dedup.get(sec)
+        if prev is None:
+            dedup[sec] = dict(r)
+        else:
+            b_prev = float(prev.get("buy_vol_1s") or 0.0)
+            s_prev = float(prev.get("sell_vol_1s") or 0.0)
+            merged = dict(r)
+            merged["buy_vol_1s"] = b_prev + float(r.get("buy_vol_1s") or 0.0)
+            merged["sell_vol_1s"] = s_prev + float(r.get("sell_vol_1s") or 0.0)
+            dedup[sec] = merged
+
+    secs = sorted(dedup.keys())
+    n = len(secs)
+    ordered = [dedup[s] for s in secs]
+
+    def col(key: str, default: float = 0.0) -> np.ndarray:
+        return np.asarray(
+            [float(r.get(key) if r.get(key) is not None else default) for r in ordered],
+            dtype=np.float64,
         )
-        return bar
-    try:
-        bar = _load_feature_lake_bars(72)
-        print(
-            f"[hybrid] feature_lake bars={len(bar['ts'])} span_h={bar['span_h']:.3f} "
-            f"vol={bar['volume_source']} cov={bar['volume_coverage']} "
-            f"ok={bar['volume_ok']} mean_gap_s={bar['mean_gap_s']:.2f}",
-            flush=True,
-        )
-    except Exception as e:  # noqa: BLE001
-        print(f"[hybrid] feature_lake failed ({e}); refuse stale liveparity cache", flush=True)
-        raise
+
+    ts = np.asarray(secs, dtype=np.float64)
+    mid = col("mid")
+    bb = col("bb")
+    ba = col("ba")
+    buy = np.maximum(0.0, col("buy_vol_1s"))
+    sell = np.maximum(0.0, col("sell_vol_1s"))
+    spread = np.zeros(n, dtype=np.float64)
+    ok = (bb > 0) & (ba > bb)
+    spread[ok] = (ba[ok] - bb[ok]) / bb[ok] * 1e4
+
+    active = (buy > 0) | (sell > 0)
+    vol_cov = float(active.mean()) if n else 0.0
+    n_prints = int(active.sum())
+    vol_ok = bool(n_prints > 0 and vol_cov >= VOLUME_COVERAGE_MIN)
+    span_h = float((secs[-1] - secs[0]) / 3600.0) if n > 1 else 0.0
+    mean_gap_s = float((secs[-1] - secs[0]) / max(n - 1, 1)) if n > 1 else 0.0
+    t0_ms = int(secs[0] * 1000) if n else 0
+    t1_ms = int(secs[-1] * 1000) if n else 0
+    freshness_h = (time.time() - files[-1].stat().st_mtime) / 3600.0
+    tap_drops_max = int(max((int(r.get("tap_drops") or 0) for r in ordered), default=0))
+
+    # Strictly causal micro columns from measured Go MirrorTap L2/flow fields
+    # (exact mathematical parity with scripts/ml_pipeline/feature_primary.py).
+    c5 = np.maximum(0.0, col("cancel_burst_5s"))
+    r5 = np.maximum(0.0, col("refill_5s"))
+    t5 = np.maximum(0.0, col("taker_buy_5s") + col("taker_sell_5s"))
+    absorb5 = t5 + c5
+    bb_sz = np.maximum(0.0, col("bb_sz"))
+    ba_sz = np.maximum(0.0, col("ba_sz"))
+    micro_px = (bb * ba_sz + ba * bb_sz) / np.maximum(bb_sz + ba_sz, 1e-12)
+    micro_dev = np.where(mid > 0.0, (micro_px - mid) / mid * 1e4, 0.0)
+    dt = np.ones(n, dtype=np.float64)
+    if n > 1:
+        dt[1:] = np.maximum(ts[1:] - ts[:-1], 1e-6)
+    qd_bid = np.zeros(n, dtype=np.float64)
+    qd_ask = np.zeros(n, dtype=np.float64)
+    mddr = np.zeros(n, dtype=np.float64)
+    if n > 1:
+        qd_bid[1:] = (bb_sz[:-1] - bb_sz[1:]) / dt[1:]
+        qd_ask[1:] = (ba_sz[:-1] - ba_sz[1:]) / dt[1:]
+        mddr[1:] = (micro_dev[1:] - micro_dev[:-1]) / dt[1:]
+
+    cv_rate = c5 / 5.0
+    out: Dict[str, Any] = {
+        "ts": ts,
+        "mid": mid,
+        "bb": bb,
+        "ba": ba,
+        "buy": buy,
+        "sell": sell,
+        "spread_bp": spread,
+        "raw_n": int(len(rows)),
+        "span_h": span_h,
+        "t0_ms": t0_ms,
+        "t1_ms": t1_ms,
+        "source": "mirror_bars_1s",
+        "volume_source": "mirror_tap_public_ws",
+        "volume_coverage": round(vol_cov, 6),
+        "volume_ok": vol_ok,
+        "n_prints": n_prints,
+        "unique_sec": n,
+        "mean_gap_s": round(mean_gap_s, 3),
+        "feat_source": "mirror_bars_1s_measured",
+        "tap_drops_max": tap_drops_max,
+        "freshness_h": round(freshness_h, 4),
+        "cancel_velocity_qty_1s": cv_rate,
+        "cancel_velocity_qty_3s": cv_rate.copy(),
+        "cancel_velocity_1s": cv_rate,
+        "cancel_velocity_3s": cv_rate.copy(),
+        "cancel_spike_no_taker": np.where(c5 > 0.0, c5 / (c5 + t5 + 1e-12), 0.0),
+        "book_replenish_ratio": np.divide(r5, t5, out=np.zeros(n, dtype=np.float64), where=t5 > 1e-12),
+        "book_regen_vs_evaporate": np.divide(r5, absorb5, out=np.zeros(n, dtype=np.float64), where=absorb5 > 1e-12),
+        "liquidity_evaporate_tail": np.divide(c5, absorb5, out=np.zeros(n, dtype=np.float64), where=absorb5 > 1e-12),
+        "queue_depletion_rate_bid": qd_bid,
+        "queue_depletion_rate_ask": qd_ask,
+        "micro_dev": micro_dev,
+        "micro_dev_delta_rate": mddr,
+        "bb_sz": bb_sz,
+        "ba_sz": ba_sz,
+        "l2_wall_bid_sz": np.maximum(0.0, col("bid_wall_sz")),
+        "l2_wall_ask_sz": np.maximum(0.0, col("ask_wall_sz")),
+        "l2_vacuum_bid": np.maximum(0.0, col("bid_vacuum_bp")),
+        "l2_vacuum_ask": np.maximum(0.0, col("ask_vacuum_bp")),
+        "l2_queue_ahead_bid": bb_sz.copy(),
+        "l2_queue_ahead_ask": ba_sz.copy(),
+    }
+    return out
+
+
+def _save_bar_cache(cache_path: Path, bar: Dict[str, Any]) -> None:
     save_kw: Dict[str, Any] = {
         "ts": bar["ts"],
         "mid": bar["mid"],
@@ -309,11 +444,124 @@ def load_bars() -> Dict[str, Any]:
         "volume_source": np.asarray(bar["volume_source"]),
         "feat_source": np.asarray(bar["feat_source"]),
     }
+    if "tap_drops_max" in bar:
+        save_kw["tap_drops_max"] = np.asarray(int(bar["tap_drops_max"]))
     for c in LAKE_MICRO_COLS:
-        save_kw[c] = bar[c]
+        if c in bar:
+            save_kw[c] = bar[c]
     save_kw["cancel_velocity_1s"] = bar["cancel_velocity_1s"]
     save_kw["cancel_velocity_3s"] = bar["cancel_velocity_3s"]
-    np.savez(CACHE, **save_kw)
+    np.savez(cache_path, **save_kw)
+
+
+def _load_bar_cache(cache_path: Path) -> Dict[str, Any]:
+    z = np.load(cache_path, allow_pickle=False)
+    bar: Dict[str, Any] = {k: z[k] for k in z.files}
+    for k in ("raw_n", "t0_ms", "t1_ms", "n_prints", "unique_sec", "tap_drops_max"):
+        if k in bar:
+            bar[k] = int(bar[k])
+    for k in ("span_h", "volume_coverage", "mean_gap_s"):
+        if k in bar:
+            bar[k] = float(bar[k])
+    if "volume_ok" in bar:
+        bar["volume_ok"] = bool(bar["volume_ok"])
+    for k in ("source", "volume_source", "feat_source"):
+        if k in bar:
+            bar[k] = str(bar[k])
+    return bar
+
+
+def load_bars(
+    *,
+    source: Optional[str] = None,
+    min_mirror_bars: Optional[int] = None,
+    max_hours: int = 72,
+    mirror_tap_root: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Load research bars: prefer Go MirrorTap mirror_bars_1s once >=min_mirror_bars & fresh; else feature_lake."""
+    req_source = (source or os.environ.get("AGY_V2_BAR_SOURCE") or "auto").strip().lower()
+    min_mt = MIN_MIRROR_BARS if min_mirror_bars is None else int(min_mirror_bars)
+    tap_root = Path(mirror_tap_root) if mirror_tap_root is not None else MIRROR_TAP_ROOT
+    use_default_mt_cache = (tap_root == MIRROR_TAP_ROOT and max_hours == 72)
+
+    if req_source in ("auto", "mirror_bars_1s"):
+        mt_files = _mirror_bar_files(tap_root)
+        if mt_files:
+            newest_mt = mt_files[-1].stat().st_mtime
+            stale_h = (time.time() - newest_mt) / 3600.0
+            fast_ok = req_source == "mirror_bars_1s" or (
+                stale_h <= MIRROR_MAX_STALE_H and _count_lines_fast(mt_files) >= min_mt
+            )
+            if fast_ok:
+                mt_cache_ok = (
+                    use_default_mt_cache
+                    and MIRROR_CACHE.exists()
+                    and MIRROR_CACHE.stat().st_mtime >= newest_mt - 1.0
+                )
+                if mt_cache_ok:
+                    bar = _load_bar_cache(MIRROR_CACHE)
+                else:
+                    bar = _load_mirror_bars_1s(max_hours=max_hours, tap_root=tap_root)
+                    if use_default_mt_cache:
+                        _save_bar_cache(MIRROR_CACHE, bar)
+                if req_source == "mirror_bars_1s" or (
+                    len(bar["ts"]) >= min_mt and bool(bar.get("volume_ok"))
+                ):
+                    print(
+                        f"[hybrid] mirror_bars_1s bars={len(bar['ts'])} span_h={bar['span_h']:.3f} "
+                        f"vol={bar.get('volume_source')} cov={bar.get('volume_coverage')} "
+                        f"ok={bar.get('volume_ok')} mean_gap_s={bar.get('mean_gap_s', 0.0):.2f} "
+                        f"tap_drops={bar.get('tap_drops_max', 0)}",
+                        flush=True,
+                    )
+                    return bar
+                print(
+                    f"[hybrid] mirror_bars_1s warmup (n={len(bar['ts'])}<{min_mt} or vol_ok={bar.get('volume_ok')}); "
+                    "falling back to feature_lake",
+                    flush=True,
+                )
+            elif req_source == "auto":
+                print(
+                    f"[hybrid] mirror_bars_1s warmup/stale (stale_h={stale_h:.2f}, min_bars={min_mt}); "
+                    "using feature_lake",
+                    flush=True,
+                )
+        elif req_source == "mirror_bars_1s":
+            raise FileNotFoundError(f"no mirror_bars_1s under {tap_root}")
+
+    lake_mtime = 0.0
+    exec_mtime = 0.0
+    if FEATURE_LAKE.exists():
+        files = sorted(FEATURE_LAKE.glob("date=*/hour=*.parquet"))
+        if files:
+            lake_mtime = files[-1].stat().st_mtime
+    live_exec = EXEC_ROOT / "executions.jsonl"
+    if live_exec.exists():
+        exec_mtime = live_exec.stat().st_mtime
+    newest = max(lake_mtime, exec_mtime)
+    cache_ok = max_hours == 72 and CACHE.exists() and CACHE.stat().st_mtime >= newest - 1.0
+    if cache_ok:
+        bar = _load_bar_cache(CACHE)
+        print(
+            f"[hybrid] cache hit bars={len(bar['ts'])} span_h={bar['span_h']:.3f} "
+            f"src=feature_lake vol={bar.get('volume_source')} "
+            f"cov={bar.get('volume_coverage')} ok={bar.get('volume_ok')}",
+            flush=True,
+        )
+        return bar
+    try:
+        bar = _load_feature_lake_bars(max_hours)
+        print(
+            f"[hybrid] feature_lake bars={len(bar['ts'])} span_h={bar['span_h']:.3f} "
+            f"vol={bar['volume_source']} cov={bar['volume_coverage']} "
+            f"ok={bar['volume_ok']} mean_gap_s={bar['mean_gap_s']:.2f}",
+            flush=True,
+        )
+    except Exception as e:  # noqa: BLE001
+        print(f"[hybrid] feature_lake failed ({e}); refuse stale liveparity cache", flush=True)
+        raise
+    if max_hours == 72:
+        _save_bar_cache(CACHE, bar)
     return bar
 
 

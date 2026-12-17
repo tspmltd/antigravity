@@ -1,0 +1,4179 @@
+[2026-11-18T22:52:41+0900] DAEMON_WATCH_GO_START base_n=111 target=30 max_min=60 telemetry=/home/azureuser/gapcore-platform/logs/wobimm4x2-prot/trades_telemetry.jsonl
+DISCORD_NOTIFY status=204 title='[START] Go LIVE Auto-R&D watch'
+[2026-11-18T22:52:41+0900] DISCORD_NOTIFY status=204 title='[START] Go LIVE Auto-R&D watch'
+[2026-11-18T22:52:41+0900] TICK new=0/30 elap_min=0.0 ledger_n=111
+[2026-11-18T22:53:01+0900] TICK new=0/30 elap_min=0.3 ledger_n=111
+[2026-11-18T22:53:22+0900] TICK new=0/30 elap_min=0.7 ledger_n=111
+[2026-11-18T22:53:42+0900] TICK new=0/30 elap_min=1.0 ledger_n=111
+[2026-11-18T22:54:02+0900] TICK new=0/30 elap_min=1.3 ledger_n=111
+[2026-11-18T22:54:22+0900] TICK new=1/30 elap_min=1.7 ledger_n=112
+[2026-11-18T22:54:42+0900] TICK new=1/30 elap_min=2.0 ledger_n=112
+[2026-11-18T22:55:02+0900] TICK new=1/30 elap_min=2.4 ledger_n=112
+[2026-11-18T22:55:22+0900] TICK new=1/30 elap_min=2.7 ledger_n=112
+[2026-11-18T22:55:42+0900] TICK new=1/30 elap_min=3.0 ledger_n=112
+[2026-11-18T22:56:02+0900] TICK new=2/30 elap_min=3.4 ledger_n=113
+[2026-11-18T22:56:22+0900] TICK new=2/30 elap_min=3.7 ledger_n=113
+[2026-11-18T22:56:42+0900] TICK new=2/30 elap_min=4.0 ledger_n=113
+[2026-11-18T22:57:02+0900] TICK new=2/30 elap_min=4.4 ledger_n=113
+[2026-11-18T22:57:23+0900] TICK new=2/30 elap_min=4.7 ledger_n=113
+[2026-11-18T22:57:43+0900] TICK new=2/30 elap_min=5.0 ledger_n=113
+[2026-11-18T22:58:03+0900] TICK new=2/30 elap_min=5.4 ledger_n=113
+[2026-11-18T22:58:23+0900] TICK new=2/30 elap_min=5.7 ledger_n=113
+[2026-11-18T22:58:43+0900] TICK new=2/30 elap_min=6.0 ledger_n=113
+[2026-11-18T22:59:03+0900] TICK new=3/30 elap_min=6.4 ledger_n=114
+[2026-11-18T22:59:23+0900] TICK new=3/30 elap_min=6.7 ledger_n=114
+[2026-11-18T22:59:45+0900] TICK new=3/30 elap_min=7.1 ledger_n=114
+[2026-11-18T23:00:05+0900] TICK new=3/30 elap_min=7.4 ledger_n=114
+[2026-11-18T23:00:25+0900] TICK new=3/30 elap_min=7.7 ledger_n=114
+[2026-11-18T23:00:45+0900] TICK new=3/30 elap_min=8.1 ledger_n=114
+[2026-11-18T23:01:05+0900] TICK new=3/30 elap_min=8.4 ledger_n=114
+[2026-11-18T23:01:25+0900] TICK new=3/30 elap_min=8.7 ledger_n=114
+[2026-11-18T23:01:45+0900] TICK new=3/30 elap_min=9.1 ledger_n=114
+[2026-11-18T23:02:05+0900] TICK new=3/30 elap_min=9.4 ledger_n=114
+[2026-11-18T23:02:25+0900] TICK new=3/30 elap_min=9.7 ledger_n=114
+[2026-11-18T23:02:45+0900] TICK new=3/30 elap_min=10.1 ledger_n=114
+[2026-11-18T23:03:05+0900] TICK new=3/30 elap_min=10.4 ledger_n=114
+[2026-11-18T23:03:26+0900] TICK new=3/30 elap_min=10.7 ledger_n=114
+[2026-11-18T23:03:46+0900] TICK new=4/30 elap_min=11.1 ledger_n=115
+[2026-11-18T23:04:06+0900] TICK new=4/30 elap_min=11.4 ledger_n=115
+[2026-11-18T23:04:26+0900] TICK new=4/30 elap_min=11.8 ledger_n=115
+[2026-11-18T23:04:46+0900] TICK new=4/30 elap_min=12.1 ledger_n=115
+[2026-11-18T23:05:06+0900] TICK new=5/30 elap_min=12.4 ledger_n=116
+[2026-11-18T23:05:26+0900] TICK new=5/30 elap_min=12.8 ledger_n=116
+[2026-11-18T23:05:46+0900] TICK new=5/30 elap_min=13.1 ledger_n=116
+[2026-11-18T23:06:07+0900] TICK new=5/30 elap_min=13.4 ledger_n=116
+[2026-11-18T23:06:27+0900] TICK new=5/30 elap_min=13.8 ledger_n=116
+[2026-11-18T23:06:47+0900] TICK new=6/30 elap_min=14.1 ledger_n=117
+[2026-11-18T23:07:08+0900] TICK new=6/30 elap_min=14.4 ledger_n=117
+[2026-11-18T23:07:28+0900] TICK new=6/30 elap_min=14.8 ledger_n=117
+[2026-11-18T23:07:48+0900] TICK new=6/30 elap_min=15.1 ledger_n=117
+[2026-11-18T23:08:08+0900] TICK new=6/30 elap_min=15.5 ledger_n=117
+[2026-11-18T23:08:28+0900] TICK new=6/30 elap_min=15.8 ledger_n=117
+[2026-11-18T23:08:48+0900] TICK new=7/30 elap_min=16.1 ledger_n=118
+[2026-11-18T23:09:08+0900] TICK new=7/30 elap_min=16.5 ledger_n=118
+[2026-11-18T23:09:29+0900] TICK new=7/30 elap_min=16.8 ledger_n=118
+[2026-11-18T23:09:49+0900] TICK new=7/30 elap_min=17.1 ledger_n=118
+[2026-11-18T23:10:09+0900] TICK new=7/30 elap_min=17.5 ledger_n=118
+[2026-11-18T23:10:29+0900] TICK new=7/30 elap_min=17.8 ledger_n=118
+[2026-11-18T23:10:49+0900] TICK new=7/30 elap_min=18.1 ledger_n=118
+[2026-11-18T23:11:09+0900] TICK new=7/30 elap_min=18.5 ledger_n=118
+[2026-11-18T23:11:29+0900] TICK new=7/30 elap_min=18.8 ledger_n=118
+[2026-11-18T23:11:49+0900] TICK new=7/30 elap_min=19.1 ledger_n=118
+[2026-11-18T23:12:09+0900] TICK new=7/30 elap_min=19.5 ledger_n=118
+[2026-11-18T23:12:29+0900] TICK new=7/30 elap_min=19.8 ledger_n=118
+[2026-11-18T23:12:50+0900] TICK new=7/30 elap_min=20.1 ledger_n=118
+[2026-11-18T23:13:10+0900] TICK new=7/30 elap_min=20.5 ledger_n=118
+[2026-11-18T23:13:30+0900] TICK new=7/30 elap_min=20.8 ledger_n=118
+[2026-11-18T23:13:50+0900] TICK new=8/30 elap_min=21.1 ledger_n=119
+[2026-11-18T23:14:10+0900] TICK new=8/30 elap_min=21.5 ledger_n=119
+[2026-11-18T23:14:30+0900] TICK new=8/30 elap_min=21.8 ledger_n=119
+[2026-11-18T23:14:50+0900] TICK new=8/30 elap_min=22.2 ledger_n=119
+[2026-11-18T23:15:10+0900] TICK new=8/30 elap_min=22.5 ledger_n=119
+[2026-11-18T23:15:30+0900] TICK new=8/30 elap_min=22.8 ledger_n=119
+[2026-11-18T23:15:50+0900] TICK new=8/30 elap_min=23.2 ledger_n=119
+[2026-11-18T23:16:10+0900] TICK new=8/30 elap_min=23.5 ledger_n=119
+[2026-11-18T23:16:30+0900] TICK new=8/30 elap_min=23.8 ledger_n=119
+[2026-11-18T23:16:50+0900] TICK new=8/30 elap_min=24.2 ledger_n=119
+[2026-11-18T23:17:11+0900] TICK new=8/30 elap_min=24.5 ledger_n=119
+[2026-11-18T23:17:31+0900] TICK new=8/30 elap_min=24.8 ledger_n=119
+[2026-11-18T23:17:51+0900] TICK new=8/30 elap_min=25.2 ledger_n=119
+[2026-11-18T23:18:11+0900] TICK new=8/30 elap_min=25.5 ledger_n=119
+[2026-11-18T23:18:31+0900] TICK new=8/30 elap_min=25.8 ledger_n=119
+[2026-11-18T23:18:51+0900] TICK new=8/30 elap_min=26.2 ledger_n=119
+[2026-11-18T23:19:11+0900] TICK new=8/30 elap_min=26.5 ledger_n=119
+[2026-11-18T23:19:31+0900] TICK new=8/30 elap_min=26.8 ledger_n=119
+[2026-11-18T23:19:52+0900] TICK new=8/30 elap_min=27.2 ledger_n=119
+[2026-11-18T23:20:12+0900] TICK new=8/30 elap_min=27.5 ledger_n=119
+[2026-11-18T23:20:32+0900] TICK new=8/30 elap_min=27.9 ledger_n=119
+[2026-11-18T23:20:52+0900] TICK new=8/30 elap_min=28.2 ledger_n=119
+[2026-11-18T23:21:12+0900] TICK new=8/30 elap_min=28.5 ledger_n=119
+[2026-11-18T23:21:32+0900] TICK new=8/30 elap_min=28.9 ledger_n=119
+[2026-11-18T23:21:53+0900] TICK new=8/30 elap_min=29.2 ledger_n=119
+[2026-11-18T23:22:13+0900] TICK new=8/30 elap_min=29.5 ledger_n=119
+[2026-11-18T23:22:33+0900] TICK new=9/30 elap_min=29.9 ledger_n=120
+[2026-11-18T23:22:53+0900] TICK new=9/30 elap_min=30.2 ledger_n=120
+[2026-11-18T23:23:13+0900] TICK new=9/30 elap_min=30.5 ledger_n=120
+[2026-11-18T23:23:33+0900] TICK new=10/30 elap_min=30.9 ledger_n=121
+[2026-11-18T23:23:53+0900] TICK new=10/30 elap_min=31.2 ledger_n=121
+[2026-11-18T23:24:13+0900] TICK new=11/30 elap_min=31.5 ledger_n=122
+[2026-11-18T23:24:33+0900] TICK new=11/30 elap_min=31.9 ledger_n=122
+[2026-11-18T23:24:53+0900] TICK new=11/30 elap_min=32.2 ledger_n=122
+[2026-11-18T23:25:13+0900] TICK new=12/30 elap_min=32.5 ledger_n=123
+[2026-11-18T23:25:34+0900] TICK new=12/30 elap_min=32.9 ledger_n=123
+[2026-11-18T23:25:54+0900] TICK new=12/30 elap_min=33.2 ledger_n=123
+[2026-11-18T23:26:14+0900] TICK new=12/30 elap_min=33.5 ledger_n=123
+[2026-11-18T23:26:34+0900] TICK new=12/30 elap_min=33.9 ledger_n=123
+[2026-11-18T23:26:54+0900] TICK new=12/30 elap_min=34.2 ledger_n=123
+[2026-11-18T23:27:14+0900] TICK new=12/30 elap_min=34.6 ledger_n=123
+[2026-11-18T23:27:34+0900] TICK new=12/30 elap_min=34.9 ledger_n=123
+[2026-11-18T23:27:54+0900] TICK new=12/30 elap_min=35.2 ledger_n=123
+[2026-11-18T23:28:15+0900] TICK new=12/30 elap_min=35.6 ledger_n=123
+[2026-11-18T23:28:35+0900] TICK new=12/30 elap_min=35.9 ledger_n=123
+[2026-11-18T23:28:55+0900] TICK new=12/30 elap_min=36.2 ledger_n=123
+[2026-11-18T23:29:15+0900] TICK new=12/30 elap_min=36.6 ledger_n=123
+[2026-11-18T23:29:35+0900] TICK new=12/30 elap_min=36.9 ledger_n=123
+[2026-11-18T23:29:55+0900] TICK new=12/30 elap_min=37.2 ledger_n=123
+[2026-11-18T23:30:15+0900] TICK new=13/30 elap_min=37.6 ledger_n=124
+[2026-11-18T23:30:35+0900] TICK new=13/30 elap_min=37.9 ledger_n=124
+[2026-11-18T23:30:56+0900] TICK new=13/30 elap_min=38.2 ledger_n=124
+[2026-11-18T23:31:16+0900] TICK new=13/30 elap_min=38.6 ledger_n=124
+[2026-11-18T23:31:36+0900] TICK new=13/30 elap_min=38.9 ledger_n=124
+[2026-11-18T23:31:56+0900] TICK new=13/30 elap_min=39.2 ledger_n=124
+[2026-11-18T23:32:16+0900] TICK new=13/30 elap_min=39.6 ledger_n=124
+[2026-11-18T23:32:36+0900] TICK new=13/30 elap_min=39.9 ledger_n=124
+[2026-11-18T23:32:56+0900] TICK new=13/30 elap_min=40.3 ledger_n=124
+[2026-11-18T23:33:16+0900] TICK new=13/30 elap_min=40.6 ledger_n=124
+[2026-11-18T23:33:36+0900] TICK new=13/30 elap_min=40.9 ledger_n=124
+[2026-11-18T23:33:56+0900] TICK new=13/30 elap_min=41.3 ledger_n=124
+[2026-11-18T23:34:16+0900] TICK new=13/30 elap_min=41.6 ledger_n=124
+[2026-11-18T23:34:37+0900] TICK new=13/30 elap_min=41.9 ledger_n=124
+[2026-11-18T23:34:57+0900] TICK new=13/30 elap_min=42.3 ledger_n=124
+[2026-11-18T23:35:17+0900] TICK new=13/30 elap_min=42.6 ledger_n=124
+[2026-11-18T23:35:37+0900] TICK new=13/30 elap_min=42.9 ledger_n=124
+[2026-11-18T23:35:57+0900] TICK new=13/30 elap_min=43.3 ledger_n=124
+[2026-11-18T23:36:17+0900] TICK new=13/30 elap_min=43.6 ledger_n=124
+[2026-11-18T23:36:37+0900] TICK new=13/30 elap_min=43.9 ledger_n=124
+[2026-11-18T23:36:57+0900] TICK new=13/30 elap_min=44.3 ledger_n=124
+[2026-11-18T23:37:17+0900] TICK new=13/30 elap_min=44.6 ledger_n=124
+[2026-11-18T23:37:38+0900] TICK new=13/30 elap_min=45.0 ledger_n=124
+[2026-11-18T23:37:58+0900] TICK new=13/30 elap_min=45.3 ledger_n=124
+[2026-11-18T23:38:18+0900] TICK new=13/30 elap_min=45.6 ledger_n=124
+[2026-11-18T23:38:38+0900] TICK new=13/30 elap_min=46.0 ledger_n=124
+[2026-11-18T23:38:58+0900] TICK new=13/30 elap_min=46.3 ledger_n=124
+[2026-11-18T23:39:19+0900] TICK new=13/30 elap_min=46.6 ledger_n=124
+[2026-11-18T23:39:39+0900] TICK new=13/30 elap_min=47.0 ledger_n=124
+[2026-11-18T23:39:59+0900] TICK new=13/30 elap_min=47.3 ledger_n=124
+[2026-11-18T23:40:19+0900] TICK new=13/30 elap_min=47.6 ledger_n=124
+[2026-11-18T23:40:39+0900] TICK new=13/30 elap_min=48.0 ledger_n=124
+[2026-11-18T23:41:00+0900] TICK new=13/30 elap_min=48.3 ledger_n=124
+[2026-11-18T23:41:20+0900] TICK new=13/30 elap_min=48.7 ledger_n=124
+[2026-11-18T23:41:40+0900] TICK new=13/30 elap_min=49.0 ledger_n=124
+[2026-11-18T23:42:00+0900] TICK new=13/30 elap_min=49.3 ledger_n=124
+[2026-11-18T23:42:20+0900] TICK new=13/30 elap_min=49.7 ledger_n=124
+[2026-11-18T23:42:40+0900] TICK new=13/30 elap_min=50.0 ledger_n=124
+[2026-11-18T23:43:00+0900] TICK new=13/30 elap_min=50.3 ledger_n=124
+[2026-11-18T23:43:20+0900] TICK new=13/30 elap_min=50.7 ledger_n=124
+[2026-11-18T23:43:41+0900] TICK new=13/30 elap_min=51.0 ledger_n=124
+[2026-11-18T23:44:01+0900] TICK new=13/30 elap_min=51.3 ledger_n=124
+[2026-11-18T23:44:21+0900] TICK new=13/30 elap_min=51.7 ledger_n=124
+[2026-11-18T23:44:41+0900] TICK new=13/30 elap_min=52.0 ledger_n=124
+[2026-11-18T23:45:01+0900] TICK new=13/30 elap_min=52.3 ledger_n=124
+[2026-11-18T23:45:21+0900] TICK new=13/30 elap_min=52.7 ledger_n=124
+[2026-11-18T23:45:41+0900] TICK new=13/30 elap_min=53.0 ledger_n=124
+[2026-11-18T23:46:01+0900] TICK new=13/30 elap_min=53.3 ledger_n=124
+[2026-11-18T23:46:21+0900] TICK new=13/30 elap_min=53.7 ledger_n=124
+[2026-11-18T23:46:41+0900] TICK new=13/30 elap_min=54.0 ledger_n=124
+[2026-11-18T23:47:01+0900] TICK new=13/30 elap_min=54.3 ledger_n=124
+[2026-11-18T23:47:21+0900] TICK new=13/30 elap_min=54.7 ledger_n=124
+[2026-11-18T23:47:41+0900] TICK new=13/30 elap_min=55.0 ledger_n=124
+[2026-11-18T23:48:02+0900] TICK new=13/30 elap_min=55.3 ledger_n=124
+[2026-11-18T23:48:22+0900] TICK new=13/30 elap_min=55.7 ledger_n=124
+[2026-11-18T23:48:42+0900] TICK new=13/30 elap_min=56.0 ledger_n=124
+[2026-11-18T23:49:02+0900] TICK new=13/30 elap_min=56.4 ledger_n=124
+[2026-11-18T23:49:22+0900] TICK new=13/30 elap_min=56.7 ledger_n=124
+[2026-11-18T23:49:42+0900] TICK new=13/30 elap_min=57.0 ledger_n=124
+[2026-11-18T23:50:02+0900] TICK new=13/30 elap_min=57.4 ledger_n=124
+[2026-11-18T23:50:22+0900] TICK new=13/30 elap_min=57.7 ledger_n=124
+[2026-11-18T23:50:42+0900] TICK new=13/30 elap_min=58.0 ledger_n=124
+[2026-11-18T23:51:03+0900] TICK new=13/30 elap_min=58.4 ledger_n=124
+[2026-11-18T23:51:23+0900] TICK new=13/30 elap_min=58.7 ledger_n=124
+[2026-11-18T23:51:43+0900] TICK new=14/30 elap_min=59.0 ledger_n=125
+[2026-11-18T23:52:03+0900] TICK new=14/30 elap_min=59.4 ledger_n=125
+[2026-11-18T23:52:23+0900] TICK new=14/30 elap_min=59.7 ledger_n=125
+[2026-11-18T23:52:44+0900] TICK new=14/30 elap_min=60.0 ledger_n=125
+{
+  "ok": true,
+  "auto_tune": {
+    "action": "NEED_MORE_DATA",
+    "evaluate": {
+      "ok": true,
+      "n": 14,
+      "metrics": {
+        "window_start": "2026-11-18T22:54:13.886231+09:00",
+        "window_end": "2026-11-18T23:51:23.269198+09:00",
+        "live": {
+          "name": "LIVE",
+          "n": 14,
+          "wins": 5,
+          "losses": 9,
+          "flats": 0,
+          "win_rate_pct": 35.7,
+          "sum_bp": -20.1947,
+          "ev_bp": -1.4425,
+          "avg_win_bp": 1.7493,
+          "avg_loss_bp": -3.2157,
+          "payoff_ratio": 0.544,
+          "mean_bp": -1.4425
+        },
+        "dry": {
+          "name": "DRY",
+          "n": 35,
+          "wins": 16,
+          "losses": 19,
+          "flats": 0,
+          "win_rate_pct": 45.7,
+          "sum_bp": -49.9597,
+          "ev_bp": -1.4274,
+          "avg_win_bp": 4.1098,
+          "avg_loss_bp": -6.0903,
+          "payoff_ratio": 0.6748,
+          "mean_bp": -1.4274
+        },
+        "delta_payoff_ratio": -0.1308,
+        "delta_avg_win_bp": -2.3605,
+        "tp_cap_loss_bp": 0.0,
+        "sl_prot_slippage_bp": 0.2667,
+        "fee_and_cross_slip_bp": 0.2667,
+        "fee_bp_mean": 0.0,
+        "cross_slip_bp_mean": 0.2667,
+        "resting_small_loss_rate": 0.0,
+        "cancel_rate": null,
+        "px_src_rate": 0.0,
+        "exit_reason_counts": {
+          "PROT_CAP_EXIT": 1,
+          "SL": 3,
+          "hard_stop": 3,
+          "TP": 1,
+          "RESTING_EXIT": 4,
+          "PROT_RESTING_LOCK": 2
+        },
+        "win_loss_features": {
+          "n": 14,
+          "wins": 5,
+          "losses": 9,
+          "exit_reason_counts": {
+            "PROT_CAP_EXIT": 1,
+            "SL": 3,
+            "hard_stop": 3,
+            "TP": 1,
+            "RESTING_EXIT": 4,
+            "PROT_RESTING_LOCK": 2
+          },
+          "features": {
+            "wobi": {
+              "win_mean": 0.09674,
+              "loss_mean": -0.146944,
+              "loss_minus_win": -0.243684,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "ofi": {
+              "win_mean": -0.0652,
+              "loss_mean": 0.065222,
+              "loss_minus_win": 0.130422,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "spread_bp": {
+              "win_mean": 1.94196,
+              "loss_mean": 1.927667,
+              "loss_minus_win": -0.014293,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "mid_mom_1s_bp": {
+              "win_mean": 0.27,
+              "loss_mean": 0.407756,
+              "loss_minus_win": 0.137756,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "mid_mom_4s_bp": {
+              "win_mean": -0.08498,
+              "loss_mean": 0.657078,
+              "loss_minus_win": 0.742058,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "tb_200ms": {
+              "win_mean": 0.0012,
+              "loss_mean": 0.010333,
+              "loss_minus_win": 0.009133,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "ta_200ms": {
+              "win_mean": 0.0,
+              "loss_mean": 0.025091,
+              "loss_minus_win": 0.025091,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "touch_l1_size": {
+              "win_mean": 0.0224,
+              "loss_mean": 0.048,
+              "loss_minus_win": 0.0256,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "touch_opp_size": {
+              "win_mean": 0.023952,
+              "loss_mean": 0.005249,
+              "loss_minus_win": -0.018703,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "cancel_velocity_10s": {
+              "win_mean": 1.176718,
+              "loss_mean": 1.328255,
+              "loss_minus_win": 0.151536,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "book_age_ms": {
+              "win_mean": 0.4,
+              "loss_mean": 6.222222,
+              "loss_minus_win": 5.822222,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "mfe_bp": {
+              "win_mean": 1.64544,
+              "loss_mean": 0.8827,
+              "loss_minus_win": -0.76274,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "mae_bp": {
+              "win_mean": -0.8897,
+              "loss_mean": -2.668878,
+              "loss_minus_win": -1.779178,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "hold_sec": {
+              "win_mean": 16.4639,
+              "loss_mean": 12.472244,
+              "loss_minus_win": -3.991656,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "trigger_to_fill_slip_bp": {
+              "win_mean": -0.42824,
+              "loss_mean": -0.234389,
+              "loss_minus_win": 0.193851,
+              "win_n": 5,
+              "loss_n": 9
+            }
+          },
+          "top_loss_feature_deltas": [
+            {
+              "feature": "book_age_ms",
+              "win_mean": 0.4,
+              "loss_mean": 6.222222,
+              "loss_minus_win": 5.822222,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "hold_sec",
+              "win_mean": 16.4639,
+              "loss_mean": 12.472244,
+              "loss_minus_win": -3.991656,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "mae_bp",
+              "win_mean": -0.8897,
+              "loss_mean": -2.668878,
+              "loss_minus_win": -1.779178,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "mfe_bp",
+              "win_mean": 1.64544,
+              "loss_mean": 0.8827,
+              "loss_minus_win": -0.76274,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "mid_mom_4s_bp",
+              "win_mean": -0.08498,
+              "loss_mean": 0.657078,
+              "loss_minus_win": 0.742058,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "wobi",
+              "win_mean": 0.09674,
+              "loss_mean": -0.146944,
+              "loss_minus_win": -0.243684,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "trigger_to_fill_slip_bp",
+              "win_mean": -0.42824,
+              "loss_mean": -0.234389,
+              "loss_minus_win": 0.193851,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "cancel_velocity_10s",
+              "win_mean": 1.176718,
+              "loss_mean": 1.328255,
+              "loss_minus_win": 0.151536,
+              "win_n": 5,
+              "loss_n": 9
+            }
+          ]
+        },
+        "trade_source": "/home/azureuser/gapcore-platform/logs/wobimm4x2-prot/trades_telemetry.jsonl"
+      }
+    },
+    "ledger": {
+      "ts_jst": "2026-11-18T23:52:44.735824+09:00",
+      "cycle_id": "GO_NATIVE_PLAN_A_SPREAD15_TP15",
+      "status": "NEED_MORE_DATA",
+      "metrics": {
+        "window_start": "2026-11-18T22:54:13.886231+09:00",
+        "window_end": "2026-11-18T23:51:23.269198+09:00",
+        "live": {
+          "name": "LIVE",
+          "n": 14,
+          "wins": 5,
+          "losses": 9,
+          "flats": 0,
+          "win_rate_pct": 35.7,
+          "sum_bp": -20.1947,
+          "ev_bp": -1.4425,
+          "avg_win_bp": 1.7493,
+          "avg_loss_bp": -3.2157,
+          "payoff_ratio": 0.544,
+          "mean_bp": -1.4425
+        },
+        "dry": {
+          "name": "DRY",
+          "n": 35,
+          "wins": 16,
+          "losses": 19,
+          "flats": 0,
+          "win_rate_pct": 45.7,
+          "sum_bp": -49.9597,
+          "ev_bp": -1.4274,
+          "avg_win_bp": 4.1098,
+          "avg_loss_bp": -6.0903,
+          "payoff_ratio": 0.6748,
+          "mean_bp": -1.4274
+        },
+        "delta_payoff_ratio": -0.1308,
+        "delta_avg_win_bp": -2.3605,
+        "tp_cap_loss_bp": 0.0,
+        "sl_prot_slippage_bp": 0.2667,
+        "fee_and_cross_slip_bp": 0.2667,
+        "fee_bp_mean": 0.0,
+        "cross_slip_bp_mean": 0.2667,
+        "resting_small_loss_rate": 0.0,
+        "cancel_rate": null,
+        "px_src_rate": 0.0,
+        "exit_reason_counts": {
+          "PROT_CAP_EXIT": 1,
+          "SL": 3,
+          "hard_stop": 3,
+          "TP": 1,
+          "RESTING_EXIT": 4,
+          "PROT_RESTING_LOCK": 2
+        },
+        "win_loss_features": {
+          "n": 14,
+          "wins": 5,
+          "losses": 9,
+          "exit_reason_counts": {
+            "PROT_CAP_EXIT": 1,
+            "SL": 3,
+            "hard_stop": 3,
+            "TP": 1,
+            "RESTING_EXIT": 4,
+            "PROT_RESTING_LOCK": 2
+          },
+          "features": {
+            "wobi": {
+              "win_mean": 0.09674,
+              "loss_mean": -0.146944,
+              "loss_minus_win": -0.243684,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "ofi": {
+              "win_mean": -0.0652,
+              "loss_mean": 0.065222,
+              "loss_minus_win": 0.130422,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "spread_bp": {
+              "win_mean": 1.94196,
+              "loss_mean": 1.927667,
+              "loss_minus_win": -0.014293,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "mid_mom_1s_bp": {
+              "win_mean": 0.27,
+              "loss_mean": 0.407756,
+              "loss_minus_win": 0.137756,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "mid_mom_4s_bp": {
+              "win_mean": -0.08498,
+              "loss_mean": 0.657078,
+              "loss_minus_win": 0.742058,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "tb_200ms": {
+              "win_mean": 0.0012,
+              "loss_mean": 0.010333,
+              "loss_minus_win": 0.009133,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "ta_200ms": {
+              "win_mean": 0.0,
+              "loss_mean": 0.025091,
+              "loss_minus_win": 0.025091,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "touch_l1_size": {
+              "win_mean": 0.0224,
+              "loss_mean": 0.048,
+              "loss_minus_win": 0.0256,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "touch_opp_size": {
+              "win_mean": 0.023952,
+              "loss_mean": 0.005249,
+              "loss_minus_win": -0.018703,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "cancel_velocity_10s": {
+              "win_mean": 1.176718,
+              "loss_mean": 1.328255,
+              "loss_minus_win": 0.151536,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "book_age_ms": {
+              "win_mean": 0.4,
+              "loss_mean": 6.222222,
+              "loss_minus_win": 5.822222,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "mfe_bp": {
+              "win_mean": 1.64544,
+              "loss_mean": 0.8827,
+              "loss_minus_win": -0.76274,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "mae_bp": {
+              "win_mean": -0.8897,
+              "loss_mean": -2.668878,
+              "loss_minus_win": -1.779178,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "hold_sec": {
+              "win_mean": 16.4639,
+              "loss_mean": 12.472244,
+              "loss_minus_win": -3.991656,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            "trigger_to_fill_slip_bp": {
+              "win_mean": -0.42824,
+              "loss_mean": -0.234389,
+              "loss_minus_win": 0.193851,
+              "win_n": 5,
+              "loss_n": 9
+            }
+          },
+          "top_loss_feature_deltas": [
+            {
+              "feature": "book_age_ms",
+              "win_mean": 0.4,
+              "loss_mean": 6.222222,
+              "loss_minus_win": 5.822222,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "hold_sec",
+              "win_mean": 16.4639,
+              "loss_mean": 12.472244,
+              "loss_minus_win": -3.991656,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "mae_bp",
+              "win_mean": -0.8897,
+              "loss_mean": -2.668878,
+              "loss_minus_win": -1.779178,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "mfe_bp",
+              "win_mean": 1.64544,
+              "loss_mean": 0.8827,
+              "loss_minus_win": -0.76274,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "mid_mom_4s_bp",
+              "win_mean": -0.08498,
+              "loss_mean": 0.657078,
+              "loss_minus_win": 0.742058,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "wobi",
+              "win_mean": 0.09674,
+              "loss_mean": -0.146944,
+              "loss_minus_win": -0.243684,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "trigger_to_fill_slip_bp",
+              "win_mean": -0.42824,
+              "loss_mean": -0.234389,
+              "loss_minus_win": 0.193851,
+              "win_n": 5,
+              "loss_n": 9
+            },
+            {
+              "feature": "cancel_velocity_10s",
+              "win_mean": 1.176718,
+              "loss_mean": 1.328255,
+              "loss_minus_win": 0.151536,
+              "win_n": 5,
+              "loss_n": 9
+            }
+          ]
+        },
+        "trade_source": "/home/azureuser/gapcore-platform/logs/wobimm4x2-prot/trades_telemetry.jsonl"
+      },
+      "n": 14,
+      "min_n": 20,
+      "win_loss_features": {
+        "n": 14,
+        "wins": 5,
+        "losses": 9,
+        "exit_reason_counts": {
+          "PROT_CAP_EXIT": 1,
+          "SL": 3,
+          "hard_stop": 3,
+          "TP": 1,
+          "RESTING_EXIT": 4,
+          "PROT_RESTING_LOCK": 2
+        },
+        "features": {
+          "wobi": {
+            "win_mean": 0.09674,
+            "loss_mean": -0.146944,
+            "loss_minus_win": -0.243684,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "ofi": {
+            "win_mean": -0.0652,
+            "loss_mean": 0.065222,
+            "loss_minus_win": 0.130422,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "spread_bp": {
+            "win_mean": 1.94196,
+            "loss_mean": 1.927667,
+            "loss_minus_win": -0.014293,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "mid_mom_1s_bp": {
+            "win_mean": 0.27,
+            "loss_mean": 0.407756,
+            "loss_minus_win": 0.137756,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "mid_mom_4s_bp": {
+            "win_mean": -0.08498,
+            "loss_mean": 0.657078,
+            "loss_minus_win": 0.742058,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "tb_200ms": {
+            "win_mean": 0.0012,
+            "loss_mean": 0.010333,
+            "loss_minus_win": 0.009133,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "ta_200ms": {
+            "win_mean": 0.0,
+            "loss_mean": 0.025091,
+            "loss_minus_win": 0.025091,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "touch_l1_size": {
+            "win_mean": 0.0224,
+            "loss_mean": 0.048,
+            "loss_minus_win": 0.0256,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "touch_opp_size": {
+            "win_mean": 0.023952,
+            "loss_mean": 0.005249,
+            "loss_minus_win": -0.018703,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "cancel_velocity_10s": {
+            "win_mean": 1.176718,
+            "loss_mean": 1.328255,
+            "loss_minus_win": 0.151536,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "book_age_ms": {
+            "win_mean": 0.4,
+            "loss_mean": 6.222222,
+            "loss_minus_win": 5.822222,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "mfe_bp": {
+            "win_mean": 1.64544,
+            "loss_mean": 0.8827,
+            "loss_minus_win": -0.76274,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "mae_bp": {
+            "win_mean": -0.8897,
+            "loss_mean": -2.668878,
+            "loss_minus_win": -1.779178,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "hold_sec": {
+            "win_mean": 16.4639,
+            "loss_mean": 12.472244,
+            "loss_minus_win": -3.991656,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          "trigger_to_fill_slip_bp": {
+            "win_mean": -0.42824,
+            "loss_mean": -0.234389,
+            "loss_minus_win": 0.193851,
+            "win_n": 5,
+            "loss_n": 9
+          }
+        },
+        "top_loss_feature_deltas": [
+          {
+            "feature": "book_age_ms",
+            "win_mean": 0.4,
+            "loss_mean": 6.222222,
+            "loss_minus_win": 5.822222,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          {
+            "feature": "hold_sec",
+            "win_mean": 16.4639,
+            "loss_mean": 12.472244,
+            "loss_minus_win": -3.991656,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          {
+            "feature": "mae_bp",
+            "win_mean": -0.8897,
+            "loss_mean": -2.668878,
+            "loss_minus_win": -1.779178,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          {
+            "feature": "mfe_bp",
+            "win_mean": 1.64544,
+            "loss_mean": 0.8827,
+            "loss_minus_win": -0.76274,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          {
+            "feature": "mid_mom_4s_bp",
+            "win_mean": -0.08498,
+            "loss_mean": 0.657078,
+            "loss_minus_win": 0.742058,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          {
+            "feature": "wobi",
+            "win_mean": 0.09674,
+            "loss_mean": -0.146944,
+            "loss_minus_win": -0.243684,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          {
+            "feature": "trigger_to_fill_slip_bp",
+            "win_mean": -0.42824,
+            "loss_mean": -0.234389,
+            "loss_minus_win": 0.193851,
+            "win_n": 5,
+            "loss_n": 9
+          },
+          {
+            "feature": "cancel_velocity_10s",
+            "win_mean": 1.176718,
+            "loss_mean": 1.328255,
+            "loss_minus_win": 0.151536,
+            "win_n": 5,
+            "loss_n": 9
+          }
+        ]
+      }
+    }
+  }
+}
+STDOUT_SHA256_8=e633c6a0
+DISCORD_NOTIFY status=204 action=NEED_MORE_DATA
+[2026-11-18T23:52:45+0900] DISCORD_NOTIFY status=204 action=NEED_MORE_DATA
+[2026-11-18T23:52:45+0900] WINDOW_CONTINUE base_n=125 action=NEED_MORE_DATA consec_worsen=1
+[2026-11-18T23:53:05+0900] TICK new=0/30 elap_min=0.3 ledger_n=125
+[2026-11-18T23:53:25+0900] TICK new=0/30 elap_min=0.7 ledger_n=125
+[2026-11-18T23:53:45+0900] TICK new=0/30 elap_min=1.0 ledger_n=125
+[2026-11-18T23:54:05+0900] TICK new=0/30 elap_min=1.3 ledger_n=125
+[2026-11-18T23:54:25+0900] TICK new=0/30 elap_min=1.7 ledger_n=125
+[2026-11-18T23:54:45+0900] TICK new=0/30 elap_min=2.0 ledger_n=125
+[2026-11-18T23:55:05+0900] TICK new=0/30 elap_min=2.3 ledger_n=125
+[2026-11-18T23:55:25+0900] TICK new=0/30 elap_min=2.7 ledger_n=125
+[2026-11-18T23:55:46+0900] TICK new=0/30 elap_min=3.0 ledger_n=125
+[2026-11-18T23:56:06+0900] TICK new=0/30 elap_min=3.4 ledger_n=125
+[2026-11-18T23:56:26+0900] TICK new=0/30 elap_min=3.7 ledger_n=125
+[2026-11-18T23:56:46+0900] TICK new=0/30 elap_min=4.0 ledger_n=125
+[2026-11-18T23:57:07+0900] TICK new=0/30 elap_min=4.4 ledger_n=125
+[2026-11-18T23:57:27+0900] TICK new=0/30 elap_min=4.7 ledger_n=125
+[2026-11-18T23:57:47+0900] TICK new=0/30 elap_min=5.0 ledger_n=125
+[2026-11-18T23:58:07+0900] TICK new=0/30 elap_min=5.4 ledger_n=125
+[2026-11-18T23:58:27+0900] TICK new=0/30 elap_min=5.7 ledger_n=125
+[2026-11-18T23:58:47+0900] TICK new=0/30 elap_min=6.0 ledger_n=125
+[2026-11-18T23:59:07+0900] TICK new=0/30 elap_min=6.4 ledger_n=125
+[2026-11-18T23:59:27+0900] TICK new=0/30 elap_min=6.7 ledger_n=125
+[2026-11-18T23:59:47+0900] TICK new=0/30 elap_min=7.0 ledger_n=125
+[2026-11-19T00:00:08+0900] TICK new=0/30 elap_min=7.4 ledger_n=125
+[2026-11-19T00:00:28+0900] TICK new=1/30 elap_min=7.7 ledger_n=126
+[2026-11-19T00:00:48+0900] TICK new=1/30 elap_min=8.1 ledger_n=126
+[2026-11-19T00:01:08+0900] TICK new=1/30 elap_min=8.4 ledger_n=126
+[2026-11-19T00:01:28+0900] TICK new=1/30 elap_min=8.7 ledger_n=126
+[2026-11-19T00:01:48+0900] TICK new=1/30 elap_min=9.1 ledger_n=126
+[2026-11-19T00:02:08+0900] TICK new=1/30 elap_min=9.4 ledger_n=126
+[2026-11-19T00:02:28+0900] TICK new=1/30 elap_min=9.7 ledger_n=126
+[2026-11-19T00:02:48+0900] TICK new=1/30 elap_min=10.1 ledger_n=126
+[2026-11-19T00:03:09+0900] TICK new=1/30 elap_min=10.4 ledger_n=126
+[2026-11-19T00:03:29+0900] TICK new=1/30 elap_min=10.7 ledger_n=126
+[2026-11-19T00:03:49+0900] TICK new=1/30 elap_min=11.1 ledger_n=126
+[2026-11-19T00:04:09+0900] TICK new=1/30 elap_min=11.4 ledger_n=126
+[2026-11-19T00:04:29+0900] TICK new=1/30 elap_min=11.7 ledger_n=126
+[2026-11-19T00:04:49+0900] TICK new=1/30 elap_min=12.1 ledger_n=126
+[2026-11-19T00:05:09+0900] TICK new=1/30 elap_min=12.4 ledger_n=126
+[2026-11-19T00:05:29+0900] TICK new=1/30 elap_min=12.7 ledger_n=126
+[2026-11-19T00:05:49+0900] TICK new=1/30 elap_min=13.1 ledger_n=126
+[2026-11-19T00:06:09+0900] TICK new=2/30 elap_min=13.4 ledger_n=127
+[2026-11-19T00:06:29+0900] TICK new=3/30 elap_min=13.7 ledger_n=128
+[2026-11-19T00:06:50+0900] TICK new=3/30 elap_min=14.1 ledger_n=128
+[2026-11-19T00:07:10+0900] TICK new=3/30 elap_min=14.4 ledger_n=128
+[2026-11-19T00:07:30+0900] TICK new=3/30 elap_min=14.8 ledger_n=128
+[2026-11-19T00:07:50+0900] TICK new=3/30 elap_min=15.1 ledger_n=128
+[2026-11-19T00:08:10+0900] TICK new=3/30 elap_min=15.4 ledger_n=128
+[2026-11-19T00:08:31+0900] TICK new=3/30 elap_min=15.8 ledger_n=128
+[2026-11-19T00:08:51+0900] TICK new=3/30 elap_min=16.1 ledger_n=128
+[2026-11-19T00:09:11+0900] TICK new=3/30 elap_min=16.4 ledger_n=128
+[2026-11-19T00:09:31+0900] TICK new=3/30 elap_min=16.8 ledger_n=128
+[2026-11-19T00:09:51+0900] TICK new=3/30 elap_min=17.1 ledger_n=128
+[2026-11-19T00:10:11+0900] TICK new=3/30 elap_min=17.4 ledger_n=128
+[2026-11-19T00:10:31+0900] TICK new=3/30 elap_min=17.8 ledger_n=128
+[2026-11-19T00:10:51+0900] TICK new=3/30 elap_min=18.1 ledger_n=128
+[2026-11-19T00:11:11+0900] TICK new=3/30 elap_min=18.4 ledger_n=128
+[2026-11-19T00:11:31+0900] TICK new=3/30 elap_min=18.8 ledger_n=128
+[2026-11-19T00:11:51+0900] TICK new=3/30 elap_min=19.1 ledger_n=128
+[2026-11-19T00:12:11+0900] TICK new=3/30 elap_min=19.4 ledger_n=128
+[2026-11-19T00:12:31+0900] TICK new=3/30 elap_min=19.8 ledger_n=128
+[2026-11-19T00:12:51+0900] TICK new=3/30 elap_min=20.1 ledger_n=128
+[2026-11-19T00:13:11+0900] TICK new=3/30 elap_min=20.4 ledger_n=128
+[2026-11-19T00:13:32+0900] TICK new=3/30 elap_min=20.8 ledger_n=128
+[2026-11-19T00:13:52+0900] TICK new=3/30 elap_min=21.1 ledger_n=128
+[2026-11-19T00:14:12+0900] TICK new=3/30 elap_min=21.5 ledger_n=128
+[2026-11-19T00:14:32+0900] TICK new=3/30 elap_min=21.8 ledger_n=128
+[2026-11-19T00:14:52+0900] TICK new=3/30 elap_min=22.1 ledger_n=128
+[2026-11-19T00:15:12+0900] TICK new=3/30 elap_min=22.5 ledger_n=128
+[2026-11-19T00:15:32+0900] TICK new=3/30 elap_min=22.8 ledger_n=128
+[2026-11-19T00:15:52+0900] TICK new=3/30 elap_min=23.1 ledger_n=128
+[2026-11-19T00:16:12+0900] TICK new=3/30 elap_min=23.5 ledger_n=128
+[2026-11-19T00:16:33+0900] TICK new=3/30 elap_min=23.8 ledger_n=128
+[2026-11-19T00:16:53+0900] TICK new=4/30 elap_min=24.1 ledger_n=129
+[2026-11-19T00:17:13+0900] TICK new=4/30 elap_min=24.5 ledger_n=129
+[2026-11-19T00:17:33+0900] TICK new=4/30 elap_min=24.8 ledger_n=129
+[2026-11-19T00:17:53+0900] TICK new=4/30 elap_min=25.1 ledger_n=129
+[2026-11-19T00:18:13+0900] TICK new=4/30 elap_min=25.5 ledger_n=129
+[2026-11-19T00:18:33+0900] TICK new=4/30 elap_min=25.8 ledger_n=129
+[2026-11-19T00:18:53+0900] TICK new=4/30 elap_min=26.1 ledger_n=129
+[2026-11-19T00:19:13+0900] TICK new=4/30 elap_min=26.5 ledger_n=129
+[2026-11-19T00:19:34+0900] TICK new=4/30 elap_min=26.8 ledger_n=129
+[2026-11-19T00:19:54+0900] TICK new=5/30 elap_min=27.2 ledger_n=130
+[2026-11-19T00:20:14+0900] TICK new=5/30 elap_min=27.5 ledger_n=130
+[2026-11-19T00:20:34+0900] TICK new=5/30 elap_min=27.8 ledger_n=130
+[2026-11-19T00:20:54+0900] TICK new=5/30 elap_min=28.2 ledger_n=130
+[2026-11-19T00:21:14+0900] TICK new=5/30 elap_min=28.5 ledger_n=130
+[2026-11-19T00:21:34+0900] TICK new=5/30 elap_min=28.8 ledger_n=130
+[2026-11-19T00:21:55+0900] TICK new=5/30 elap_min=29.2 ledger_n=130
+[2026-11-19T00:22:15+0900] TICK new=5/30 elap_min=29.5 ledger_n=130
+[2026-11-19T00:22:35+0900] TICK new=5/30 elap_min=29.8 ledger_n=130
+[2026-11-19T00:22:55+0900] TICK new=5/30 elap_min=30.2 ledger_n=130
+[2026-11-19T00:23:15+0900] TICK new=5/30 elap_min=30.5 ledger_n=130
+[2026-11-19T00:23:35+0900] TICK new=5/30 elap_min=30.8 ledger_n=130
+[2026-11-19T00:23:55+0900] TICK new=5/30 elap_min=31.2 ledger_n=130
+[2026-11-19T00:24:16+0900] TICK new=5/30 elap_min=31.5 ledger_n=130
+[2026-11-19T00:24:36+0900] TICK new=5/30 elap_min=31.9 ledger_n=130
+[2026-11-19T00:24:56+0900] TICK new=5/30 elap_min=32.2 ledger_n=130
+[2026-11-19T00:25:16+0900] TICK new=5/30 elap_min=32.5 ledger_n=130
+[2026-11-19T00:25:36+0900] TICK new=5/30 elap_min=32.9 ledger_n=130
+[2026-11-19T00:25:57+0900] TICK new=5/30 elap_min=33.2 ledger_n=130
+[2026-11-19T00:26:17+0900] TICK new=5/30 elap_min=33.5 ledger_n=130
+[2026-11-19T00:26:37+0900] TICK new=5/30 elap_min=33.9 ledger_n=130
+[2026-11-19T00:26:57+0900] TICK new=5/30 elap_min=34.2 ledger_n=130
+[2026-11-19T00:27:17+0900] TICK new=5/30 elap_min=34.5 ledger_n=130
+[2026-11-19T00:27:37+0900] TICK new=5/30 elap_min=34.9 ledger_n=130
+[2026-11-19T00:27:57+0900] TICK new=5/30 elap_min=35.2 ledger_n=130
+[2026-11-19T00:28:17+0900] TICK new=5/30 elap_min=35.5 ledger_n=130
+[2026-11-19T00:28:37+0900] TICK new=5/30 elap_min=35.9 ledger_n=130
+[2026-11-19T00:28:58+0900] TICK new=5/30 elap_min=36.2 ledger_n=130
+[2026-11-19T00:29:18+0900] TICK new=5/30 elap_min=36.6 ledger_n=130
+[2026-11-19T00:29:38+0900] TICK new=5/30 elap_min=36.9 ledger_n=130
+[2026-11-19T00:29:58+0900] TICK new=5/30 elap_min=37.2 ledger_n=130
+[2026-11-19T00:30:18+0900] TICK new=5/30 elap_min=37.6 ledger_n=130
+[2026-11-19T00:30:38+0900] TICK new=5/30 elap_min=37.9 ledger_n=130
+[2026-11-19T00:30:59+0900] TICK new=5/30 elap_min=38.2 ledger_n=130
+[2026-11-19T00:31:19+0900] TICK new=5/30 elap_min=38.6 ledger_n=130
+[2026-11-19T00:31:39+0900] TICK new=5/30 elap_min=38.9 ledger_n=130
+[2026-11-19T00:31:59+0900] TICK new=5/30 elap_min=39.2 ledger_n=130
+[2026-11-19T00:32:19+0900] TICK new=5/30 elap_min=39.6 ledger_n=130
+[2026-11-19T00:32:39+0900] TICK new=5/30 elap_min=39.9 ledger_n=130
+[2026-11-19T00:32:59+0900] TICK new=5/30 elap_min=40.2 ledger_n=130
+[2026-11-19T00:33:20+0900] TICK new=5/30 elap_min=40.6 ledger_n=130
+[2026-11-19T00:33:40+0900] TICK new=5/30 elap_min=40.9 ledger_n=130
+[2026-11-19T00:34:00+0900] TICK new=5/30 elap_min=41.3 ledger_n=130
+[2026-11-19T00:34:20+0900] TICK new=5/30 elap_min=41.6 ledger_n=130
+[2026-11-19T00:34:40+0900] TICK new=5/30 elap_min=41.9 ledger_n=130
+[2026-11-19T00:35:00+0900] TICK new=5/30 elap_min=42.3 ledger_n=130
+[2026-11-19T00:35:20+0900] TICK new=5/30 elap_min=42.6 ledger_n=130
+[2026-11-19T00:35:40+0900] TICK new=5/30 elap_min=42.9 ledger_n=130
+[2026-11-19T00:36:00+0900] TICK new=5/30 elap_min=43.3 ledger_n=130
+[2026-11-19T00:36:21+0900] TICK new=6/30 elap_min=43.6 ledger_n=131
+[2026-11-19T00:36:41+0900] TICK new=6/30 elap_min=43.9 ledger_n=131
+[2026-11-19T00:37:01+0900] TICK new=6/30 elap_min=44.3 ledger_n=131
+[2026-11-19T00:37:21+0900] TICK new=6/30 elap_min=44.6 ledger_n=131
+[2026-11-19T00:37:41+0900] TICK new=6/30 elap_min=44.9 ledger_n=131
+[2026-11-19T00:38:01+0900] TICK new=6/30 elap_min=45.3 ledger_n=131
+[2026-11-19T00:38:21+0900] TICK new=6/30 elap_min=45.6 ledger_n=131
+[2026-11-19T00:38:41+0900] TICK new=6/30 elap_min=45.9 ledger_n=131
+[2026-11-19T00:39:01+0900] TICK new=6/30 elap_min=46.3 ledger_n=131
+[2026-11-19T00:39:21+0900] TICK new=6/30 elap_min=46.6 ledger_n=131
+[2026-11-19T00:39:41+0900] TICK new=6/30 elap_min=46.9 ledger_n=131
+[2026-11-19T00:40:01+0900] TICK new=6/30 elap_min=47.3 ledger_n=131
+[2026-11-19T00:40:22+0900] TICK new=6/30 elap_min=47.6 ledger_n=131
+[2026-11-19T00:40:42+0900] TICK new=6/30 elap_min=48.0 ledger_n=131
+[2026-11-19T00:41:02+0900] TICK new=6/30 elap_min=48.3 ledger_n=131
+[2026-11-19T00:41:23+0900] TICK new=6/30 elap_min=48.6 ledger_n=131
+[2026-11-19T00:41:43+0900] TICK new=6/30 elap_min=49.0 ledger_n=131
+[2026-11-19T00:42:03+0900] TICK new=6/30 elap_min=49.3 ledger_n=131
+[2026-11-19T00:42:23+0900] TICK new=6/30 elap_min=49.6 ledger_n=131
+[2026-11-19T00:42:43+0900] TICK new=6/30 elap_min=50.0 ledger_n=131
+[2026-11-19T00:43:03+0900] TICK new=6/30 elap_min=50.3 ledger_n=131
+[2026-11-19T00:43:23+0900] TICK new=6/30 elap_min=50.6 ledger_n=131
+[2026-11-19T00:43:43+0900] TICK new=6/30 elap_min=51.0 ledger_n=131
+[2026-11-19T00:44:03+0900] TICK new=7/30 elap_min=51.3 ledger_n=132
+[2026-11-19T00:44:23+0900] TICK new=7/30 elap_min=51.6 ledger_n=132
+[2026-11-19T00:44:43+0900] TICK new=7/30 elap_min=52.0 ledger_n=132
+[2026-11-19T00:45:03+0900] TICK new=7/30 elap_min=52.3 ledger_n=132
+[2026-11-19T00:45:23+0900] TICK new=7/30 elap_min=52.6 ledger_n=132
+[2026-11-19T00:45:44+0900] TICK new=7/30 elap_min=53.0 ledger_n=132
+[2026-11-19T00:46:04+0900] TICK new=7/30 elap_min=53.3 ledger_n=132
+[2026-11-19T00:46:24+0900] TICK new=7/30 elap_min=53.7 ledger_n=132
+[2026-11-19T00:46:44+0900] TICK new=7/30 elap_min=54.0 ledger_n=132
+[2026-11-19T00:47:04+0900] TICK new=7/30 elap_min=54.3 ledger_n=132
+[2026-11-19T00:47:24+0900] TICK new=7/30 elap_min=54.7 ledger_n=132
+[2026-11-19T00:47:44+0900] TICK new=7/30 elap_min=55.0 ledger_n=132
+[2026-11-19T00:48:04+0900] TICK new=7/30 elap_min=55.3 ledger_n=132
+[2026-11-19T00:48:24+0900] TICK new=7/30 elap_min=55.7 ledger_n=132
+[2026-11-19T00:48:45+0900] TICK new=7/30 elap_min=56.0 ledger_n=132
+[2026-11-19T00:49:05+0900] TICK new=7/30 elap_min=56.3 ledger_n=132
+[2026-11-19T00:49:25+0900] TICK new=7/30 elap_min=56.7 ledger_n=132
+[2026-11-19T00:49:45+0900] TICK new=7/30 elap_min=57.0 ledger_n=132
+[2026-11-19T00:50:05+0900] TICK new=7/30 elap_min=57.3 ledger_n=132
+[2026-11-19T00:50:25+0900] TICK new=7/30 elap_min=57.7 ledger_n=132
+[2026-11-19T00:50:45+0900] TICK new=7/30 elap_min=58.0 ledger_n=132
+[2026-11-19T00:51:05+0900] TICK new=7/30 elap_min=58.3 ledger_n=132
+[2026-11-19T00:51:26+0900] TICK new=7/30 elap_min=58.7 ledger_n=132
+[2026-11-19T00:51:46+0900] TICK new=7/30 elap_min=59.0 ledger_n=132
+[2026-11-19T00:52:06+0900] TICK new=7/30 elap_min=59.3 ledger_n=132
+[2026-11-19T00:52:26+0900] TICK new=7/30 elap_min=59.7 ledger_n=132
+[2026-11-19T00:52:46+0900] TICK new=7/30 elap_min=60.0 ledger_n=132
+{
+  "ok": true,
+  "auto_tune": {
+    "action": "NEED_MORE_DATA",
+    "evaluate": {
+      "ok": true,
+      "n": 7,
+      "metrics": {
+        "window_start": "2026-11-19T00:00:17.504246+09:00",
+        "window_end": "2026-11-19T00:43:59.200655+09:00",
+        "live": {
+          "name": "LIVE",
+          "n": 7,
+          "wins": 2,
+          "losses": 5,
+          "flats": 0,
+          "win_rate_pct": 28.6,
+          "sum_bp": -19.041,
+          "ev_bp": -2.7201,
+          "avg_win_bp": 1.4765,
+          "avg_loss_bp": -4.3988,
+          "payoff_ratio": 0.3356,
+          "mean_bp": -2.7201
+        },
+        "dry": {
+          "name": "DRY",
+          "n": 28,
+          "wins": 12,
+          "losses": 16,
+          "flats": 0,
+          "win_rate_pct": 42.9,
+          "sum_bp": -8.2909,
+          "ev_bp": -0.2961,
+          "avg_win_bp": 7.2361,
+          "avg_loss_bp": -5.9453,
+          "payoff_ratio": 1.2171,
+          "mean_bp": -0.2961
+        },
+        "delta_payoff_ratio": -0.8815,
+        "delta_avg_win_bp": -5.7596,
+        "tp_cap_loss_bp": 4.6702,
+        "sl_prot_slippage_bp": -1.5561,
+        "fee_and_cross_slip_bp": -1.5561,
+        "fee_bp_mean": 0.0,
+        "cross_slip_bp_mean": -1.5561,
+        "resting_small_loss_rate": 0.0,
+        "cancel_rate": null,
+        "px_src_rate": 0.0,
+        "exit_reason_counts": {
+          "hard_stop": 3,
+          "SL": 2,
+          "TP": 2
+        },
+        "win_loss_features": {
+          "n": 7,
+          "wins": 2,
+          "losses": 5,
+          "exit_reason_counts": {
+            "hard_stop": 3,
+            "SL": 2,
+            "TP": 2
+          },
+          "features": {
+            "wobi": {
+              "win_mean": 0.39925,
+              "loss_mean": 0.22186,
+              "loss_minus_win": -0.17739,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "ofi": {
+              "win_mean": -0.106,
+              "loss_mean": 0.177,
+              "loss_minus_win": 0.283,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "spread_bp": {
+              "win_mean": 1.1651,
+              "loss_mean": 2.40484,
+              "loss_minus_win": 1.23974,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "mid_mom_1s_bp": {
+              "win_mean": -0.0321,
+              "loss_mean": 0.3554,
+              "loss_minus_win": 0.3875,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "mid_mom_4s_bp": {
+              "win_mean": -2.1329,
+              "loss_mean": 0.18782,
+              "loss_minus_win": 2.32072,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "tb_200ms": {
+              "win_mean": 0.001,
+              "loss_mean": 0.0004,
+              "loss_minus_win": -0.0006,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "ta_200ms": {
+              "win_mean": 0.0,
+              "loss_mean": 0.001794,
+              "loss_minus_win": 0.001794,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "touch_l1_size": {
+              "win_mean": 0.0005,
+              "loss_mean": 0.0,
+              "loss_minus_win": -0.0005,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "touch_opp_size": {
+              "win_mean": 0.0,
+              "loss_mean": 0.028616,
+              "loss_minus_win": 0.028616,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "cancel_velocity_10s": {
+              "win_mean": 1.541401,
+              "loss_mean": 1.406872,
+              "loss_minus_win": -0.134529,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "book_age_ms": {
+              "win_mean": 0.5,
+              "loss_mean": 0.0,
+              "loss_minus_win": -0.5,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "mfe_bp": {
+              "win_mean": 2.61945,
+              "loss_mean": 0.82588,
+              "loss_minus_win": -1.79357,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "mae_bp": {
+              "win_mean": -0.93115,
+              "loss_mean": -1.55038,
+              "loss_minus_win": -0.61923,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "hold_sec": {
+              "win_mean": 5.3691,
+              "loss_mean": 4.24428,
+              "loss_minus_win": -1.12482,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "trigger_to_fill_slip_bp": {
+              "win_mean": 1.27855,
+              "loss_mean": 0.62176,
+              "loss_minus_win": -0.65679,
+              "win_n": 2,
+              "loss_n": 5
+            }
+          },
+          "top_loss_feature_deltas": [
+            {
+              "feature": "mid_mom_4s_bp",
+              "win_mean": -2.1329,
+              "loss_mean": 0.18782,
+              "loss_minus_win": 2.32072,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "mfe_bp",
+              "win_mean": 2.61945,
+              "loss_mean": 0.82588,
+              "loss_minus_win": -1.79357,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "spread_bp",
+              "win_mean": 1.1651,
+              "loss_mean": 2.40484,
+              "loss_minus_win": 1.23974,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "hold_sec",
+              "win_mean": 5.3691,
+              "loss_mean": 4.24428,
+              "loss_minus_win": -1.12482,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "trigger_to_fill_slip_bp",
+              "win_mean": 1.27855,
+              "loss_mean": 0.62176,
+              "loss_minus_win": -0.65679,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "mae_bp",
+              "win_mean": -0.93115,
+              "loss_mean": -1.55038,
+              "loss_minus_win": -0.61923,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "book_age_ms",
+              "win_mean": 0.5,
+              "loss_mean": 0.0,
+              "loss_minus_win": -0.5,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "mid_mom_1s_bp",
+              "win_mean": -0.0321,
+              "loss_mean": 0.3554,
+              "loss_minus_win": 0.3875,
+              "win_n": 2,
+              "loss_n": 5
+            }
+          ]
+        },
+        "trade_source": "/home/azureuser/gapcore-platform/logs/wobimm4x2-prot/trades_telemetry.jsonl"
+      }
+    },
+    "ledger": {
+      "ts_jst": "2026-11-19T00:52:47.284314+09:00",
+      "cycle_id": "GO_NATIVE_PLAN_A_SPREAD15_TP15",
+      "status": "NEED_MORE_DATA",
+      "metrics": {
+        "window_start": "2026-11-19T00:00:17.504246+09:00",
+        "window_end": "2026-11-19T00:43:59.200655+09:00",
+        "live": {
+          "name": "LIVE",
+          "n": 7,
+          "wins": 2,
+          "losses": 5,
+          "flats": 0,
+          "win_rate_pct": 28.6,
+          "sum_bp": -19.041,
+          "ev_bp": -2.7201,
+          "avg_win_bp": 1.4765,
+          "avg_loss_bp": -4.3988,
+          "payoff_ratio": 0.3356,
+          "mean_bp": -2.7201
+        },
+        "dry": {
+          "name": "DRY",
+          "n": 28,
+          "wins": 12,
+          "losses": 16,
+          "flats": 0,
+          "win_rate_pct": 42.9,
+          "sum_bp": -8.2909,
+          "ev_bp": -0.2961,
+          "avg_win_bp": 7.2361,
+          "avg_loss_bp": -5.9453,
+          "payoff_ratio": 1.2171,
+          "mean_bp": -0.2961
+        },
+        "delta_payoff_ratio": -0.8815,
+        "delta_avg_win_bp": -5.7596,
+        "tp_cap_loss_bp": 4.6702,
+        "sl_prot_slippage_bp": -1.5561,
+        "fee_and_cross_slip_bp": -1.5561,
+        "fee_bp_mean": 0.0,
+        "cross_slip_bp_mean": -1.5561,
+        "resting_small_loss_rate": 0.0,
+        "cancel_rate": null,
+        "px_src_rate": 0.0,
+        "exit_reason_counts": {
+          "hard_stop": 3,
+          "SL": 2,
+          "TP": 2
+        },
+        "win_loss_features": {
+          "n": 7,
+          "wins": 2,
+          "losses": 5,
+          "exit_reason_counts": {
+            "hard_stop": 3,
+            "SL": 2,
+            "TP": 2
+          },
+          "features": {
+            "wobi": {
+              "win_mean": 0.39925,
+              "loss_mean": 0.22186,
+              "loss_minus_win": -0.17739,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "ofi": {
+              "win_mean": -0.106,
+              "loss_mean": 0.177,
+              "loss_minus_win": 0.283,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "spread_bp": {
+              "win_mean": 1.1651,
+              "loss_mean": 2.40484,
+              "loss_minus_win": 1.23974,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "mid_mom_1s_bp": {
+              "win_mean": -0.0321,
+              "loss_mean": 0.3554,
+              "loss_minus_win": 0.3875,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "mid_mom_4s_bp": {
+              "win_mean": -2.1329,
+              "loss_mean": 0.18782,
+              "loss_minus_win": 2.32072,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "tb_200ms": {
+              "win_mean": 0.001,
+              "loss_mean": 0.0004,
+              "loss_minus_win": -0.0006,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "ta_200ms": {
+              "win_mean": 0.0,
+              "loss_mean": 0.001794,
+              "loss_minus_win": 0.001794,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "touch_l1_size": {
+              "win_mean": 0.0005,
+              "loss_mean": 0.0,
+              "loss_minus_win": -0.0005,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "touch_opp_size": {
+              "win_mean": 0.0,
+              "loss_mean": 0.028616,
+              "loss_minus_win": 0.028616,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "cancel_velocity_10s": {
+              "win_mean": 1.541401,
+              "loss_mean": 1.406872,
+              "loss_minus_win": -0.134529,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "book_age_ms": {
+              "win_mean": 0.5,
+              "loss_mean": 0.0,
+              "loss_minus_win": -0.5,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "mfe_bp": {
+              "win_mean": 2.61945,
+              "loss_mean": 0.82588,
+              "loss_minus_win": -1.79357,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "mae_bp": {
+              "win_mean": -0.93115,
+              "loss_mean": -1.55038,
+              "loss_minus_win": -0.61923,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "hold_sec": {
+              "win_mean": 5.3691,
+              "loss_mean": 4.24428,
+              "loss_minus_win": -1.12482,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            "trigger_to_fill_slip_bp": {
+              "win_mean": 1.27855,
+              "loss_mean": 0.62176,
+              "loss_minus_win": -0.65679,
+              "win_n": 2,
+              "loss_n": 5
+            }
+          },
+          "top_loss_feature_deltas": [
+            {
+              "feature": "mid_mom_4s_bp",
+              "win_mean": -2.1329,
+              "loss_mean": 0.18782,
+              "loss_minus_win": 2.32072,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "mfe_bp",
+              "win_mean": 2.61945,
+              "loss_mean": 0.82588,
+              "loss_minus_win": -1.79357,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "spread_bp",
+              "win_mean": 1.1651,
+              "loss_mean": 2.40484,
+              "loss_minus_win": 1.23974,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "hold_sec",
+              "win_mean": 5.3691,
+              "loss_mean": 4.24428,
+              "loss_minus_win": -1.12482,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "trigger_to_fill_slip_bp",
+              "win_mean": 1.27855,
+              "loss_mean": 0.62176,
+              "loss_minus_win": -0.65679,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "mae_bp",
+              "win_mean": -0.93115,
+              "loss_mean": -1.55038,
+              "loss_minus_win": -0.61923,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "book_age_ms",
+              "win_mean": 0.5,
+              "loss_mean": 0.0,
+              "loss_minus_win": -0.5,
+              "win_n": 2,
+              "loss_n": 5
+            },
+            {
+              "feature": "mid_mom_1s_bp",
+              "win_mean": -0.0321,
+              "loss_mean": 0.3554,
+              "loss_minus_win": 0.3875,
+              "win_n": 2,
+              "loss_n": 5
+            }
+          ]
+        },
+        "trade_source": "/home/azureuser/gapcore-platform/logs/wobimm4x2-prot/trades_telemetry.jsonl"
+      },
+      "n": 7,
+      "min_n": 20,
+      "win_loss_features": {
+        "n": 7,
+        "wins": 2,
+        "losses": 5,
+        "exit_reason_counts": {
+          "hard_stop": 3,
+          "SL": 2,
+          "TP": 2
+        },
+        "features": {
+          "wobi": {
+            "win_mean": 0.39925,
+            "loss_mean": 0.22186,
+            "loss_minus_win": -0.17739,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "ofi": {
+            "win_mean": -0.106,
+            "loss_mean": 0.177,
+            "loss_minus_win": 0.283,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "spread_bp": {
+            "win_mean": 1.1651,
+            "loss_mean": 2.40484,
+            "loss_minus_win": 1.23974,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "mid_mom_1s_bp": {
+            "win_mean": -0.0321,
+            "loss_mean": 0.3554,
+            "loss_minus_win": 0.3875,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "mid_mom_4s_bp": {
+            "win_mean": -2.1329,
+            "loss_mean": 0.18782,
+            "loss_minus_win": 2.32072,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "tb_200ms": {
+            "win_mean": 0.001,
+            "loss_mean": 0.0004,
+            "loss_minus_win": -0.0006,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "ta_200ms": {
+            "win_mean": 0.0,
+            "loss_mean": 0.001794,
+            "loss_minus_win": 0.001794,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "touch_l1_size": {
+            "win_mean": 0.0005,
+            "loss_mean": 0.0,
+            "loss_minus_win": -0.0005,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "touch_opp_size": {
+            "win_mean": 0.0,
+            "loss_mean": 0.028616,
+            "loss_minus_win": 0.028616,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "cancel_velocity_10s": {
+            "win_mean": 1.541401,
+            "loss_mean": 1.406872,
+            "loss_minus_win": -0.134529,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "book_age_ms": {
+            "win_mean": 0.5,
+            "loss_mean": 0.0,
+            "loss_minus_win": -0.5,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "mfe_bp": {
+            "win_mean": 2.61945,
+            "loss_mean": 0.82588,
+            "loss_minus_win": -1.79357,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "mae_bp": {
+            "win_mean": -0.93115,
+            "loss_mean": -1.55038,
+            "loss_minus_win": -0.61923,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "hold_sec": {
+            "win_mean": 5.3691,
+            "loss_mean": 4.24428,
+            "loss_minus_win": -1.12482,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          "trigger_to_fill_slip_bp": {
+            "win_mean": 1.27855,
+            "loss_mean": 0.62176,
+            "loss_minus_win": -0.65679,
+            "win_n": 2,
+            "loss_n": 5
+          }
+        },
+        "top_loss_feature_deltas": [
+          {
+            "feature": "mid_mom_4s_bp",
+            "win_mean": -2.1329,
+            "loss_mean": 0.18782,
+            "loss_minus_win": 2.32072,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          {
+            "feature": "mfe_bp",
+            "win_mean": 2.61945,
+            "loss_mean": 0.82588,
+            "loss_minus_win": -1.79357,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          {
+            "feature": "spread_bp",
+            "win_mean": 1.1651,
+            "loss_mean": 2.40484,
+            "loss_minus_win": 1.23974,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          {
+            "feature": "hold_sec",
+            "win_mean": 5.3691,
+            "loss_mean": 4.24428,
+            "loss_minus_win": -1.12482,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          {
+            "feature": "trigger_to_fill_slip_bp",
+            "win_mean": 1.27855,
+            "loss_mean": 0.62176,
+            "loss_minus_win": -0.65679,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          {
+            "feature": "mae_bp",
+            "win_mean": -0.93115,
+            "loss_mean": -1.55038,
+            "loss_minus_win": -0.61923,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          {
+            "feature": "book_age_ms",
+            "win_mean": 0.5,
+            "loss_mean": 0.0,
+            "loss_minus_win": -0.5,
+            "win_n": 2,
+            "loss_n": 5
+          },
+          {
+            "feature": "mid_mom_1s_bp",
+            "win_mean": -0.0321,
+            "loss_mean": 0.3554,
+            "loss_minus_win": 0.3875,
+            "win_n": 2,
+            "loss_n": 5
+          }
+        ]
+      }
+    }
+  }
+}
+STDOUT_SHA256_8=ecdfb55f
+DISCORD_NOTIFY status=204 action=NEED_MORE_DATA
+[2026-11-19T00:52:47+0900] DISCORD_NOTIFY status=204 action=NEED_MORE_DATA
+[2026-11-19T00:52:47+0900] WINDOW_CONTINUE base_n=132 action=NEED_MORE_DATA consec_worsen=1
+[2026-11-19T00:53:07+0900] TICK new=0/30 elap_min=0.3 ledger_n=132
+[2026-11-19T00:53:27+0900] TICK new=0/30 elap_min=0.7 ledger_n=132
+[2026-11-19T00:53:48+0900] TICK new=0/30 elap_min=1.0 ledger_n=132
+[2026-11-19T00:54:08+0900] TICK new=0/30 elap_min=1.3 ledger_n=132
+[2026-11-19T00:54:28+0900] TICK new=0/30 elap_min=1.7 ledger_n=132
+[2026-11-19T00:54:48+0900] TICK new=0/30 elap_min=2.0 ledger_n=132
+[2026-11-19T00:55:09+0900] TICK new=0/30 elap_min=2.4 ledger_n=132
+[2026-11-19T00:55:29+0900] TICK new=0/30 elap_min=2.7 ledger_n=132
+[2026-11-19T00:55:49+0900] TICK new=0/30 elap_min=3.0 ledger_n=132
+[2026-11-19T00:56:09+0900] TICK new=0/30 elap_min=3.4 ledger_n=132
+[2026-11-19T00:56:29+0900] TICK new=0/30 elap_min=3.7 ledger_n=132
+[2026-11-19T00:56:49+0900] TICK new=0/30 elap_min=4.0 ledger_n=132
+[2026-11-19T00:57:10+0900] TICK new=0/30 elap_min=4.4 ledger_n=132
+[2026-11-19T00:57:30+0900] TICK new=0/30 elap_min=4.7 ledger_n=132
+[2026-11-19T00:57:50+0900] TICK new=0/30 elap_min=5.0 ledger_n=132
+[2026-11-19T00:58:10+0900] TICK new=0/30 elap_min=5.4 ledger_n=132
+[2026-11-19T00:58:30+0900] TICK new=0/30 elap_min=5.7 ledger_n=132
+[2026-11-19T00:58:50+0900] TICK new=0/30 elap_min=6.0 ledger_n=132
+[2026-11-19T00:59:10+0900] TICK new=0/30 elap_min=6.4 ledger_n=132
+[2026-11-19T00:59:30+0900] TICK new=0/30 elap_min=6.7 ledger_n=132
+[2026-11-19T00:59:50+0900] TICK new=0/30 elap_min=7.0 ledger_n=132
+[2026-11-19T01:00:10+0900] TICK new=0/30 elap_min=7.4 ledger_n=132
+[2026-11-19T01:00:30+0900] TICK new=0/30 elap_min=7.7 ledger_n=132
+[2026-11-19T01:00:51+0900] TICK new=0/30 elap_min=8.1 ledger_n=132
+[2026-11-19T01:01:11+0900] TICK new=0/30 elap_min=8.4 ledger_n=132
+[2026-11-19T01:01:31+0900] TICK new=0/30 elap_min=8.7 ledger_n=132
+[2026-11-19T01:01:51+0900] TICK new=0/30 elap_min=9.1 ledger_n=132
+[2026-11-19T01:02:11+0900] TICK new=0/30 elap_min=9.4 ledger_n=132
+[2026-11-19T01:02:31+0900] TICK new=0/30 elap_min=9.7 ledger_n=132
+[2026-11-19T01:02:51+0900] TICK new=0/30 elap_min=10.1 ledger_n=132
+[2026-11-19T01:03:12+0900] TICK new=0/30 elap_min=10.4 ledger_n=132
+[2026-11-19T01:03:32+0900] TICK new=0/30 elap_min=10.7 ledger_n=132
+[2026-11-19T01:03:52+0900] TICK new=0/30 elap_min=11.1 ledger_n=132
+[2026-11-19T01:04:12+0900] TICK new=0/30 elap_min=11.4 ledger_n=132
+[2026-11-19T01:04:32+0900] TICK new=0/30 elap_min=11.7 ledger_n=132
+[2026-11-19T01:04:52+0900] TICK new=0/30 elap_min=12.1 ledger_n=132
+[2026-11-19T01:05:12+0900] TICK new=0/30 elap_min=12.4 ledger_n=132
+[2026-11-19T01:05:32+0900] TICK new=0/30 elap_min=12.8 ledger_n=132
+[2026-11-19T01:05:52+0900] TICK new=0/30 elap_min=13.1 ledger_n=132
+[2026-11-19T01:06:12+0900] TICK new=0/30 elap_min=13.4 ledger_n=132
+[2026-11-19T01:06:33+0900] TICK new=0/30 elap_min=13.8 ledger_n=132
+[2026-11-19T01:06:53+0900] TICK new=0/30 elap_min=14.1 ledger_n=132
+[2026-11-19T01:07:13+0900] TICK new=0/30 elap_min=14.4 ledger_n=132
+[2026-11-19T01:07:33+0900] TICK new=0/30 elap_min=14.8 ledger_n=132
+[2026-11-19T01:07:53+0900] TICK new=0/30 elap_min=15.1 ledger_n=132
+[2026-11-19T01:08:13+0900] TICK new=0/30 elap_min=15.4 ledger_n=132
+[2026-11-19T01:08:33+0900] TICK new=0/30 elap_min=15.8 ledger_n=132
+[2026-11-19T01:08:54+0900] TICK new=0/30 elap_min=16.1 ledger_n=132
+[2026-11-19T01:09:14+0900] TICK new=0/30 elap_min=16.4 ledger_n=132
+[2026-11-19T01:09:34+0900] TICK new=0/30 elap_min=16.8 ledger_n=132
+[2026-11-19T01:09:54+0900] TICK new=0/30 elap_min=17.1 ledger_n=132
+[2026-11-19T01:10:14+0900] TICK new=0/30 elap_min=17.4 ledger_n=132
+[2026-11-19T01:10:34+0900] TICK new=1/30 elap_min=17.8 ledger_n=133
+[2026-11-19T01:10:54+0900] TICK new=1/30 elap_min=18.1 ledger_n=133
+[2026-11-19T01:11:14+0900] TICK new=2/30 elap_min=18.5 ledger_n=134
+[2026-11-19T01:11:34+0900] TICK new=2/30 elap_min=18.8 ledger_n=134
+[2026-11-19T01:11:55+0900] TICK new=2/30 elap_min=19.1 ledger_n=134
+[2026-11-19T01:12:15+0900] TICK new=2/30 elap_min=19.5 ledger_n=134
+[2026-11-19T01:12:35+0900] TICK new=2/30 elap_min=19.8 ledger_n=134
+[2026-11-19T01:12:55+0900] TICK new=2/30 elap_min=20.1 ledger_n=134
+[2026-11-19T01:13:15+0900] TICK new=2/30 elap_min=20.5 ledger_n=134
+[2026-11-19T01:13:35+0900] TICK new=2/30 elap_min=20.8 ledger_n=134
+[2026-11-19T01:13:55+0900] TICK new=2/30 elap_min=21.1 ledger_n=134
+[2026-11-19T01:14:16+0900] TICK new=2/30 elap_min=21.5 ledger_n=134
+[2026-11-19T01:14:36+0900] TICK new=2/30 elap_min=21.8 ledger_n=134
+[2026-11-19T01:14:56+0900] TICK new=2/30 elap_min=22.1 ledger_n=134
+[2026-11-19T01:15:16+0900] TICK new=2/30 elap_min=22.5 ledger_n=134
+[2026-11-19T01:15:36+0900] TICK new=2/30 elap_min=22.8 ledger_n=134
+[2026-11-19T01:15:56+0900] TICK new=2/30 elap_min=23.1 ledger_n=134
+[2026-11-19T01:16:16+0900] TICK new=2/30 elap_min=23.5 ledger_n=134
+[2026-11-19T01:16:36+0900] TICK new=2/30 elap_min=23.8 ledger_n=134
+[2026-11-19T01:16:56+0900] TICK new=2/30 elap_min=24.1 ledger_n=134
+[2026-11-19T01:17:16+0900] TICK new=2/30 elap_min=24.5 ledger_n=134
+[2026-11-19T01:17:36+0900] TICK new=2/30 elap_min=24.8 ledger_n=134
+[2026-11-19T01:17:56+0900] TICK new=2/30 elap_min=25.2 ledger_n=134
+[2026-11-19T01:18:16+0900] TICK new=2/30 elap_min=25.5 ledger_n=134
+[2026-11-19T01:18:37+0900] TICK new=2/30 elap_min=25.8 ledger_n=134
+[2026-11-19T01:18:57+0900] TICK new=2/30 elap_min=26.2 ledger_n=134
+[2026-11-19T01:19:17+0900] TICK new=2/30 elap_min=26.5 ledger_n=134
+[2026-11-19T01:19:37+0900] TICK new=2/30 elap_min=26.8 ledger_n=134
+[2026-11-19T01:19:57+0900] TICK new=2/30 elap_min=27.2 ledger_n=134
+[2026-11-19T01:20:17+0900] TICK new=2/30 elap_min=27.5 ledger_n=134
+[2026-11-19T01:20:37+0900] TICK new=2/30 elap_min=27.8 ledger_n=134
+[2026-11-19T01:20:57+0900] TICK new=2/30 elap_min=28.2 ledger_n=134
+[2026-11-19T01:21:17+0900] TICK new=2/30 elap_min=28.5 ledger_n=134
+[2026-11-19T01:21:37+0900] TICK new=2/30 elap_min=28.8 ledger_n=134
+[2026-11-19T01:21:58+0900] TICK new=2/30 elap_min=29.2 ledger_n=134
+[2026-11-19T01:22:18+0900] TICK new=2/30 elap_min=29.5 ledger_n=134
+[2026-11-19T01:22:38+0900] TICK new=2/30 elap_min=29.8 ledger_n=134
+[2026-11-19T01:22:58+0900] TICK new=2/30 elap_min=30.2 ledger_n=134
+[2026-11-19T01:23:18+0900] TICK new=2/30 elap_min=30.5 ledger_n=134
+[2026-11-19T01:23:38+0900] TICK new=2/30 elap_min=30.8 ledger_n=134
+[2026-11-19T01:23:58+0900] TICK new=2/30 elap_min=31.2 ledger_n=134
+[2026-11-19T01:24:18+0900] TICK new=2/30 elap_min=31.5 ledger_n=134
+[2026-11-19T01:24:38+0900] TICK new=2/30 elap_min=31.9 ledger_n=134
+[2026-11-19T01:24:58+0900] TICK new=2/30 elap_min=32.2 ledger_n=134
+[2026-11-19T01:25:18+0900] TICK new=2/30 elap_min=32.5 ledger_n=134
+[2026-11-19T01:25:39+0900] TICK new=2/30 elap_min=32.9 ledger_n=134
+[2026-11-19T01:25:59+0900] TICK new=2/30 elap_min=33.2 ledger_n=134
+[2026-11-19T01:26:19+0900] TICK new=2/30 elap_min=33.5 ledger_n=134
+[2026-11-19T01:26:39+0900] TICK new=3/30 elap_min=33.9 ledger_n=135
+[2026-11-19T01:26:59+0900] TICK new=3/30 elap_min=34.2 ledger_n=135
+[2026-11-19T01:27:19+0900] TICK new=3/30 elap_min=34.5 ledger_n=135
+[2026-11-19T01:27:39+0900] TICK new=3/30 elap_min=34.9 ledger_n=135
+[2026-11-19T01:27:59+0900] TICK new=3/30 elap_min=35.2 ledger_n=135
+[2026-11-19T01:28:19+0900] TICK new=3/30 elap_min=35.5 ledger_n=135
+[2026-11-19T01:28:40+0900] TICK new=3/30 elap_min=35.9 ledger_n=135
+[2026-11-19T01:29:00+0900] TICK new=3/30 elap_min=36.2 ledger_n=135
+[2026-11-19T01:29:20+0900] TICK new=3/30 elap_min=36.5 ledger_n=135
+[2026-11-19T01:29:40+0900] TICK new=3/30 elap_min=36.9 ledger_n=135
+[2026-11-19T01:30:00+0900] TICK new=3/30 elap_min=37.2 ledger_n=135
+[2026-11-19T01:30:20+0900] TICK new=3/30 elap_min=37.6 ledger_n=135
+[2026-11-19T01:30:40+0900] TICK new=3/30 elap_min=37.9 ledger_n=135
+[2026-11-19T01:31:00+0900] TICK new=3/30 elap_min=38.2 ledger_n=135
+[2026-11-19T01:31:21+0900] TICK new=3/30 elap_min=38.6 ledger_n=135
+[2026-11-19T01:31:41+0900] TICK new=3/30 elap_min=38.9 ledger_n=135
+[2026-11-19T01:32:01+0900] TICK new=3/30 elap_min=39.2 ledger_n=135
+[2026-11-19T01:32:21+0900] TICK new=3/30 elap_min=39.6 ledger_n=135
+[2026-11-19T01:32:41+0900] TICK new=3/30 elap_min=39.9 ledger_n=135
+[2026-11-19T01:33:01+0900] TICK new=3/30 elap_min=40.2 ledger_n=135
+[2026-11-19T01:33:21+0900] TICK new=3/30 elap_min=40.6 ledger_n=135
+[2026-11-19T01:33:41+0900] TICK new=3/30 elap_min=40.9 ledger_n=135
+[2026-11-19T01:34:02+0900] TICK new=3/30 elap_min=41.2 ledger_n=135
+[2026-11-19T01:34:22+0900] TICK new=3/30 elap_min=41.6 ledger_n=135
+[2026-11-19T01:34:42+0900] TICK new=3/30 elap_min=41.9 ledger_n=135
+[2026-11-19T01:35:02+0900] TICK new=3/30 elap_min=42.3 ledger_n=135
+[2026-11-19T01:35:22+0900] TICK new=3/30 elap_min=42.6 ledger_n=135
+[2026-11-19T01:35:42+0900] TICK new=3/30 elap_min=42.9 ledger_n=135
+[2026-11-19T01:36:02+0900] TICK new=3/30 elap_min=43.3 ledger_n=135
+[2026-11-19T01:36:22+0900] TICK new=3/30 elap_min=43.6 ledger_n=135
+[2026-11-19T01:36:43+0900] TICK new=3/30 elap_min=43.9 ledger_n=135
+[2026-11-19T01:37:03+0900] TICK new=3/30 elap_min=44.3 ledger_n=135
+[2026-11-19T01:37:23+0900] TICK new=3/30 elap_min=44.6 ledger_n=135
+[2026-11-19T01:37:43+0900] TICK new=4/30 elap_min=44.9 ledger_n=136
+[2026-11-19T01:38:03+0900] TICK new=4/30 elap_min=45.3 ledger_n=136
+[2026-11-19T01:38:23+0900] TICK new=4/30 elap_min=45.6 ledger_n=136
+[2026-11-19T01:38:43+0900] TICK new=4/30 elap_min=45.9 ledger_n=136
+[2026-11-19T01:39:03+0900] TICK new=4/30 elap_min=46.3 ledger_n=136
+[2026-11-19T01:39:23+0900] TICK new=4/30 elap_min=46.6 ledger_n=136
+[2026-11-19T01:39:43+0900] TICK new=4/30 elap_min=46.9 ledger_n=136
+[2026-11-19T01:40:03+0900] TICK new=4/30 elap_min=47.3 ledger_n=136
+[2026-11-19T01:40:24+0900] TICK new=4/30 elap_min=47.6 ledger_n=136
+[2026-11-19T01:40:44+0900] TICK new=4/30 elap_min=47.9 ledger_n=136
+[2026-11-19T01:41:04+0900] TICK new=4/30 elap_min=48.3 ledger_n=136
+[2026-11-19T01:41:24+0900] TICK new=4/30 elap_min=48.6 ledger_n=136
+[2026-11-19T01:41:44+0900] TICK new=4/30 elap_min=49.0 ledger_n=136
+[2026-11-19T01:42:04+0900] TICK new=4/30 elap_min=49.3 ledger_n=136
+[2026-11-19T01:42:24+0900] TICK new=4/30 elap_min=49.6 ledger_n=136
+[2026-11-19T01:42:44+0900] TICK new=4/30 elap_min=50.0 ledger_n=136
+[2026-11-19T01:43:05+0900] TICK new=4/30 elap_min=50.3 ledger_n=136
+[2026-11-19T01:43:25+0900] TICK new=4/30 elap_min=50.6 ledger_n=136
+[2026-11-19T01:43:45+0900] TICK new=4/30 elap_min=51.0 ledger_n=136
+[2026-11-19T01:44:05+0900] TICK new=4/30 elap_min=51.3 ledger_n=136
+[2026-11-19T01:44:25+0900] TICK new=4/30 elap_min=51.6 ledger_n=136
+[2026-11-19T01:44:45+0900] TICK new=4/30 elap_min=52.0 ledger_n=136
+[2026-11-19T01:45:05+0900] TICK new=4/30 elap_min=52.3 ledger_n=136
+[2026-11-19T01:45:25+0900] TICK new=4/30 elap_min=52.6 ledger_n=136
+[2026-11-19T01:45:45+0900] TICK new=4/30 elap_min=53.0 ledger_n=136
+[2026-11-19T01:46:05+0900] TICK new=4/30 elap_min=53.3 ledger_n=136
+[2026-11-19T01:46:25+0900] TICK new=4/30 elap_min=53.6 ledger_n=136
+[2026-11-19T01:46:45+0900] TICK new=4/30 elap_min=54.0 ledger_n=136
+[2026-11-19T01:47:05+0900] TICK new=4/30 elap_min=54.3 ledger_n=136
+[2026-11-19T01:47:26+0900] TICK new=4/30 elap_min=54.6 ledger_n=136
+[2026-11-19T01:47:46+0900] TICK new=4/30 elap_min=55.0 ledger_n=136
+[2026-11-19T01:48:06+0900] TICK new=4/30 elap_min=55.3 ledger_n=136
+[2026-11-19T01:48:26+0900] TICK new=4/30 elap_min=55.6 ledger_n=136
+[2026-11-19T01:48:46+0900] TICK new=5/30 elap_min=56.0 ledger_n=137
+[2026-11-19T01:49:06+0900] TICK new=5/30 elap_min=56.3 ledger_n=137
+[2026-11-19T01:49:26+0900] TICK new=5/30 elap_min=56.6 ledger_n=137
+[2026-11-19T01:49:46+0900] TICK new=5/30 elap_min=57.0 ledger_n=137
+[2026-11-19T01:50:06+0900] TICK new=5/30 elap_min=57.3 ledger_n=137
+[2026-11-19T01:50:26+0900] TICK new=5/30 elap_min=57.7 ledger_n=137
+[2026-11-19T01:50:46+0900] TICK new=5/30 elap_min=58.0 ledger_n=137
+[2026-11-19T01:51:06+0900] TICK new=5/30 elap_min=58.3 ledger_n=137
+[2026-11-19T01:51:26+0900] TICK new=5/30 elap_min=58.7 ledger_n=137
+[2026-11-19T01:51:46+0900] TICK new=5/30 elap_min=59.0 ledger_n=137
+[2026-11-19T01:52:06+0900] TICK new=5/30 elap_min=59.3 ledger_n=137
+[2026-11-19T01:52:26+0900] TICK new=5/30 elap_min=59.7 ledger_n=137
+[2026-11-19T01:52:47+0900] TICK new=5/30 elap_min=60.0 ledger_n=137
+[2026-11-19T01:53:07+0900] TICK new=5/30 elap_min=60.3 ledger_n=137
+{
+  "ok": true,
+  "auto_tune": {
+    "action": "NEED_MORE_DATA",
+    "evaluate": {
+      "ok": true,
+      "n": 5,
+      "metrics": {
+        "window_start": "2026-11-19T01:10:17.286289+09:00",
+        "window_end": "2026-11-19T01:48:45.443883+09:00",
+        "live": {
+          "name": "LIVE",
+          "n": 5,
+          "wins": 1,
+          "losses": 4,
+          "flats": 0,
+          "win_rate_pct": 20.0,
+          "sum_bp": -8.1489,
+          "ev_bp": -1.6298,
+          "avg_win_bp": 3.3441,
+          "avg_loss_bp": -2.8733,
+          "payoff_ratio": 1.1639,
+          "mean_bp": -1.6298
+        },
+        "dry": {
+          "name": "DRY",
+          "n": 26,
+          "wins": 16,
+          "losses": 10,
+          "flats": 0,
+          "win_rate_pct": 61.5,
+          "sum_bp": 62.9154,
+          "ev_bp": 2.4198,
+          "avg_win_bp": 7.1497,
+          "avg_loss_bp": -5.148,
+          "payoff_ratio": 1.3888,
+          "mean_bp": 2.4198
+        },
+        "delta_payoff_ratio": -0.2249,
+        "delta_avg_win_bp": -3.8056,
+        "tp_cap_loss_bp": 0.0,
+        "sl_prot_slippage_bp": 0.6557,
+        "fee_and_cross_slip_bp": 0.6557,
+        "fee_bp_mean": 0.0,
+        "cross_slip_bp_mean": 0.6557,
+        "resting_small_loss_rate": 0.0,
+        "cancel_rate": null,
+        "px_src_rate": 0.0,
+        "exit_reason_counts": {
+          "hard_stop": 1,
+          "SL": 1,
+          "PROT_TIMEOUT_EXIT": 1,
+          "TP": 1,
+          "PROT_CAP_EXIT": 1
+        },
+        "win_loss_features": {
+          "n": 5,
+          "wins": 1,
+          "losses": 4,
+          "exit_reason_counts": {
+            "hard_stop": 1,
+            "SL": 1,
+            "PROT_TIMEOUT_EXIT": 1,
+            "TP": 1,
+            "PROT_CAP_EXIT": 1
+          },
+          "features": {
+            "wobi": {
+              "win_mean": 0.2385,
+              "loss_mean": -0.1418,
+              "loss_minus_win": -0.3803,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "ofi": {
+              "win_mean": -0.011,
+              "loss_mean": -0.01775,
+              "loss_minus_win": -0.00675,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "spread_bp": {
+              "win_mean": 2.5035,
+              "loss_mean": 2.113725,
+              "loss_minus_win": -0.389775,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "mid_mom_1s_bp": {
+              "win_mean": 0.2449,
+              "loss_mean": -1.93,
+              "loss_minus_win": -2.1749,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "mid_mom_4s_bp": {
+              "win_mean": 0.4873,
+              "loss_mean": -1.1643,
+              "loss_minus_win": -1.6516,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "tb_200ms": {
+              "win_mean": 0.0,
+              "loss_mean": 0.01775,
+              "loss_minus_win": 0.01775,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "ta_200ms": {
+              "win_mean": 0.0,
+              "loss_mean": 0.0005,
+              "loss_minus_win": 0.0005,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "touch_l1_size": {
+              "win_mean": 0.0,
+              "loss_mean": 0.0,
+              "loss_minus_win": 0.0,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "touch_opp_size": {
+              "win_mean": 0.0305,
+              "loss_mean": 0.0,
+              "loss_minus_win": -0.0305,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "cancel_velocity_10s": {
+              "win_mean": 1.574253,
+              "loss_mean": 1.699464,
+              "loss_minus_win": 0.125211,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "book_age_ms": {
+              "win_mean": 1.0,
+              "loss_mean": 2.25,
+              "loss_minus_win": 1.25,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "mfe_bp": {
+              "win_mean": 2.7743,
+              "loss_mean": 1.45605,
+              "loss_minus_win": -1.31825,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "mae_bp": {
+              "win_mean": 0.793,
+              "loss_mean": -2.83535,
+              "loss_minus_win": -3.62835,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "hold_sec": {
+              "win_mean": 4.9204,
+              "loss_mean": 11.7852,
+              "loss_minus_win": 6.8648,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "trigger_to_fill_slip_bp": {
+              "win_mean": 0.0,
+              "loss_mean": -1.1554,
+              "loss_minus_win": -1.1554,
+              "win_n": 1,
+              "loss_n": 4
+            }
+          },
+          "top_loss_feature_deltas": [
+            {
+              "feature": "hold_sec",
+              "win_mean": 4.9204,
+              "loss_mean": 11.7852,
+              "loss_minus_win": 6.8648,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "mae_bp",
+              "win_mean": 0.793,
+              "loss_mean": -2.83535,
+              "loss_minus_win": -3.62835,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "mid_mom_1s_bp",
+              "win_mean": 0.2449,
+              "loss_mean": -1.93,
+              "loss_minus_win": -2.1749,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "mid_mom_4s_bp",
+              "win_mean": 0.4873,
+              "loss_mean": -1.1643,
+              "loss_minus_win": -1.6516,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "mfe_bp",
+              "win_mean": 2.7743,
+              "loss_mean": 1.45605,
+              "loss_minus_win": -1.31825,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "book_age_ms",
+              "win_mean": 1.0,
+              "loss_mean": 2.25,
+              "loss_minus_win": 1.25,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "trigger_to_fill_slip_bp",
+              "win_mean": 0.0,
+              "loss_mean": -1.1554,
+              "loss_minus_win": -1.1554,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "spread_bp",
+              "win_mean": 2.5035,
+              "loss_mean": 2.113725,
+              "loss_minus_win": -0.389775,
+              "win_n": 1,
+              "loss_n": 4
+            }
+          ]
+        },
+        "trade_source": "/home/azureuser/gapcore-platform/logs/wobimm4x2-prot/trades_telemetry.jsonl"
+      }
+    },
+    "ledger": {
+      "ts_jst": "2026-11-19T01:53:07.453833+09:00",
+      "cycle_id": "GO_NATIVE_PLAN_A_SPREAD15_TP15",
+      "status": "NEED_MORE_DATA",
+      "metrics": {
+        "window_start": "2026-11-19T01:10:17.286289+09:00",
+        "window_end": "2026-11-19T01:48:45.443883+09:00",
+        "live": {
+          "name": "LIVE",
+          "n": 5,
+          "wins": 1,
+          "losses": 4,
+          "flats": 0,
+          "win_rate_pct": 20.0,
+          "sum_bp": -8.1489,
+          "ev_bp": -1.6298,
+          "avg_win_bp": 3.3441,
+          "avg_loss_bp": -2.8733,
+          "payoff_ratio": 1.1639,
+          "mean_bp": -1.6298
+        },
+        "dry": {
+          "name": "DRY",
+          "n": 26,
+          "wins": 16,
+          "losses": 10,
+          "flats": 0,
+          "win_rate_pct": 61.5,
+          "sum_bp": 62.9154,
+          "ev_bp": 2.4198,
+          "avg_win_bp": 7.1497,
+          "avg_loss_bp": -5.148,
+          "payoff_ratio": 1.3888,
+          "mean_bp": 2.4198
+        },
+        "delta_payoff_ratio": -0.2249,
+        "delta_avg_win_bp": -3.8056,
+        "tp_cap_loss_bp": 0.0,
+        "sl_prot_slippage_bp": 0.6557,
+        "fee_and_cross_slip_bp": 0.6557,
+        "fee_bp_mean": 0.0,
+        "cross_slip_bp_mean": 0.6557,
+        "resting_small_loss_rate": 0.0,
+        "cancel_rate": null,
+        "px_src_rate": 0.0,
+        "exit_reason_counts": {
+          "hard_stop": 1,
+          "SL": 1,
+          "PROT_TIMEOUT_EXIT": 1,
+          "TP": 1,
+          "PROT_CAP_EXIT": 1
+        },
+        "win_loss_features": {
+          "n": 5,
+          "wins": 1,
+          "losses": 4,
+          "exit_reason_counts": {
+            "hard_stop": 1,
+            "SL": 1,
+            "PROT_TIMEOUT_EXIT": 1,
+            "TP": 1,
+            "PROT_CAP_EXIT": 1
+          },
+          "features": {
+            "wobi": {
+              "win_mean": 0.2385,
+              "loss_mean": -0.1418,
+              "loss_minus_win": -0.3803,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "ofi": {
+              "win_mean": -0.011,
+              "loss_mean": -0.01775,
+              "loss_minus_win": -0.00675,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "spread_bp": {
+              "win_mean": 2.5035,
+              "loss_mean": 2.113725,
+              "loss_minus_win": -0.389775,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "mid_mom_1s_bp": {
+              "win_mean": 0.2449,
+              "loss_mean": -1.93,
+              "loss_minus_win": -2.1749,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "mid_mom_4s_bp": {
+              "win_mean": 0.4873,
+              "loss_mean": -1.1643,
+              "loss_minus_win": -1.6516,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "tb_200ms": {
+              "win_mean": 0.0,
+              "loss_mean": 0.01775,
+              "loss_minus_win": 0.01775,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "ta_200ms": {
+              "win_mean": 0.0,
+              "loss_mean": 0.0005,
+              "loss_minus_win": 0.0005,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "touch_l1_size": {
+              "win_mean": 0.0,
+              "loss_mean": 0.0,
+              "loss_minus_win": 0.0,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "touch_opp_size": {
+              "win_mean": 0.0305,
+              "loss_mean": 0.0,
+              "loss_minus_win": -0.0305,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "cancel_velocity_10s": {
+              "win_mean": 1.574253,
+              "loss_mean": 1.699464,
+              "loss_minus_win": 0.125211,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "book_age_ms": {
+              "win_mean": 1.0,
+              "loss_mean": 2.25,
+              "loss_minus_win": 1.25,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "mfe_bp": {
+              "win_mean": 2.7743,
+              "loss_mean": 1.45605,
+              "loss_minus_win": -1.31825,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "mae_bp": {
+              "win_mean": 0.793,
+              "loss_mean": -2.83535,
+              "loss_minus_win": -3.62835,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "hold_sec": {
+              "win_mean": 4.9204,
+              "loss_mean": 11.7852,
+              "loss_minus_win": 6.8648,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            "trigger_to_fill_slip_bp": {
+              "win_mean": 0.0,
+              "loss_mean": -1.1554,
+              "loss_minus_win": -1.1554,
+              "win_n": 1,
+              "loss_n": 4
+            }
+          },
+          "top_loss_feature_deltas": [
+            {
+              "feature": "hold_sec",
+              "win_mean": 4.9204,
+              "loss_mean": 11.7852,
+              "loss_minus_win": 6.8648,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "mae_bp",
+              "win_mean": 0.793,
+              "loss_mean": -2.83535,
+              "loss_minus_win": -3.62835,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "mid_mom_1s_bp",
+              "win_mean": 0.2449,
+              "loss_mean": -1.93,
+              "loss_minus_win": -2.1749,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "mid_mom_4s_bp",
+              "win_mean": 0.4873,
+              "loss_mean": -1.1643,
+              "loss_minus_win": -1.6516,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "mfe_bp",
+              "win_mean": 2.7743,
+              "loss_mean": 1.45605,
+              "loss_minus_win": -1.31825,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "book_age_ms",
+              "win_mean": 1.0,
+              "loss_mean": 2.25,
+              "loss_minus_win": 1.25,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "trigger_to_fill_slip_bp",
+              "win_mean": 0.0,
+              "loss_mean": -1.1554,
+              "loss_minus_win": -1.1554,
+              "win_n": 1,
+              "loss_n": 4
+            },
+            {
+              "feature": "spread_bp",
+              "win_mean": 2.5035,
+              "loss_mean": 2.113725,
+              "loss_minus_win": -0.389775,
+              "win_n": 1,
+              "loss_n": 4
+            }
+          ]
+        },
+        "trade_source": "/home/azureuser/gapcore-platform/logs/wobimm4x2-prot/trades_telemetry.jsonl"
+      },
+      "n": 5,
+      "min_n": 20,
+      "win_loss_features": {
+        "n": 5,
+        "wins": 1,
+        "losses": 4,
+        "exit_reason_counts": {
+          "hard_stop": 1,
+          "SL": 1,
+          "PROT_TIMEOUT_EXIT": 1,
+          "TP": 1,
+          "PROT_CAP_EXIT": 1
+        },
+        "features": {
+          "wobi": {
+            "win_mean": 0.2385,
+            "loss_mean": -0.1418,
+            "loss_minus_win": -0.3803,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "ofi": {
+            "win_mean": -0.011,
+            "loss_mean": -0.01775,
+            "loss_minus_win": -0.00675,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "spread_bp": {
+            "win_mean": 2.5035,
+            "loss_mean": 2.113725,
+            "loss_minus_win": -0.389775,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "mid_mom_1s_bp": {
+            "win_mean": 0.2449,
+            "loss_mean": -1.93,
+            "loss_minus_win": -2.1749,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "mid_mom_4s_bp": {
+            "win_mean": 0.4873,
+            "loss_mean": -1.1643,
+            "loss_minus_win": -1.6516,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "tb_200ms": {
+            "win_mean": 0.0,
+            "loss_mean": 0.01775,
+            "loss_minus_win": 0.01775,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "ta_200ms": {
+            "win_mean": 0.0,
+            "loss_mean": 0.0005,
+            "loss_minus_win": 0.0005,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "touch_l1_size": {
+            "win_mean": 0.0,
+            "loss_mean": 0.0,
+            "loss_minus_win": 0.0,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "touch_opp_size": {
+            "win_mean": 0.0305,
+            "loss_mean": 0.0,
+            "loss_minus_win": -0.0305,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "cancel_velocity_10s": {
+            "win_mean": 1.574253,
+            "loss_mean": 1.699464,
+            "loss_minus_win": 0.125211,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "book_age_ms": {
+            "win_mean": 1.0,
+            "loss_mean": 2.25,
+            "loss_minus_win": 1.25,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "mfe_bp": {
+            "win_mean": 2.7743,
+            "loss_mean": 1.45605,
+            "loss_minus_win": -1.31825,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "mae_bp": {
+            "win_mean": 0.793,
+            "loss_mean": -2.83535,
+            "loss_minus_win": -3.62835,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "hold_sec": {
+            "win_mean": 4.9204,
+            "loss_mean": 11.7852,
+            "loss_minus_win": 6.8648,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          "trigger_to_fill_slip_bp": {
+            "win_mean": 0.0,
+            "loss_mean": -1.1554,
+            "loss_minus_win": -1.1554,
+            "win_n": 1,
+            "loss_n": 4
+          }
+        },
+        "top_loss_feature_deltas": [
+          {
+            "feature": "hold_sec",
+            "win_mean": 4.9204,
+            "loss_mean": 11.7852,
+            "loss_minus_win": 6.8648,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          {
+            "feature": "mae_bp",
+            "win_mean": 0.793,
+            "loss_mean": -2.83535,
+            "loss_minus_win": -3.62835,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          {
+            "feature": "mid_mom_1s_bp",
+            "win_mean": 0.2449,
+            "loss_mean": -1.93,
+            "loss_minus_win": -2.1749,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          {
+            "feature": "mid_mom_4s_bp",
+            "win_mean": 0.4873,
+            "loss_mean": -1.1643,
+            "loss_minus_win": -1.6516,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          {
+            "feature": "mfe_bp",
+            "win_mean": 2.7743,
+            "loss_mean": 1.45605,
+            "loss_minus_win": -1.31825,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          {
+            "feature": "book_age_ms",
+            "win_mean": 1.0,
+            "loss_mean": 2.25,
+            "loss_minus_win": 1.25,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          {
+            "feature": "trigger_to_fill_slip_bp",
+            "win_mean": 0.0,
+            "loss_mean": -1.1554,
+            "loss_minus_win": -1.1554,
+            "win_n": 1,
+            "loss_n": 4
+          },
+          {
+            "feature": "spread_bp",
+            "win_mean": 2.5035,
+            "loss_mean": 2.113725,
+            "loss_minus_win": -0.389775,
+            "win_n": 1,
+            "loss_n": 4
+          }
+        ]
+      }
+    }
+  }
+}
+STDOUT_SHA256_8=ce484725
+DISCORD_NOTIFY status=204 action=NEED_MORE_DATA
+[2026-11-19T01:53:07+0900] DISCORD_NOTIFY status=204 action=NEED_MORE_DATA
+[2026-11-19T01:53:07+0900] WINDOW_CONTINUE base_n=137 action=NEED_MORE_DATA consec_worsen=1
+[2026-11-19T01:53:27+0900] TICK new=1/30 elap_min=0.3 ledger_n=138
+[2026-11-19T01:53:48+0900] TICK new=1/30 elap_min=0.7 ledger_n=138
+[2026-11-19T01:54:08+0900] TICK new=1/30 elap_min=1.0 ledger_n=138
+[2026-11-19T01:54:28+0900] TICK new=1/30 elap_min=1.3 ledger_n=138
+[2026-11-19T01:54:48+0900] TICK new=1/30 elap_min=1.7 ledger_n=138
+[2026-11-19T01:55:08+0900] TICK new=1/30 elap_min=2.0 ledger_n=138
+[2026-11-19T01:55:28+0900] TICK new=1/30 elap_min=2.3 ledger_n=138
+[2026-11-19T01:55:48+0900] TICK new=2/30 elap_min=2.7 ledger_n=139
+[2026-11-19T01:56:08+0900] TICK new=2/30 elap_min=3.0 ledger_n=139
+[2026-11-19T01:56:28+0900] TICK new=2/30 elap_min=3.3 ledger_n=139
+[2026-11-19T01:56:48+0900] TICK new=2/30 elap_min=3.7 ledger_n=139
+[2026-11-19T01:57:08+0900] TICK new=2/30 elap_min=4.0 ledger_n=139
+[2026-11-19T01:57:29+0900] TICK new=2/30 elap_min=4.4 ledger_n=139
+[2026-11-19T01:57:49+0900] TICK new=2/30 elap_min=4.7 ledger_n=139
+[2026-11-19T01:58:09+0900] TICK new=2/30 elap_min=5.0 ledger_n=139
+[2026-11-19T01:58:29+0900] TICK new=2/30 elap_min=5.4 ledger_n=139
+[2026-11-19T01:58:49+0900] TICK new=2/30 elap_min=5.7 ledger_n=139
+[2026-11-19T01:59:09+0900] TICK new=2/30 elap_min=6.0 ledger_n=139
+[2026-11-19T01:59:29+0900] TICK new=2/30 elap_min=6.4 ledger_n=139
+[2026-11-19T01:59:49+0900] TICK new=3/30 elap_min=6.7 ledger_n=140
+[2026-11-19T02:00:10+0900] TICK new=3/30 elap_min=7.0 ledger_n=140
+[2026-11-19T02:00:30+0900] TICK new=3/30 elap_min=7.4 ledger_n=140
+[2026-11-19T02:00:50+0900] TICK new=3/30 elap_min=7.7 ledger_n=140
+[2026-11-19T02:01:10+0900] TICK new=3/30 elap_min=8.0 ledger_n=140
+[2026-11-19T02:01:30+0900] TICK new=3/30 elap_min=8.4 ledger_n=140
+[2026-11-19T02:01:50+0900] TICK new=3/30 elap_min=8.7 ledger_n=140
+[2026-11-19T02:02:10+0900] TICK new=3/30 elap_min=9.1 ledger_n=140
+[2026-11-19T02:02:31+0900] TICK new=3/30 elap_min=9.4 ledger_n=140
+[2026-11-19T02:02:51+0900] TICK new=3/30 elap_min=9.7 ledger_n=140
+[2026-11-19T02:03:11+0900] TICK new=3/30 elap_min=10.1 ledger_n=140
+[2026-11-19T02:03:31+0900] TICK new=3/30 elap_min=10.4 ledger_n=140
+[2026-11-19T02:03:51+0900] TICK new=3/30 elap_min=10.7 ledger_n=140
+[2026-11-19T02:04:11+0900] TICK new=4/30 elap_min=11.1 ledger_n=141
+[2026-11-19T02:04:31+0900] TICK new=5/30 elap_min=11.4 ledger_n=142
+[2026-11-19T02:04:51+0900] TICK new=5/30 elap_min=11.7 ledger_n=142
+[2026-11-19T02:05:11+0900] TICK new=6/30 elap_min=12.1 ledger_n=143
+[2026-11-19T02:05:32+0900] TICK new=6/30 elap_min=12.4 ledger_n=143
+[2026-11-19T02:05:52+0900] TICK new=6/30 elap_min=12.7 ledger_n=143
+[2026-11-19T02:06:12+0900] TICK new=6/30 elap_min=13.1 ledger_n=143
+[2026-11-19T02:06:32+0900] TICK new=6/30 elap_min=13.4 ledger_n=143
+[2026-11-19T02:06:52+0900] TICK new=6/30 elap_min=13.7 ledger_n=143
+[2026-11-19T02:07:12+0900] TICK new=6/30 elap_min=14.1 ledger_n=143
+[2026-11-19T02:07:32+0900] TICK new=6/30 elap_min=14.4 ledger_n=143
+[2026-11-19T02:07:52+0900] TICK new=6/30 elap_min=14.7 ledger_n=143
+[2026-11-19T02:08:12+0900] TICK new=6/30 elap_min=15.1 ledger_n=143
+[2026-11-19T02:08:33+0900] TICK new=6/30 elap_min=15.4 ledger_n=143
+[2026-11-19T02:08:53+0900] TICK new=6/30 elap_min=15.8 ledger_n=143
+[2026-11-19T02:09:13+0900] TICK new=6/30 elap_min=16.1 ledger_n=143
+[2026-11-19T02:09:33+0900] TICK new=6/30 elap_min=16.4 ledger_n=143
+[2026-11-19T02:09:53+0900] TICK new=6/30 elap_min=16.8 ledger_n=143
+[2026-11-19T02:10:13+0900] TICK new=7/30 elap_min=17.1 ledger_n=144
+[2026-11-19T02:10:33+0900] TICK new=7/30 elap_min=17.4 ledger_n=144
+[2026-11-19T02:10:53+0900] TICK new=7/30 elap_min=17.8 ledger_n=144
+[2026-11-19T02:11:14+0900] TICK new=7/30 elap_min=18.1 ledger_n=144
+[2026-11-19T02:11:34+0900] TICK new=7/30 elap_min=18.4 ledger_n=144
+[2026-11-19T02:11:54+0900] TICK new=7/30 elap_min=18.8 ledger_n=144
+[2026-11-19T02:12:14+0900] TICK new=8/30 elap_min=19.1 ledger_n=145
+[2026-11-19T02:12:34+0900] TICK new=8/30 elap_min=19.4 ledger_n=145
+[2026-11-19T02:12:54+0900] TICK new=8/30 elap_min=19.8 ledger_n=145
+[2026-11-19T02:13:14+0900] TICK new=9/30 elap_min=20.1 ledger_n=146
+[2026-11-19T02:13:35+0900] TICK new=9/30 elap_min=20.5 ledger_n=146
+[2026-11-19T02:13:55+0900] TICK new=9/30 elap_min=20.8 ledger_n=146
+[2026-11-19T02:14:15+0900] TICK new=9/30 elap_min=21.1 ledger_n=146
+[2026-11-19T02:14:35+0900] TICK new=9/30 elap_min=21.5 ledger_n=146
+[2026-11-19T02:14:55+0900] TICK new=9/30 elap_min=21.8 ledger_n=146
+[2026-11-19T02:15:15+0900] TICK new=10/30 elap_min=22.1 ledger_n=147
+[2026-11-19T02:15:36+0900] TICK new=10/30 elap_min=22.5 ledger_n=147
+[2026-11-19T02:15:56+0900] TICK new=10/30 elap_min=22.8 ledger_n=147
+[2026-11-19T02:16:16+0900] TICK new=10/30 elap_min=23.1 ledger_n=147
+[2026-11-19T02:16:36+0900] TICK new=10/30 elap_min=23.5 ledger_n=147
+[2026-11-19T02:16:56+0900] TICK new=10/30 elap_min=23.8 ledger_n=147
+[2026-11-19T02:17:16+0900] TICK new=10/30 elap_min=24.1 ledger_n=147
+[2026-11-19T02:17:36+0900] TICK new=10/30 elap_min=24.5 ledger_n=147
+[2026-11-19T02:17:56+0900] TICK new=10/30 elap_min=24.8 ledger_n=147
+[2026-11-19T02:18:16+0900] TICK new=10/30 elap_min=25.1 ledger_n=147
+[2026-11-19T02:18:36+0900] TICK new=10/30 elap_min=25.5 ledger_n=147
+[2026-11-19T02:18:57+0900] TICK new=10/30 elap_min=25.8 ledger_n=147
+[2026-11-19T02:19:17+0900] TICK new=11/30 elap_min=26.2 ledger_n=148
+[2026-11-19T02:19:37+0900] TICK new=11/30 elap_min=26.5 ledger_n=148
+[2026-11-19T02:19:57+0900] TICK new=11/30 elap_min=26.8 ledger_n=148
+[2026-11-19T02:20:17+0900] TICK new=11/30 elap_min=27.2 ledger_n=148
+[2026-11-19T02:20:37+0900] TICK new=11/30 elap_min=27.5 ledger_n=148
+[2026-11-19T02:20:57+0900] TICK new=11/30 elap_min=27.8 ledger_n=148
+[2026-11-19T02:21:18+0900] TICK new=12/30 elap_min=28.2 ledger_n=149
+[2026-11-19T02:21:38+0900] TICK new=12/30 elap_min=28.5 ledger_n=149
+[2026-11-19T02:21:58+0900] TICK new=12/30 elap_min=28.8 ledger_n=149
+[2026-11-19T02:22:18+0900] TICK new=12/30 elap_min=29.2 ledger_n=149
+[2026-11-19T02:22:38+0900] TICK new=12/30 elap_min=29.5 ledger_n=149
+[2026-11-19T02:22:58+0900] TICK new=12/30 elap_min=29.8 ledger_n=149
+[2026-11-19T02:23:18+0900] TICK new=12/30 elap_min=30.2 ledger_n=149
+[2026-11-19T02:23:38+0900] TICK new=12/30 elap_min=30.5 ledger_n=149
+[2026-11-19T02:23:58+0900] TICK new=12/30 elap_min=30.8 ledger_n=149
+[2026-11-19T02:24:18+0900] TICK new=12/30 elap_min=31.2 ledger_n=149
+[2026-11-19T02:24:38+0900] TICK new=12/30 elap_min=31.5 ledger_n=149
+[2026-11-19T02:24:58+0900] TICK new=12/30 elap_min=31.8 ledger_n=149
+[2026-11-19T02:25:18+0900] TICK new=12/30 elap_min=32.2 ledger_n=149
+[2026-11-19T02:25:39+0900] TICK new=12/30 elap_min=32.5 ledger_n=149
+[2026-11-19T02:25:59+0900] TICK new=12/30 elap_min=32.9 ledger_n=149
+[2026-11-19T02:26:19+0900] TICK new=12/30 elap_min=33.2 ledger_n=149
+[2026-11-19T02:26:39+0900] TICK new=12/30 elap_min=33.5 ledger_n=149
+[2026-11-19T02:26:59+0900] TICK new=12/30 elap_min=33.9 ledger_n=149
+[2026-11-19T02:27:19+0900] TICK new=12/30 elap_min=34.2 ledger_n=149
+[2026-11-19T02:27:39+0900] TICK new=12/30 elap_min=34.5 ledger_n=149
+[2026-11-19T02:27:59+0900] TICK new=12/30 elap_min=34.9 ledger_n=149
+[2026-11-19T02:28:19+0900] TICK new=12/30 elap_min=35.2 ledger_n=149
+[2026-11-19T02:28:39+0900] TICK new=12/30 elap_min=35.5 ledger_n=149
+[2026-11-19T02:28:59+0900] TICK new=12/30 elap_min=35.9 ledger_n=149
+[2026-11-19T02:29:19+0900] TICK new=12/30 elap_min=36.2 ledger_n=149
+[2026-11-19T02:29:40+0900] TICK new=12/30 elap_min=36.5 ledger_n=149
+[2026-11-19T02:30:00+0900] TICK new=12/30 elap_min=36.9 ledger_n=149
+[2026-11-19T02:30:20+0900] TICK new=12/30 elap_min=37.2 ledger_n=149
+[2026-11-19T02:30:41+0900] TICK new=12/30 elap_min=37.6 ledger_n=149
+[2026-11-19T02:31:01+0900] TICK new=12/30 elap_min=37.9 ledger_n=149
+[2026-11-19T02:31:21+0900] TICK new=12/30 elap_min=38.2 ledger_n=149
+[2026-11-19T02:31:41+0900] TICK new=12/30 elap_min=38.6 ledger_n=149
+[2026-11-19T02:32:01+0900] TICK new=12/30 elap_min=38.9 ledger_n=149
+[2026-11-19T02:32:21+0900] TICK new=12/30 elap_min=39.2 ledger_n=149
+[2026-11-19T02:32:41+0900] TICK new=12/30 elap_min=39.6 ledger_n=149
+[2026-11-19T02:33:01+0900] TICK new=12/30 elap_min=39.9 ledger_n=149
+[2026-11-19T02:33:21+0900] TICK new=12/30 elap_min=40.2 ledger_n=149
+[2026-11-19T02:33:41+0900] TICK new=12/30 elap_min=40.6 ledger_n=149
+[2026-11-19T02:34:02+0900] TICK new=12/30 elap_min=40.9 ledger_n=149
+[2026-11-19T02:34:22+0900] TICK new=12/30 elap_min=41.2 ledger_n=149
+[2026-11-19T02:34:42+0900] TICK new=12/30 elap_min=41.6 ledger_n=149
+[2026-11-19T02:35:02+0900] TICK new=12/30 elap_min=41.9 ledger_n=149
+[2026-11-19T02:35:22+0900] TICK new=12/30 elap_min=42.2 ledger_n=149
+[2026-11-19T02:35:42+0900] TICK new=12/30 elap_min=42.6 ledger_n=149
+[2026-11-19T02:36:02+0900] TICK new=12/30 elap_min=42.9 ledger_n=149
+[2026-11-19T02:36:22+0900] TICK new=12/30 elap_min=43.2 ledger_n=149
+[2026-11-19T02:36:42+0900] TICK new=12/30 elap_min=43.6 ledger_n=149
+[2026-11-19T02:37:02+0900] TICK new=12/30 elap_min=43.9 ledger_n=149
+[2026-11-19T02:37:22+0900] TICK new=12/30 elap_min=44.2 ledger_n=149
+[2026-11-19T02:37:42+0900] TICK new=12/30 elap_min=44.6 ledger_n=149
+[2026-11-19T02:38:02+0900] TICK new=12/30 elap_min=44.9 ledger_n=149
+[2026-11-19T02:38:22+0900] TICK new=12/30 elap_min=45.3 ledger_n=149
+[2026-11-19T02:38:43+0900] TICK new=12/30 elap_min=45.6 ledger_n=149
+[2026-11-19T02:39:03+0900] TICK new=12/30 elap_min=45.9 ledger_n=149
+[2026-11-19T02:39:23+0900] TICK new=12/30 elap_min=46.3 ledger_n=149
+[2026-11-19T02:39:43+0900] TICK new=12/30 elap_min=46.6 ledger_n=149
+[2026-11-19T02:40:03+0900] TICK new=12/30 elap_min=46.9 ledger_n=149
+[2026-11-19T02:40:23+0900] TICK new=12/30 elap_min=47.3 ledger_n=149
+[2026-11-19T02:40:43+0900] TICK new=12/30 elap_min=47.6 ledger_n=149
+[2026-11-19T02:41:03+0900] TICK new=12/30 elap_min=47.9 ledger_n=149
+[2026-11-19T02:41:23+0900] TICK new=12/30 elap_min=48.3 ledger_n=149
+[2026-11-19T02:41:43+0900] TICK new=12/30 elap_min=48.6 ledger_n=149
+[2026-11-19T02:42:03+0900] TICK new=12/30 elap_min=48.9 ledger_n=149
+[2026-11-19T02:42:24+0900] TICK new=12/30 elap_min=49.3 ledger_n=149
+[2026-11-19T02:42:45+0900] TICK new=12/30 elap_min=49.6 ledger_n=149
+[2026-11-19T02:43:05+0900] TICK new=12/30 elap_min=50.0 ledger_n=149
+[2026-11-19T02:43:25+0900] TICK new=12/30 elap_min=50.3 ledger_n=149
+[2026-11-19T02:43:45+0900] TICK new=12/30 elap_min=50.6 ledger_n=149
+[2026-11-19T02:44:05+0900] TICK new=12/30 elap_min=51.0 ledger_n=149
+[2026-11-19T02:44:25+0900] TICK new=12/30 elap_min=51.3 ledger_n=149
+[2026-11-19T02:44:45+0900] TICK new=12/30 elap_min=51.6 ledger_n=149
+[2026-11-19T02:45:05+0900] TICK new=12/30 elap_min=52.0 ledger_n=149
+[2026-11-19T02:45:25+0900] TICK new=12/30 elap_min=52.3 ledger_n=149
+[2026-11-19T02:45:45+0900] TICK new=12/30 elap_min=52.6 ledger_n=149
+[2026-11-19T02:46:06+0900] TICK new=12/30 elap_min=53.0 ledger_n=149
+[2026-11-19T02:46:26+0900] TICK new=12/30 elap_min=53.3 ledger_n=149
+[2026-11-19T02:46:46+0900] TICK new=12/30 elap_min=53.6 ledger_n=149
+[2026-11-19T02:47:06+0900] TICK new=12/30 elap_min=54.0 ledger_n=149
+[2026-11-19T02:47:26+0900] TICK new=12/30 elap_min=54.3 ledger_n=149
+[2026-11-19T02:47:46+0900] TICK new=12/30 elap_min=54.6 ledger_n=149
+[2026-11-19T02:48:06+0900] TICK new=12/30 elap_min=55.0 ledger_n=149
+[2026-11-19T02:48:26+0900] TICK new=12/30 elap_min=55.3 ledger_n=149
+[2026-11-19T02:48:47+0900] TICK new=12/30 elap_min=55.7 ledger_n=149
+[2026-11-19T02:49:07+0900] TICK new=13/30 elap_min=56.0 ledger_n=150
+[2026-11-19T02:49:27+0900] TICK new=13/30 elap_min=56.3 ledger_n=150
+[2026-11-19T02:49:47+0900] TICK new=13/30 elap_min=56.7 ledger_n=150
+[2026-11-19T02:50:07+0900] TICK new=13/30 elap_min=57.0 ledger_n=150
+[2026-11-19T02:50:27+0900] TICK new=13/30 elap_min=57.3 ledger_n=150
+[2026-11-19T02:50:48+0900] TICK new=13/30 elap_min=57.7 ledger_n=150
+[2026-11-19T02:51:08+0900] TICK new=14/30 elap_min=58.0 ledger_n=151
+[2026-11-19T02:51:28+0900] TICK new=14/30 elap_min=58.3 ledger_n=151
+[2026-11-19T02:51:48+0900] TICK new=14/30 elap_min=58.7 ledger_n=151
+[2026-11-19T02:52:08+0900] TICK new=14/30 elap_min=59.0 ledger_n=151
+[2026-11-19T02:52:28+0900] TICK new=14/30 elap_min=59.3 ledger_n=151
+[2026-11-19T02:52:48+0900] TICK new=14/30 elap_min=59.7 ledger_n=151
+[2026-11-19T02:53:08+0900] TICK new=14/30 elap_min=60.0 ledger_n=151
+{
+  "ok": true,
+  "auto_tune": {
+    "action": "NEED_MORE_DATA",
+    "evaluate": {
+      "ok": true,
+      "n": 14,
+      "metrics": {
+        "window_start": "2026-11-19T01:53:19.298526+09:00",
+        "window_end": "2026-11-19T02:50:48.671911+09:00",
+        "live": {
+          "name": "LIVE",
+          "n": 14,
+          "wins": 6,
+          "losses": 8,
+          "flats": 0,
+          "win_rate_pct": 42.9,
+          "sum_bp": -20.2202,
+          "ev_bp": -1.4443,
+          "avg_win_bp": 2.798,
+          "avg_loss_bp": -4.626,
+          "payoff_ratio": 0.6048,
+          "mean_bp": -1.4443
+        },
+        "dry": {
+          "name": "DRY",
+          "n": 26,
+          "wins": 15,
+          "losses": 11,
+          "flats": 0,
+          "win_rate_pct": 57.7,
+          "sum_bp": 62.4283,
+          "ev_bp": 2.4011,
+          "avg_win_bp": 8.2438,
+          "avg_loss_bp": -5.5662,
+          "payoff_ratio": 1.481,
+          "mean_bp": 2.4011
+        },
+        "delta_payoff_ratio": -0.8762,
+        "delta_avg_win_bp": -5.4458,
+        "tp_cap_loss_bp": 0.0,
+        "sl_prot_slippage_bp": -0.0664,
+        "fee_and_cross_slip_bp": -0.0664,
+        "fee_bp_mean": 0.0,
+        "cross_slip_bp_mean": -0.0664,
+        "resting_small_loss_rate": 0.0,
+        "cancel_rate": null,
+        "px_src_rate": 0.0,
+        "exit_reason_counts": {
+          "TP": 4,
+          "hard_stop": 4,
+          "SL": 3,
+          "HOLD": 1,
+          "PROT_CAP_EXIT": 1,
+          "PROT_RESTING_LOCK": 1
+        },
+        "win_loss_features": {
+          "n": 14,
+          "wins": 6,
+          "losses": 8,
+          "exit_reason_counts": {
+            "TP": 4,
+            "hard_stop": 4,
+            "SL": 3,
+            "HOLD": 1,
+            "PROT_CAP_EXIT": 1,
+            "PROT_RESTING_LOCK": 1
+          },
+          "features": {
+            "wobi": {
+              "win_mean": -0.088767,
+              "loss_mean": 0.00955,
+              "loss_minus_win": 0.098317,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "ofi": {
+              "win_mean": -0.021667,
+              "loss_mean": 0.188375,
+              "loss_minus_win": 0.210042,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "spread_bp": {
+              "win_mean": 2.593283,
+              "loss_mean": 1.767375,
+              "loss_minus_win": -0.825908,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "mid_mom_1s_bp": {
+              "win_mean": 0.88485,
+              "loss_mean": 0.63895,
+              "loss_minus_win": -0.2459,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "mid_mom_4s_bp": {
+              "win_mean": 1.311883,
+              "loss_mean": 0.397725,
+              "loss_minus_win": -0.914158,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "tb_200ms": {
+              "win_mean": 0.005167,
+              "loss_mean": 0.009088,
+              "loss_minus_win": 0.003921,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "ta_200ms": {
+              "win_mean": 0.006334,
+              "loss_mean": 0.000125,
+              "loss_minus_win": -0.006209,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "touch_l1_size": {
+              "win_mean": 0.009367,
+              "loss_mean": 0.012874,
+              "loss_minus_win": 0.003507,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "touch_opp_size": {
+              "win_mean": 0.028966,
+              "loss_mean": 0.019699,
+              "loss_minus_win": -0.009267,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "cancel_velocity_10s": {
+              "win_mean": 1.223632,
+              "loss_mean": 1.240312,
+              "loss_minus_win": 0.01668,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "book_age_ms": {
+              "win_mean": 0.666667,
+              "loss_mean": 0.625,
+              "loss_minus_win": -0.041667,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "mfe_bp": {
+              "win_mean": 2.038067,
+              "loss_mean": 0.599587,
+              "loss_minus_win": -1.438479,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "mae_bp": {
+              "win_mean": -0.29755,
+              "loss_mean": -3.270825,
+              "loss_minus_win": -2.973275,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "hold_sec": {
+              "win_mean": 8.605633,
+              "loss_mean": 6.969387,
+              "loss_minus_win": -1.636246,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "trigger_to_fill_slip_bp": {
+              "win_mean": -0.000167,
+              "loss_mean": -0.171875,
+              "loss_minus_win": -0.171708,
+              "win_n": 6,
+              "loss_n": 8
+            }
+          },
+          "top_loss_feature_deltas": [
+            {
+              "feature": "mae_bp",
+              "win_mean": -0.29755,
+              "loss_mean": -3.270825,
+              "loss_minus_win": -2.973275,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "hold_sec",
+              "win_mean": 8.605633,
+              "loss_mean": 6.969387,
+              "loss_minus_win": -1.636246,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "mfe_bp",
+              "win_mean": 2.038067,
+              "loss_mean": 0.599587,
+              "loss_minus_win": -1.438479,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "mid_mom_4s_bp",
+              "win_mean": 1.311883,
+              "loss_mean": 0.397725,
+              "loss_minus_win": -0.914158,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "spread_bp",
+              "win_mean": 2.593283,
+              "loss_mean": 1.767375,
+              "loss_minus_win": -0.825908,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "mid_mom_1s_bp",
+              "win_mean": 0.88485,
+              "loss_mean": 0.63895,
+              "loss_minus_win": -0.2459,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "ofi",
+              "win_mean": -0.021667,
+              "loss_mean": 0.188375,
+              "loss_minus_win": 0.210042,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "trigger_to_fill_slip_bp",
+              "win_mean": -0.000167,
+              "loss_mean": -0.171875,
+              "loss_minus_win": -0.171708,
+              "win_n": 6,
+              "loss_n": 8
+            }
+          ]
+        },
+        "trade_source": "/home/azureuser/gapcore-platform/logs/wobimm4x2-prot/trades_telemetry.jsonl"
+      }
+    },
+    "ledger": {
+      "ts_jst": "2026-11-19T02:53:09.110727+09:00",
+      "cycle_id": "GO_NATIVE_PLAN_A_SPREAD15_TP15",
+      "status": "NEED_MORE_DATA",
+      "metrics": {
+        "window_start": "2026-11-19T01:53:19.298526+09:00",
+        "window_end": "2026-11-19T02:50:48.671911+09:00",
+        "live": {
+          "name": "LIVE",
+          "n": 14,
+          "wins": 6,
+          "losses": 8,
+          "flats": 0,
+          "win_rate_pct": 42.9,
+          "sum_bp": -20.2202,
+          "ev_bp": -1.4443,
+          "avg_win_bp": 2.798,
+          "avg_loss_bp": -4.626,
+          "payoff_ratio": 0.6048,
+          "mean_bp": -1.4443
+        },
+        "dry": {
+          "name": "DRY",
+          "n": 26,
+          "wins": 15,
+          "losses": 11,
+          "flats": 0,
+          "win_rate_pct": 57.7,
+          "sum_bp": 62.4283,
+          "ev_bp": 2.4011,
+          "avg_win_bp": 8.2438,
+          "avg_loss_bp": -5.5662,
+          "payoff_ratio": 1.481,
+          "mean_bp": 2.4011
+        },
+        "delta_payoff_ratio": -0.8762,
+        "delta_avg_win_bp": -5.4458,
+        "tp_cap_loss_bp": 0.0,
+        "sl_prot_slippage_bp": -0.0664,
+        "fee_and_cross_slip_bp": -0.0664,
+        "fee_bp_mean": 0.0,
+        "cross_slip_bp_mean": -0.0664,
+        "resting_small_loss_rate": 0.0,
+        "cancel_rate": null,
+        "px_src_rate": 0.0,
+        "exit_reason_counts": {
+          "TP": 4,
+          "hard_stop": 4,
+          "SL": 3,
+          "HOLD": 1,
+          "PROT_CAP_EXIT": 1,
+          "PROT_RESTING_LOCK": 1
+        },
+        "win_loss_features": {
+          "n": 14,
+          "wins": 6,
+          "losses": 8,
+          "exit_reason_counts": {
+            "TP": 4,
+            "hard_stop": 4,
+            "SL": 3,
+            "HOLD": 1,
+            "PROT_CAP_EXIT": 1,
+            "PROT_RESTING_LOCK": 1
+          },
+          "features": {
+            "wobi": {
+              "win_mean": -0.088767,
+              "loss_mean": 0.00955,
+              "loss_minus_win": 0.098317,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "ofi": {
+              "win_mean": -0.021667,
+              "loss_mean": 0.188375,
+              "loss_minus_win": 0.210042,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "spread_bp": {
+              "win_mean": 2.593283,
+              "loss_mean": 1.767375,
+              "loss_minus_win": -0.825908,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "mid_mom_1s_bp": {
+              "win_mean": 0.88485,
+              "loss_mean": 0.63895,
+              "loss_minus_win": -0.2459,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "mid_mom_4s_bp": {
+              "win_mean": 1.311883,
+              "loss_mean": 0.397725,
+              "loss_minus_win": -0.914158,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "tb_200ms": {
+              "win_mean": 0.005167,
+              "loss_mean": 0.009088,
+              "loss_minus_win": 0.003921,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "ta_200ms": {
+              "win_mean": 0.006334,
+              "loss_mean": 0.000125,
+              "loss_minus_win": -0.006209,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "touch_l1_size": {
+              "win_mean": 0.009367,
+              "loss_mean": 0.012874,
+              "loss_minus_win": 0.003507,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "touch_opp_size": {
+              "win_mean": 0.028966,
+              "loss_mean": 0.019699,
+              "loss_minus_win": -0.009267,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "cancel_velocity_10s": {
+              "win_mean": 1.223632,
+              "loss_mean": 1.240312,
+              "loss_minus_win": 0.01668,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "book_age_ms": {
+              "win_mean": 0.666667,
+              "loss_mean": 0.625,
+              "loss_minus_win": -0.041667,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "mfe_bp": {
+              "win_mean": 2.038067,
+              "loss_mean": 0.599587,
+              "loss_minus_win": -1.438479,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "mae_bp": {
+              "win_mean": -0.29755,
+              "loss_mean": -3.270825,
+              "loss_minus_win": -2.973275,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "hold_sec": {
+              "win_mean": 8.605633,
+              "loss_mean": 6.969387,
+              "loss_minus_win": -1.636246,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            "trigger_to_fill_slip_bp": {
+              "win_mean": -0.000167,
+              "loss_mean": -0.171875,
+              "loss_minus_win": -0.171708,
+              "win_n": 6,
+              "loss_n": 8
+            }
+          },
+          "top_loss_feature_deltas": [
+            {
+              "feature": "mae_bp",
+              "win_mean": -0.29755,
+              "loss_mean": -3.270825,
+              "loss_minus_win": -2.973275,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "hold_sec",
+              "win_mean": 8.605633,
+              "loss_mean": 6.969387,
+              "loss_minus_win": -1.636246,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "mfe_bp",
+              "win_mean": 2.038067,
+              "loss_mean": 0.599587,
+              "loss_minus_win": -1.438479,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "mid_mom_4s_bp",
+              "win_mean": 1.311883,
+              "loss_mean": 0.397725,
+              "loss_minus_win": -0.914158,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "spread_bp",
+              "win_mean": 2.593283,
+              "loss_mean": 1.767375,
+              "loss_minus_win": -0.825908,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "mid_mom_1s_bp",
+              "win_mean": 0.88485,
+              "loss_mean": 0.63895,
+              "loss_minus_win": -0.2459,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "ofi",
+              "win_mean": -0.021667,
+              "loss_mean": 0.188375,
+              "loss_minus_win": 0.210042,
+              "win_n": 6,
+              "loss_n": 8
+            },
+            {
+              "feature": "trigger_to_fill_slip_bp",
+              "win_mean": -0.000167,
+              "loss_mean": -0.171875,
+              "loss_minus_win": -0.171708,
+              "win_n": 6,
+              "loss_n": 8
+            }
+          ]
+        },
+        "trade_source": "/home/azureuser/gapcore-platform/logs/wobimm4x2-prot/trades_telemetry.jsonl"
+      },
+      "n": 14,
+      "min_n": 20,
+      "win_loss_features": {
+        "n": 14,
+        "wins": 6,
+        "losses": 8,
+        "exit_reason_counts": {
+          "TP": 4,
+          "hard_stop": 4,
+          "SL": 3,
+          "HOLD": 1,
+          "PROT_CAP_EXIT": 1,
+          "PROT_RESTING_LOCK": 1
+        },
+        "features": {
+          "wobi": {
+            "win_mean": -0.088767,
+            "loss_mean": 0.00955,
+            "loss_minus_win": 0.098317,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "ofi": {
+            "win_mean": -0.021667,
+            "loss_mean": 0.188375,
+            "loss_minus_win": 0.210042,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "spread_bp": {
+            "win_mean": 2.593283,
+            "loss_mean": 1.767375,
+            "loss_minus_win": -0.825908,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "mid_mom_1s_bp": {
+            "win_mean": 0.88485,
+            "loss_mean": 0.63895,
+            "loss_minus_win": -0.2459,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "mid_mom_4s_bp": {
+            "win_mean": 1.311883,
+            "loss_mean": 0.397725,
+            "loss_minus_win": -0.914158,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "tb_200ms": {
+            "win_mean": 0.005167,
+            "loss_mean": 0.009088,
+            "loss_minus_win": 0.003921,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "ta_200ms": {
+            "win_mean": 0.006334,
+            "loss_mean": 0.000125,
+            "loss_minus_win": -0.006209,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "touch_l1_size": {
+            "win_mean": 0.009367,
+            "loss_mean": 0.012874,
+            "loss_minus_win": 0.003507,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "touch_opp_size": {
+            "win_mean": 0.028966,
+            "loss_mean": 0.019699,
+            "loss_minus_win": -0.009267,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "cancel_velocity_10s": {
+            "win_mean": 1.223632,
+            "loss_mean": 1.240312,
+            "loss_minus_win": 0.01668,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "book_age_ms": {
+            "win_mean": 0.666667,
+            "loss_mean": 0.625,
+            "loss_minus_win": -0.041667,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "mfe_bp": {
+            "win_mean": 2.038067,
+            "loss_mean": 0.599587,
+            "loss_minus_win": -1.438479,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "mae_bp": {
+            "win_mean": -0.29755,
+            "loss_mean": -3.270825,
+            "loss_minus_win": -2.973275,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "hold_sec": {
+            "win_mean": 8.605633,
+            "loss_mean": 6.969387,
+            "loss_minus_win": -1.636246,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          "trigger_to_fill_slip_bp": {
+            "win_mean": -0.000167,
+            "loss_mean": -0.171875,
+            "loss_minus_win": -0.171708,
+            "win_n": 6,
+            "loss_n": 8
+          }
+        },
+        "top_loss_feature_deltas": [
+          {
+            "feature": "mae_bp",
+            "win_mean": -0.29755,
+            "loss_mean": -3.270825,
+            "loss_minus_win": -2.973275,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          {
+            "feature": "hold_sec",
+            "win_mean": 8.605633,
+            "loss_mean": 6.969387,
+            "loss_minus_win": -1.636246,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          {
+            "feature": "mfe_bp",
+            "win_mean": 2.038067,
+            "loss_mean": 0.599587,
+            "loss_minus_win": -1.438479,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          {
+            "feature": "mid_mom_4s_bp",
+            "win_mean": 1.311883,
+            "loss_mean": 0.397725,
+            "loss_minus_win": -0.914158,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          {
+            "feature": "spread_bp",
+            "win_mean": 2.593283,
+            "loss_mean": 1.767375,
+            "loss_minus_win": -0.825908,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          {
+            "feature": "mid_mom_1s_bp",
+            "win_mean": 0.88485,
+            "loss_mean": 0.63895,
+            "loss_minus_win": -0.2459,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          {
+            "feature": "ofi",
+            "win_mean": -0.021667,
+            "loss_mean": 0.188375,
+            "loss_minus_win": 0.210042,
+            "win_n": 6,
+            "loss_n": 8
+          },
+          {
+            "feature": "trigger_to_fill_slip_bp",
+            "win_mean": -0.000167,
+            "loss_mean": -0.171875,
+            "loss_minus_win": -0.171708,
+            "win_n": 6,
+            "loss_n": 8
+          }
+        ]
+      }
+    }
+  }
+}
+STDOUT_SHA256_8=8329ce61
+DISCORD_NOTIFY status=204 action=NEED_MORE_DATA
+[2026-11-19T02:53:09+0900] DISCORD_NOTIFY status=204 action=NEED_MORE_DATA
+[2026-11-19T02:53:09+0900] WINDOW_CONTINUE base_n=151 action=NEED_MORE_DATA consec_worsen=1
+[2026-11-19T02:53:29+0900] TICK new=0/30 elap_min=0.3 ledger_n=151
+[2026-11-19T02:53:49+0900] TICK new=0/30 elap_min=0.7 ledger_n=151
+[2026-11-19T02:54:09+0900] TICK new=0/30 elap_min=1.0 ledger_n=151
+[2026-11-19T02:54:30+0900] TICK new=0/30 elap_min=1.3 ledger_n=151
+[2026-11-19T02:54:50+0900] TICK new=0/30 elap_min=1.7 ledger_n=151
+[2026-11-19T02:55:10+0900] TICK new=0/30 elap_min=2.0 ledger_n=151
+[2026-11-19T02:55:30+0900] TICK new=0/30 elap_min=2.3 ledger_n=151
+[2026-11-19T02:55:50+0900] TICK new=0/30 elap_min=2.7 ledger_n=151
+[2026-11-19T02:56:10+0900] TICK new=0/30 elap_min=3.0 ledger_n=151
+[2026-11-19T02:56:30+0900] TICK new=0/30 elap_min=3.4 ledger_n=151
+[2026-11-19T02:56:50+0900] TICK new=0/30 elap_min=3.7 ledger_n=151
+[2026-11-19T02:57:10+0900] TICK new=1/30 elap_min=4.0 ledger_n=152
+[2026-11-19T02:57:30+0900] TICK new=1/30 elap_min=4.4 ledger_n=152
+[2026-11-19T02:57:50+0900] TICK new=1/30 elap_min=4.7 ledger_n=152
+[2026-11-19T02:58:11+0900] TICK new=1/30 elap_min=5.0 ledger_n=152
+[2026-11-19T02:58:31+0900] TICK new=1/30 elap_min=5.4 ledger_n=152
+[2026-11-19T02:58:51+0900] TICK new=1/30 elap_min=5.7 ledger_n=152
+[2026-11-19T02:59:11+0900] TICK new=1/30 elap_min=6.0 ledger_n=152
+[2026-11-19T02:59:31+0900] TICK new=1/30 elap_min=6.4 ledger_n=152
+[2026-11-19T02:59:51+0900] TICK new=1/30 elap_min=6.7 ledger_n=152
+[2026-11-19T03:00:12+0900] TICK new=1/30 elap_min=7.0 ledger_n=152
+[2026-11-19T03:00:32+0900] TICK new=1/30 elap_min=7.4 ledger_n=152
+[2026-11-19T03:00:52+0900] TICK new=1/30 elap_min=7.7 ledger_n=152
+[2026-11-19T03:01:12+0900] TICK new=1/30 elap_min=8.0 ledger_n=152
+[2026-11-19T03:01:32+0900] TICK new=1/30 elap_min=8.4 ledger_n=152
+[2026-11-19T03:01:52+0900] TICK new=1/30 elap_min=8.7 ledger_n=152
+[2026-11-19T03:02:12+0900] TICK new=1/30 elap_min=9.1 ledger_n=152
+[2026-11-19T03:02:32+0900] TICK new=1/30 elap_min=9.4 ledger_n=152
+[2026-11-19T03:02:52+0900] TICK new=1/30 elap_min=9.7 ledger_n=152
+[2026-11-19T03:03:12+0900] TICK new=1/30 elap_min=10.1 ledger_n=152
+[2026-11-19T03:03:33+0900] TICK new=1/30 elap_min=10.4 ledger_n=152
+[2026-11-19T03:03:53+0900] TICK new=1/30 elap_min=10.7 ledger_n=152
+[2026-11-19T03:04:13+0900] TICK new=1/30 elap_min=11.1 ledger_n=152
+[2026-11-19T03:04:33+0900] TICK new=1/30 elap_min=11.4 ledger_n=152
+[2026-11-19T03:04:53+0900] TICK new=1/30 elap_min=11.7 ledger_n=152
+[2026-11-19T03:05:14+0900] TICK new=2/30 elap_min=12.1 ledger_n=153
+[2026-11-19T03:05:34+0900] TICK new=2/30 elap_min=12.4 ledger_n=153
+[2026-11-19T03:05:54+0900] TICK new=2/30 elap_min=12.7 ledger_n=153
+[2026-11-19T03:06:14+0900] TICK new=2/30 elap_min=13.1 ledger_n=153
+[2026-11-19T03:06:34+0900] TICK new=2/30 elap_min=13.4 ledger_n=153
+[2026-11-19T03:06:55+0900] TICK new=2/30 elap_min=13.8 ledger_n=153
+[2026-11-19T03:07:15+0900] TICK new=2/30 elap_min=14.1 ledger_n=153
+[2026-11-19T03:07:35+0900] TICK new=2/30 elap_min=14.4 ledger_n=153
+[2026-11-19T03:07:55+0900] TICK new=2/30 elap_min=14.8 ledger_n=153
+[2026-11-19T03:08:15+0900] TICK new=3/30 elap_min=15.1 ledger_n=154
+[2026-11-19T03:08:35+0900] TICK new=3/30 elap_min=15.4 ledger_n=154
+[2026-11-19T03:08:55+0900] TICK new=3/30 elap_min=15.8 ledger_n=154
+[2026-11-19T03:09:15+0900] TICK new=3/30 elap_min=16.1 ledger_n=154
+[2026-11-19T03:09:36+0900] TICK new=3/30 elap_min=16.4 ledger_n=154
+[2026-11-19T03:09:56+0900] TICK new=3/30 elap_min=16.8 ledger_n=154
+[2026-11-19T03:10:16+0900] TICK new=3/30 elap_min=17.1 ledger_n=154
+[2026-11-19T03:10:36+0900] TICK new=3/30 elap_min=17.4 ledger_n=154
+[2026-11-19T03:10:56+0900] TICK new=3/30 elap_min=17.8 ledger_n=154
+[2026-11-19T03:11:16+0900] TICK new=3/30 elap_min=18.1 ledger_n=154
+[2026-11-19T03:11:36+0900] TICK new=3/30 elap_min=18.5 ledger_n=154
+[2026-11-19T03:11:56+0900] TICK new=3/30 elap_min=18.8 ledger_n=154
+[2026-11-19T03:12:16+0900] TICK new=3/30 elap_min=19.1 ledger_n=154
+[2026-11-19T03:12:36+0900] TICK new=3/30 elap_min=19.5 ledger_n=154
+[2026-11-19T03:12:56+0900] TICK new=3/30 elap_min=19.8 ledger_n=154
+[2026-11-19T03:13:17+0900] TICK new=3/30 elap_min=20.1 ledger_n=154
+[2026-11-19T03:13:37+0900] TICK new=3/30 elap_min=20.5 ledger_n=154
+[2026-11-19T03:13:57+0900] TICK new=3/30 elap_min=20.8 ledger_n=154
+[2026-11-19T03:14:17+0900] TICK new=3/30 elap_min=21.1 ledger_n=154
+[2026-11-19T03:14:38+0900] TICK new=3/30 elap_min=21.5 ledger_n=154
+[2026-11-19T03:14:58+0900] TICK new=4/30 elap_min=21.8 ledger_n=155
+[2026-11-19T03:15:18+0900] TICK new=4/30 elap_min=22.1 ledger_n=155
+[2026-11-19T03:15:38+0900] TICK new=4/30 elap_min=22.5 ledger_n=155
+[2026-11-19T03:15:58+0900] TICK new=4/30 elap_min=22.8 ledger_n=155
+[2026-11-19T03:16:18+0900] TICK new=4/30 elap_min=23.2 ledger_n=155
+[2026-11-19T03:16:38+0900] TICK new=4/30 elap_min=23.5 ledger_n=155
+[2026-11-19T03:16:58+0900] TICK new=4/30 elap_min=23.8 ledger_n=155
+[2026-11-19T03:17:19+0900] TICK new=4/30 elap_min=24.2 ledger_n=155
+[2026-11-19T03:17:39+0900] TICK new=4/30 elap_min=24.5 ledger_n=155
+[2026-11-19T03:17:59+0900] TICK new=4/30 elap_min=24.8 ledger_n=155
+[2026-11-19T03:18:20+0900] TICK new=4/30 elap_min=25.2 ledger_n=155
+[2026-11-19T03:18:40+0900] TICK new=4/30 elap_min=25.5 ledger_n=155
+[2026-11-19T03:19:00+0900] TICK new=5/30 elap_min=25.9 ledger_n=156
+[2026-11-19T03:19:20+0900] TICK new=5/30 elap_min=26.2 ledger_n=156
+[2026-11-19T03:19:40+0900] TICK new=5/30 elap_min=26.5 ledger_n=156
+[2026-11-19T03:20:00+0900] TICK new=5/30 elap_min=26.9 ledger_n=156
+[2026-11-19T03:20:21+0900] TICK new=5/30 elap_min=27.2 ledger_n=156
+[2026-11-19T03:20:41+0900] TICK new=5/30 elap_min=27.5 ledger_n=156
+[2026-11-19T03:21:01+0900] TICK new=5/30 elap_min=27.9 ledger_n=156
+[2026-11-19T03:21:21+0900] GO_LIVE_GONE → evaluate n=6
+{
+  "ok": true,
+  "auto_tune": {
+    "action": "NEED_MORE_DATA",
+    "evaluate": {
+      "ok": true,
+      "n": 6,
+      "metrics": {
+        "window_start": "2026-11-19T02:56:55.486961+09:00",
+        "window_end": "2026-11-19T03:21:16.853385+09:00",
+        "live": {
+          "name": "LIVE",
+          "n": 6,
+          "wins": 2,
+          "losses": 4,
+          "flats": 0,
+          "win_rate_pct": 33.3,
+          "sum_bp": -15.3902,
+          "ev_bp": -2.565,
+          "avg_win_bp": 1.7195,
+          "avg_loss_bp": -4.7073,
+          "payoff_ratio": 0.3653,
+          "mean_bp": -2.565
+        },
+        "dry": {
+          "name": "DRY",
+          "n": 6,
+          "wins": 4,
+          "losses": 2,
+          "flats": 0,
+          "win_rate_pct": 66.7,
+          "sum_bp": 3.5698,
+          "ev_bp": 0.595,
+          "avg_win_bp": 3.8013,
+          "avg_loss_bp": -5.8178,
+          "payoff_ratio": 0.6534,
+          "mean_bp": 0.595
+        },
+        "delta_payoff_ratio": -0.2881,
+        "delta_avg_win_bp": -2.0818,
+        "tp_cap_loss_bp": 0.0,
+        "sl_prot_slippage_bp": 2.4524,
+        "fee_and_cross_slip_bp": 2.4524,
+        "fee_bp_mean": 0.0,
+        "cross_slip_bp_mean": 2.4524,
+        "resting_small_loss_rate": 0.0,
+        "cancel_rate": null,
+        "px_src_rate": 0.0,
+        "exit_reason_counts": {
+          "hard_stop": 3,
+          "TP": 1,
+          "RESTING_EXIT": 1,
+          "SL": 1
+        },
+        "win_loss_features": {
+          "n": 6,
+          "wins": 2,
+          "losses": 4,
+          "exit_reason_counts": {
+            "hard_stop": 3,
+            "TP": 1,
+            "RESTING_EXIT": 1,
+            "SL": 1
+          },
+          "features": {
+            "wobi": {
+              "win_mean": 0.04585,
+              "loss_mean": 0.233375,
+              "loss_minus_win": 0.187525,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "ofi": {
+              "win_mean": -0.0475,
+              "loss_mean": 0.0635,
+              "loss_minus_win": 0.111,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "spread_bp": {
+              "win_mean": 2.21795,
+              "loss_mean": 1.553525,
+              "loss_minus_win": -0.664425,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "mid_mom_1s_bp": {
+              "win_mean": 1.2976,
+              "loss_mean": -0.533375,
+              "loss_minus_win": -1.830975,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "mid_mom_4s_bp": {
+              "win_mean": -0.1027,
+              "loss_mean": 0.305275,
+              "loss_minus_win": 0.407975,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "tb_200ms": {
+              "win_mean": 0.008032,
+              "loss_mean": 0.016015,
+              "loss_minus_win": 0.007983,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "ta_200ms": {
+              "win_mean": 0.004005,
+              "loss_mean": 0.1337,
+              "loss_minus_win": 0.129696,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "touch_l1_size": {
+              "win_mean": 0.0,
+              "loss_mean": 0.041262,
+              "loss_minus_win": 0.041262,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "touch_opp_size": {
+              "win_mean": 0.0,
+              "loss_mean": 0.00975,
+              "loss_minus_win": 0.00975,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "cancel_velocity_10s": {
+              "win_mean": 1.372853,
+              "loss_mean": 1.326622,
+              "loss_minus_win": -0.046231,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "book_age_ms": {
+              "win_mean": 0.0,
+              "loss_mean": 0.25,
+              "loss_minus_win": 0.25,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "mfe_bp": {
+              "win_mean": 2.066,
+              "loss_mean": 0.506525,
+              "loss_minus_win": -1.559475,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "mae_bp": {
+              "win_mean": -0.8585,
+              "loss_mean": -2.780775,
+              "loss_minus_win": -1.922275,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "hold_sec": {
+              "win_mean": 20.99765,
+              "loss_mean": 12.12325,
+              "loss_minus_win": -8.8744,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "trigger_to_fill_slip_bp": {
+              "win_mean": -0.0005,
+              "loss_mean": -0.6127,
+              "loss_minus_win": -0.6122,
+              "win_n": 2,
+              "loss_n": 4
+            }
+          },
+          "top_loss_feature_deltas": [
+            {
+              "feature": "hold_sec",
+              "win_mean": 20.99765,
+              "loss_mean": 12.12325,
+              "loss_minus_win": -8.8744,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "mae_bp",
+              "win_mean": -0.8585,
+              "loss_mean": -2.780775,
+              "loss_minus_win": -1.922275,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "mid_mom_1s_bp",
+              "win_mean": 1.2976,
+              "loss_mean": -0.533375,
+              "loss_minus_win": -1.830975,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "mfe_bp",
+              "win_mean": 2.066,
+              "loss_mean": 0.506525,
+              "loss_minus_win": -1.559475,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "spread_bp",
+              "win_mean": 2.21795,
+              "loss_mean": 1.553525,
+              "loss_minus_win": -0.664425,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "trigger_to_fill_slip_bp",
+              "win_mean": -0.0005,
+              "loss_mean": -0.6127,
+              "loss_minus_win": -0.6122,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "mid_mom_4s_bp",
+              "win_mean": -0.1027,
+              "loss_mean": 0.305275,
+              "loss_minus_win": 0.407975,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "book_age_ms",
+              "win_mean": 0.0,
+              "loss_mean": 0.25,
+              "loss_minus_win": 0.25,
+              "win_n": 2,
+              "loss_n": 4
+            }
+          ]
+        },
+        "trade_source": "/home/azureuser/gapcore-platform/logs/wobimm4x2-prot/trades_telemetry.jsonl"
+      }
+    },
+    "ledger": {
+      "ts_jst": "2026-11-19T03:21:22.195780+09:00",
+      "cycle_id": "GO_NATIVE_PLAN_A_SPREAD15_TP15",
+      "status": "NEED_MORE_DATA",
+      "metrics": {
+        "window_start": "2026-11-19T02:56:55.486961+09:00",
+        "window_end": "2026-11-19T03:21:16.853385+09:00",
+        "live": {
+          "name": "LIVE",
+          "n": 6,
+          "wins": 2,
+          "losses": 4,
+          "flats": 0,
+          "win_rate_pct": 33.3,
+          "sum_bp": -15.3902,
+          "ev_bp": -2.565,
+          "avg_win_bp": 1.7195,
+          "avg_loss_bp": -4.7073,
+          "payoff_ratio": 0.3653,
+          "mean_bp": -2.565
+        },
+        "dry": {
+          "name": "DRY",
+          "n": 6,
+          "wins": 4,
+          "losses": 2,
+          "flats": 0,
+          "win_rate_pct": 66.7,
+          "sum_bp": 3.5698,
+          "ev_bp": 0.595,
+          "avg_win_bp": 3.8013,
+          "avg_loss_bp": -5.8178,
+          "payoff_ratio": 0.6534,
+          "mean_bp": 0.595
+        },
+        "delta_payoff_ratio": -0.2881,
+        "delta_avg_win_bp": -2.0818,
+        "tp_cap_loss_bp": 0.0,
+        "sl_prot_slippage_bp": 2.4524,
+        "fee_and_cross_slip_bp": 2.4524,
+        "fee_bp_mean": 0.0,
+        "cross_slip_bp_mean": 2.4524,
+        "resting_small_loss_rate": 0.0,
+        "cancel_rate": null,
+        "px_src_rate": 0.0,
+        "exit_reason_counts": {
+          "hard_stop": 3,
+          "TP": 1,
+          "RESTING_EXIT": 1,
+          "SL": 1
+        },
+        "win_loss_features": {
+          "n": 6,
+          "wins": 2,
+          "losses": 4,
+          "exit_reason_counts": {
+            "hard_stop": 3,
+            "TP": 1,
+            "RESTING_EXIT": 1,
+            "SL": 1
+          },
+          "features": {
+            "wobi": {
+              "win_mean": 0.04585,
+              "loss_mean": 0.233375,
+              "loss_minus_win": 0.187525,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "ofi": {
+              "win_mean": -0.0475,
+              "loss_mean": 0.0635,
+              "loss_minus_win": 0.111,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "spread_bp": {
+              "win_mean": 2.21795,
+              "loss_mean": 1.553525,
+              "loss_minus_win": -0.664425,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "mid_mom_1s_bp": {
+              "win_mean": 1.2976,
+              "loss_mean": -0.533375,
+              "loss_minus_win": -1.830975,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "mid_mom_4s_bp": {
+              "win_mean": -0.1027,
+              "loss_mean": 0.305275,
+              "loss_minus_win": 0.407975,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "tb_200ms": {
+              "win_mean": 0.008032,
+              "loss_mean": 0.016015,
+              "loss_minus_win": 0.007983,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "ta_200ms": {
+              "win_mean": 0.004005,
+              "loss_mean": 0.1337,
+              "loss_minus_win": 0.129696,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "touch_l1_size": {
+              "win_mean": 0.0,
+              "loss_mean": 0.041262,
+              "loss_minus_win": 0.041262,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "touch_opp_size": {
+              "win_mean": 0.0,
+              "loss_mean": 0.00975,
+              "loss_minus_win": 0.00975,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "cancel_velocity_10s": {
+              "win_mean": 1.372853,
+              "loss_mean": 1.326622,
+              "loss_minus_win": -0.046231,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "book_age_ms": {
+              "win_mean": 0.0,
+              "loss_mean": 0.25,
+              "loss_minus_win": 0.25,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "mfe_bp": {
+              "win_mean": 2.066,
+              "loss_mean": 0.506525,
+              "loss_minus_win": -1.559475,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "mae_bp": {
+              "win_mean": -0.8585,
+              "loss_mean": -2.780775,
+              "loss_minus_win": -1.922275,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "hold_sec": {
+              "win_mean": 20.99765,
+              "loss_mean": 12.12325,
+              "loss_minus_win": -8.8744,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            "trigger_to_fill_slip_bp": {
+              "win_mean": -0.0005,
+              "loss_mean": -0.6127,
+              "loss_minus_win": -0.6122,
+              "win_n": 2,
+              "loss_n": 4
+            }
+          },
+          "top_loss_feature_deltas": [
+            {
+              "feature": "hold_sec",
+              "win_mean": 20.99765,
+              "loss_mean": 12.12325,
+              "loss_minus_win": -8.8744,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "mae_bp",
+              "win_mean": -0.8585,
+              "loss_mean": -2.780775,
+              "loss_minus_win": -1.922275,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "mid_mom_1s_bp",
+              "win_mean": 1.2976,
+              "loss_mean": -0.533375,
+              "loss_minus_win": -1.830975,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "mfe_bp",
+              "win_mean": 2.066,
+              "loss_mean": 0.506525,
+              "loss_minus_win": -1.559475,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "spread_bp",
+              "win_mean": 2.21795,
+              "loss_mean": 1.553525,
+              "loss_minus_win": -0.664425,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "trigger_to_fill_slip_bp",
+              "win_mean": -0.0005,
+              "loss_mean": -0.6127,
+              "loss_minus_win": -0.6122,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "mid_mom_4s_bp",
+              "win_mean": -0.1027,
+              "loss_mean": 0.305275,
+              "loss_minus_win": 0.407975,
+              "win_n": 2,
+              "loss_n": 4
+            },
+            {
+              "feature": "book_age_ms",
+              "win_mean": 0.0,
+              "loss_mean": 0.25,
+              "loss_minus_win": 0.25,
+              "win_n": 2,
+              "loss_n": 4
+            }
+          ]
+        },
+        "trade_source": "/home/azureuser/gapcore-platform/logs/wobimm4x2-prot/trades_telemetry.jsonl"
+      },
+      "n": 6,
+      "min_n": 20,
+      "win_loss_features": {
+        "n": 6,
+        "wins": 2,
+        "losses": 4,
+        "exit_reason_counts": {
+          "hard_stop": 3,
+          "TP": 1,
+          "RESTING_EXIT": 1,
+          "SL": 1
+        },
+        "features": {
+          "wobi": {
+            "win_mean": 0.04585,
+            "loss_mean": 0.233375,
+            "loss_minus_win": 0.187525,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "ofi": {
+            "win_mean": -0.0475,
+            "loss_mean": 0.0635,
+            "loss_minus_win": 0.111,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "spread_bp": {
+            "win_mean": 2.21795,
+            "loss_mean": 1.553525,
+            "loss_minus_win": -0.664425,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "mid_mom_1s_bp": {
+            "win_mean": 1.2976,
+            "loss_mean": -0.533375,
+            "loss_minus_win": -1.830975,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "mid_mom_4s_bp": {
+            "win_mean": -0.1027,
+            "loss_mean": 0.305275,
+            "loss_minus_win": 0.407975,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "tb_200ms": {
+            "win_mean": 0.008032,
+            "loss_mean": 0.016015,
+            "loss_minus_win": 0.007983,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "ta_200ms": {
+            "win_mean": 0.004005,
+            "loss_mean": 0.1337,
+            "loss_minus_win": 0.129696,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "touch_l1_size": {
+            "win_mean": 0.0,
+            "loss_mean": 0.041262,
+            "loss_minus_win": 0.041262,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "touch_opp_size": {
+            "win_mean": 0.0,
+            "loss_mean": 0.00975,
+            "loss_minus_win": 0.00975,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "cancel_velocity_10s": {
+            "win_mean": 1.372853,
+            "loss_mean": 1.326622,
+            "loss_minus_win": -0.046231,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "book_age_ms": {
+            "win_mean": 0.0,
+            "loss_mean": 0.25,
+            "loss_minus_win": 0.25,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "mfe_bp": {
+            "win_mean": 2.066,
+            "loss_mean": 0.506525,
+            "loss_minus_win": -1.559475,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "mae_bp": {
+            "win_mean": -0.8585,
+            "loss_mean": -2.780775,
+            "loss_minus_win": -1.922275,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "hold_sec": {
+            "win_mean": 20.99765,
+            "loss_mean": 12.12325,
+            "loss_minus_win": -8.8744,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          "trigger_to_fill_slip_bp": {
+            "win_mean": -0.0005,
+            "loss_mean": -0.6127,
+            "loss_minus_win": -0.6122,
+            "win_n": 2,
+            "loss_n": 4
+          }
+        },
+        "top_loss_feature_deltas": [
+          {
+            "feature": "hold_sec",
+            "win_mean": 20.99765,
+            "loss_mean": 12.12325,
+            "loss_minus_win": -8.8744,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          {
+            "feature": "mae_bp",
+            "win_mean": -0.8585,
+            "loss_mean": -2.780775,
+            "loss_minus_win": -1.922275,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          {
+            "feature": "mid_mom_1s_bp",
+            "win_mean": 1.2976,
+            "loss_mean": -0.533375,
+            "loss_minus_win": -1.830975,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          {
+            "feature": "mfe_bp",
+            "win_mean": 2.066,
+            "loss_mean": 0.506525,
+            "loss_minus_win": -1.559475,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          {
+            "feature": "spread_bp",
+            "win_mean": 2.21795,
+            "loss_mean": 1.553525,
+            "loss_minus_win": -0.664425,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          {
+            "feature": "trigger_to_fill_slip_bp",
+            "win_mean": -0.0005,
+            "loss_mean": -0.6127,
+            "loss_minus_win": -0.6122,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          {
+            "feature": "mid_mom_4s_bp",
+            "win_mean": -0.1027,
+            "loss_mean": 0.305275,
+            "loss_minus_win": 0.407975,
+            "win_n": 2,
+            "loss_n": 4
+          },
+          {
+            "feature": "book_age_ms",
+            "win_mean": 0.0,
+            "loss_mean": 0.25,
+            "loss_minus_win": 0.25,
+            "win_n": 2,
+            "loss_n": 4
+          }
+        ]
+      }
+    }
+  }
+}
+STDOUT_SHA256_8=058d1a0f
+DISCORD_NOTIFY status=204 action=NEED_MORE_DATA
+[2026-11-19T03:21:22+0900] DISCORD_NOTIFY status=204 action=NEED_MORE_DATA

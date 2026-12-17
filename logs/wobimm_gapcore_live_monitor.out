@@ -1,0 +1,11 @@
+MONITOR_START max_trades=30 max_sec=3600
+MONITOR_TICK elapsed_sec=0 trades=0 open_lots=1
+MONITOR_TICK elapsed_sec=16 trades=0 open_lots=1
+MONITOR_TICK elapsed_sec=31 trades=0 open_lots=0
+MONITOR_TICK elapsed_sec=47 trades=0 open_lots=1
+MONITOR_TICK elapsed_sec=62 trades=0 open_lots=0
+MONITOR_TICK elapsed_sec=78 trades=0 open_lots=0
+MONITOR_TICK elapsed_sec=93 trades=0 open_lots=0
+MONITOR_TICK elapsed_sec=108 trades=0 open_lots=2
+MONITOR_DISCORD http_status=204
+MONITOR_STOP reason=bridge_exit

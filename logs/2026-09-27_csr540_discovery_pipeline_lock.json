@@ -1,0 +1,61 @@
+{
+  "csr": 540,
+  "ts_jst": "2026-09-27T22:36:00+09:00",
+  "title": "Discovery Pipeline audit · Research Librarian shift",
+  "verdict": {
+    "autonomous_discovery": "KEEP",
+    "safety_rejection": "GOOD",
+    "strategy_pass": 0,
+    "live_candidate": 0,
+    "pipeline_quality": "AUDIT_IN_PROGRESS",
+    "evolution_reporting": "FIXED_csr540_v1",
+    "cost_model": "INSUFFICIENT_FOR_PROMOTION",
+    "mean_reversion": "WATCH_NOT_PASS",
+    "indicator_spam": "DEPRIORITIZED"
+  },
+  "root_causes_fixed": [
+    "Evolution used r.get('name') missing from orchestrator return → Unknown",
+    "Evolution used metrics.win_rate / total_pnl (engine has win_rate_pct / total_pnl_jpy) → 0% / +0円",
+    "Discovery Discord hardcoded slippage 0.0% despite engine slippage_rate=0.0003",
+    "Theme matcher: 'micro' matched before 'micro trend' → Market Making == Micro Trend same code/trades"
+  ],
+  "schema": "csr540_v1",
+  "required_fields": [
+    "strategy_id", "strategy_name", "theme", "cycle",
+    "trades", "wins", "win_rate", "gross_pnl", "net_pnl",
+    "pf", "sharpe", "mdd", "reject_reason",
+    "code_hash", "parameter_hash", "dataset_hash",
+    "trade_sequence_hash", "signal_hash", "retry_reason",
+    "experiment_type", "stage"
+  ],
+  "stages": {
+    "0": "Idea generation",
+    "1": "Sanity backtest (current Cycles operate here)",
+    "2": "Cost-aware backtest",
+    "3": "Out-of-sample",
+    "4": "Micro/Adverse Counterfactual",
+    "5": "Observation → Economic PASS → Human approval"
+  },
+  "experiment_types": ["FULL_STRATEGY", "FEATURE", "VETO", "EXIT", "EXECUTION"],
+  "retry_reasons": ["NEW_DATA", "NEW_FEATURE", "NEW_REGIME", "NEW_EXIT", "NEW_COST_MODEL", "PARAM_REFINEMENT"],
+  "priority": {
+    "P0": ["schema Unknown禁止", "win_rate/PnL整合", "strategy_id固定", "provenance hashes", "retry_reason"],
+    "P1": ["cost-aware spread/slip/latency/adverse", "Micro Parquet连接"],
+    "P2": ["novelty filter"],
+    "P3": ["new indicator strategies — NOT NOW"]
+  },
+  "gov": {
+    "LIVE": "OFF",
+    "WIRE": "NO",
+    "ENFORCE": 0,
+    "promotion": "NO"
+  },
+  "files": [
+    "pipeline/experiment_schema.py",
+    "pipeline/orchestrator.py",
+    "run_autonomous_daemon.py",
+    "agents/strategy_proposer.py",
+    "core/notifier.py",
+    "tests/test_csr540_experiment_schema.py"
+  ]
+}

@@ -302,54 +302,22 @@ def build_hour_parquet(hour_jst: datetime, out_root: Path = OUT_ROOT) -> Optiona
     out_dir = out_root / f"date={date_str}"
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"hour={hour_str}.parquet"
+    tmp = out_path.with_suffix(".parquet.tmp")
     if not records:
+        # GO-FL2 Fix B: never write/overwrite destination with 0-row parquet.
+        # Preserve any existing good file; remove stray tmp if present.
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        existing = out_path.exists()
         print(
-            f"[feature_lake] EMPTY hour={date_str}T{hour_str} rows=0 path={out_path}",
+            f"[feature_lake] NO_DATA hour={date_str}T{hour_str} rows=0 "
+            f"destination_written=false existing_preserved={existing} path={out_path}",
             flush=True,
         )
-        # still write empty schema for idempotency
-        df = pd.DataFrame(
-            columns=[
-                "wall_ms",
-                "t_sec",
-                "timestamp",
-                "mid",
-                "bb",
-                "ba",
-                "spread_bp",
-                "bb_sz",
-                "ba_sz",
-                "micro_dev",
-                "l1_ratio",
-                "cancel_velocity_qty_1s",
-                "cancel_velocity_cnt_1s",
-                "cancel_velocity_qty_3s",
-                "cancel_velocity_cnt_3s",
-                "cancel_velocity_qty_10s",
-                "cancel_velocity_cnt_10s",
-                "cancel_spike_no_taker",
-                "book_replenish_ratio",
-                "book_regen_vs_evaporate",
-                "liquidity_evaporate_tail",
-                "queue_depletion_rate_bid",
-                "queue_depletion_rate_ask",
-                "micro_dev_delta_rate",
-                "l2_wall_bid_sz",
-                "l2_wall_ask_sz",
-                "l2_wall_bid_ticks_off",
-                "l2_wall_ask_ticks_off",
-                "l2_vacuum_bid",
-                "l2_vacuum_ask",
-                "l2_depth_slope_bid",
-                "l2_depth_slope_ask",
-                "l2_queue_ahead_bid",
-                "l2_queue_ahead_ask",
-                "l2_front_of_wall_bid_px",
-                "l2_front_of_wall_ask_px",
-            ]
-        )
-        df.to_parquet(out_path, index=False)
-        return out_path
+        return None
 
     df = pd.DataFrame(records)
     # Forward 2s labels for ReservationSkew / hazard (not used as X features)
@@ -387,8 +355,19 @@ def build_hour_parquet(hour_jst: datetime, out_root: Path = OUT_ROOT) -> Optiona
         0.25 * df["label_mu_1s_bp"] - 0.35 * df["label_m_adv_bp"]
     ).clip(-2.0, 2.0)
 
-    tmp = out_path.with_suffix(".parquet.tmp")
+    # GO-FL2: write tmp → validate rows>0 → atomic replace only.
     df.to_parquet(tmp, index=False)
+    if len(df) <= 0 or (not tmp.is_file()) or tmp.stat().st_size <= 0:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        print(
+            f"[feature_lake] NO_DATA hour={date_str}T{hour_str} rows={len(df)} "
+            f"destination_written=false validation_failed=true path={out_path}",
+            flush=True,
+        )
+        return None
     os.replace(tmp, out_path)
     print(
         f"[feature_lake] OK hour={date_str}T{hour_str} rows={len(df)} "

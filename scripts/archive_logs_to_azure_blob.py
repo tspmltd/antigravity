@@ -96,6 +96,58 @@ def compress_sources(sources: List[Path], out_zst: Path, zstd_level: int) -> Non
     print(f"compressed -> {out_zst} ({out_zst.stat().st_size} bytes) tar_ec={t_ec}", flush=True)
 
 
+def _blob_service(account: str):
+    from azure.identity import ManagedIdentityCredential
+    from azure.storage.blob import BlobServiceClient
+
+    account_url = f"https://{account}.blob.core.windows.net"
+    return BlobServiceClient(account_url=account_url, credential=ManagedIdentityCredential())
+
+
+def blob_exists(*, account: str, container: str, blob_name: str) -> bool:
+    """Return True if blob_name already exists (data-plane MI)."""
+    svc = _blob_service(account)
+    blob = svc.get_blob_client(container=container, blob=blob_name)
+    return bool(blob.exists())
+
+
+def download_blob_to_path(
+    *,
+    account: str,
+    container: str,
+    blob_name: str,
+    dest: Path,
+) -> int:
+    """Download blob bytes to dest. Returns byte length written."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    svc = _blob_service(account)
+    blob = svc.get_blob_client(container=container, blob=blob_name)
+    data = blob.download_blob().readall()
+    dest.write_bytes(data)
+    return len(data)
+
+
+def verify_blob_content_sha256(
+    *,
+    account: str,
+    container: str,
+    blob_name: str,
+    expected_sha256: str,
+    dest: Path,
+) -> dict:
+    """Download blob content and recompute SHA-256. Metadata-only check is NOT enough."""
+    n = download_blob_to_path(account=account, container=container, blob_name=blob_name, dest=dest)
+    got = _sha256_file(dest)
+    ok = got == expected_sha256
+    return {
+        "ok": ok,
+        "bytes": n,
+        "expected_sha256": expected_sha256,
+        "actual_sha256": got,
+        "dest": str(dest),
+    }
+
+
 def upload_blob(
     *,
     account: str,
@@ -103,15 +155,15 @@ def upload_blob(
     blob_name: str,
     local_path: Path,
     sha256: str,
+    overwrite: bool = True,
+    extra_metadata: Optional[dict] = None,
 ) -> str:
     # Import inside so --help works without venv if invoked wrongly.
-    from azure.core.exceptions import HttpResponseError
-    from azure.identity import ManagedIdentityCredential
-    from azure.storage.blob import BlobServiceClient, ContentSettings
+    from azure.core.exceptions import HttpResponseError, ResourceExistsError
+    from azure.storage.blob import ContentSettings
 
     account_url = f"https://{account}.blob.core.windows.net"
-    cred = ManagedIdentityCredential()
-    svc = BlobServiceClient(account_url=account_url, credential=cred)
+    svc = _blob_service(account)
     try:
         cc = svc.get_container_client(container)
         if not cc.exists():
@@ -119,16 +171,36 @@ def upload_blob(
             cc.create_container()
         blob = cc.get_blob_client(blob_name)
         length = local_path.stat().st_size
-        print(f"uploading {local_path} -> {account_url}/{container}/{blob_name} ({length} bytes)", flush=True)
-        with local_path.open("rb") as fh:
-            blob.upload_blob(
-                fh,
-                overwrite=True,
-                length=length,
-                content_settings=ContentSettings(content_type="application/zstd"),
-                metadata={"sha256": sha256, "source_host": os.uname().nodename},
+        if not overwrite and blob.exists():
+            raise FileExistsError(
+                f"blob already exists (overwrite=False): {account}/{container}/{blob_name}"
             )
-        # verify
+        meta = {"sha256": sha256, "source_host": os.uname().nodename}
+        if extra_metadata:
+            for k, v in extra_metadata.items():
+                if v is None:
+                    continue
+                # Azure metadata values must be strings
+                meta[str(k)] = str(v)
+        print(
+            f"uploading {local_path} -> {account_url}/{container}/{blob_name} "
+            f"({length} bytes) overwrite={overwrite}",
+            flush=True,
+        )
+        with local_path.open("rb") as fh:
+            try:
+                blob.upload_blob(
+                    fh,
+                    overwrite=overwrite,
+                    length=length,
+                    content_settings=ContentSettings(content_type="application/zstd"),
+                    metadata=meta,
+                )
+            except ResourceExistsError as exc:
+                raise FileExistsError(
+                    f"blob already exists (overwrite=False): {account}/{container}/{blob_name}"
+                ) from exc
+        # verify size (content SHA re-check is caller's responsibility for research archives)
         props = blob.get_blob_properties()
         if int(props.size) != length:
             raise RuntimeError(f"size mismatch remote={props.size} local={length}")
@@ -171,6 +243,11 @@ def parse_args() -> argparse.Namespace:
         "--delete-local-after-ok",
         action="store_true",
         default=os.getenv("DELETE_LOCAL_AFTER_OK", "0") == "1",
+    )
+    p.add_argument(
+        "--no-overwrite",
+        action="store_true",
+        help="Refuse upload if destination blob already exists (research-safe default for new callers)",
     )
     p.add_argument("--dry-run", action="store_true")
     return p.parse_args()
@@ -235,6 +312,8 @@ def main() -> int:
             blob_name=blob_name,
             local_path=local,
             sha256=sha,
+            # Legacy log-archive CLI keeps overwrite=True unless --no-overwrite.
+            overwrite=not args.no_overwrite,
         )
         print(f"BLOB_URL={url}", flush=True)
         if args.delete_local_after_ok:

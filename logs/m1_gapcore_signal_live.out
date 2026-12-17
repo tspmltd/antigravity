@@ -1,0 +1,93 @@
+[2026-12-04 17:41:00 JST] M1_SIGNAL_START uds=/tmp/gapcore_m1.sock feeder_sock=/tmp/agy_feeder_live.sock live_bridge_mode=1 enabled_slots=P1_MS1_CSR521 WIRE=NO LIVE=OFF
+[2026-12-04 17:41:01 JST] M1_SIGNAL_HB frames=1 gaps=0 wobi_1s=0.0 ofi_1s=0.0 spread_bp=0.0 P1_target=0 nonzero_intents=0 print_buy=0.000000 print_sell=0.010000
+[2026-12-04 17:41:06 JST] M1_SIGNAL_HB frames=16 gaps=0 wobi_1s=0.78082585093336 ofi_1s=1.0 spread_bp=5.546794172885022 P1_target=-1 nonzero_intents=15 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:41:11 JST] M1_SIGNAL_HB frames=29 gaps=0 wobi_1s=0.5464485203282319 ofi_1s=0.4264965068932038 spread_bp=4.969834812215341 P1_target=0 nonzero_intents=16 print_buy=0.015000 print_sell=0.310291
+[2026-12-04 17:41:16 JST] M1_SIGNAL_HB frames=44 gaps=0 wobi_1s=0.03948091736728401 ofi_1s=0.0 spread_bp=5.0025543919423825 P1_target=0 nonzero_intents=16 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:41:21 JST] M1_SIGNAL_HB frames=60 gaps=0 wobi_1s=-0.7416455700177179 ofi_1s=1.0 spread_bp=3.133515352393476 P1_target=0 nonzero_intents=16 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:41:27 JST] M1_SIGNAL_HB frames=74 gaps=0 wobi_1s=-0.5680017434318506 ofi_1s=-1.0 spread_bp=3.0028049788680193 P1_target=0 nonzero_intents=16 print_buy=0.000000 print_sell=0.001000
+[2026-12-04 17:41:32 JST] M1_SIGNAL_HB frames=87 gaps=0 wobi_1s=-0.811320754716981 ofi_1s=-1.0 spread_bp=3.0156922302791385 P1_target=-1 nonzero_intents=29 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:41:37 JST] M1_SIGNAL_HB frames=103 gaps=0 wobi_1s=0.8376214979988565 ofi_1s=0.0 spread_bp=5.574093110442904 P1_target=-1 nonzero_intents=45 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:41:42 JST] M1_SIGNAL_HB frames=118 gaps=0 wobi_1s=0.8873239436619718 ofi_1s=0.0 spread_bp=4.026687555922822 P1_target=-1 nonzero_intents=60 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:41:47 JST] M1_SIGNAL_HB frames=132 gaps=0 wobi_1s=0.35915009060905656 ofi_1s=1.0 spread_bp=4.556358080625911 P1_target=0 nonzero_intents=71 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:41:52 JST] UDS_ERR timed out
+[2026-12-04 17:41:52 JST] M1_SIGNAL_HB frames=144 gaps=0 wobi_1s=-0.7868341549011734 ofi_1s=-1.0 spread_bp=5.276487582653666 P1_target=-1 nonzero_intents=72 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:41:53 JST] UDS_ERR timed out
+[2026-12-04 17:41:57 JST] M1_SIGNAL_HB frames=159 gaps=0 wobi_1s=-0.9488822464207988 ofi_1s=0.3333333333333333 spread_bp=1.5020434763304 P1_target=-1 nonzero_intents=87 print_buy=0.000000 print_sell=0.001000
+[2026-12-04 17:42:02 JST] M1_SIGNAL_HB frames=173 gaps=0 wobi_1s=-0.9304408433282595 ofi_1s=-1.0 spread_bp=4.379628714741203 P1_target=-1 nonzero_intents=101 print_buy=0.020000 print_sell=0.000000
+[2026-12-04 17:42:08 JST] M1_SIGNAL_HB frames=188 gaps=0 wobi_1s=-0.2524674682084842 ofi_1s=0.0 spread_bp=3.9696485300365785 P1_target=-1 nonzero_intents=116 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:42:12 JST] UDS_ERR timed out
+[2026-12-04 17:42:14 JST] UDS_ERR timed out
+[2026-12-04 17:42:14 JST] M1_SIGNAL_HB frames=201 gaps=0 wobi_1s=0.2907741538589695 ofi_1s=1.0 spread_bp=2.671774682292471 P1_target=1 nonzero_intents=125 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:42:15 JST] UDS_ERR timed out
+[2026-12-04 17:42:19 JST] M1_SIGNAL_HB frames=216 gaps=0 wobi_1s=-0.6924010383927702 ofi_1s=0.0 spread_bp=2.466615914361054 P1_target=0 nonzero_intents=126 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:42:24 JST] M1_SIGNAL_HB frames=230 gaps=0 wobi_1s=-0.6857826335835644 ofi_1s=-0.1664031424988114 spread_bp=0.7002494210088048 P1_target=0 nonzero_intents=128 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:42:26 JST] UDS_ERR timed out
+[2026-12-04 17:42:27 JST] UDS_ERR timed out
+[2026-12-04 17:42:30 JST] M1_SIGNAL_HB frames=244 gaps=0 wobi_1s=-0.5342498533741815 ofi_1s=1.0 spread_bp=5.097348949682672 P1_target=-1 nonzero_intents=141 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:42:33 JST] UDS_ERR timed out
+[2026-12-04 17:42:34 JST] UDS_ERR timed out
+[2026-12-04 17:42:35 JST] M1_SIGNAL_HB frames=254 gaps=0 wobi_1s=-0.45078744734999265 ofi_1s=1.0 spread_bp=5.43114978385152 P1_target=-1 nonzero_intents=149 print_buy=0.010000 print_sell=0.000000
+[2026-12-04 17:42:40 JST] M1_SIGNAL_HB frames=269 gaps=0 wobi_1s=-0.07435027853916064 ofi_1s=0.7629748177335606 spread_bp=4.271794095843057 P1_target=0 nonzero_intents=161 print_buy=0.000000 print_sell=0.100000
+[2026-12-04 17:42:45 JST] UDS_ERR timed out
+[2026-12-04 17:42:46 JST] UDS_ERR timed out
+[2026-12-04 17:42:46 JST] M1_SIGNAL_HB frames=280 gaps=0 wobi_1s=0.5212053000445308 ofi_1s=0.0 spread_bp=4.916899732784655 P1_target=1 nonzero_intents=163 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:42:51 JST] M1_SIGNAL_HB frames=296 gaps=0 wobi_1s=0.7419908290138929 ofi_1s=0.0 spread_bp=6.064055126077977 P1_target=1 nonzero_intents=173 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:42:56 JST] M1_SIGNAL_HB frames=312 gaps=0 wobi_1s=0.09133265656930498 ofi_1s=-1.0 spread_bp=3.890025422604631 P1_target=1 nonzero_intents=189 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:43:02 JST] UDS_ERR timed out
+[2026-12-04 17:43:02 JST] M1_SIGNAL_HB frames=327 gaps=0 wobi_1s=-0.9424319561386333 ofi_1s=-1.0 spread_bp=5.144348705809553 P1_target=-1 nonzero_intents=199 print_buy=0.076129 print_sell=0.050000
+[2026-12-04 17:43:03 JST] UDS_ERR timed out
+[2026-12-04 17:43:07 JST] M1_SIGNAL_HB frames=342 gaps=0 wobi_1s=-0.368558501038773 ofi_1s=0.0 spread_bp=2.951573945821321 P1_target=-1 nonzero_intents=214 print_buy=0.069794 print_sell=0.000000
+[2026-12-04 17:43:12 JST] M1_SIGNAL_HB frames=357 gaps=0 wobi_1s=0.8158480550025029 ofi_1s=0.0 spread_bp=2.897372207248311 P1_target=0 nonzero_intents=225 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:43:17 JST] M1_SIGNAL_HB frames=373 gaps=0 wobi_1s=0.9421931179558098 ofi_1s=0.0 spread_bp=3.289479733776508 P1_target=0 nonzero_intents=225 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:43:23 JST] M1_SIGNAL_HB frames=388 gaps=0 wobi_1s=-0.041132000550904095 ofi_1s=0.0 spread_bp=4.339625647542983 P1_target=0 nonzero_intents=225 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:43:28 JST] M1_SIGNAL_HB frames=403 gaps=0 wobi_1s=-0.03768952809376017 ofi_1s=0.0 spread_bp=4.411007405004711 P1_target=0 nonzero_intents=225 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:43:33 JST] M1_SIGNAL_HB frames=417 gaps=0 wobi_1s=-0.6242234224734873 ofi_1s=-1.0 spread_bp=1.564770533201992 P1_target=0 nonzero_intents=225 print_buy=0.157000 print_sell=0.000000
+[2026-12-04 17:43:38 JST] M1_SIGNAL_HB frames=432 gaps=0 wobi_1s=-0.1146028113157915 ofi_1s=-1.0 spread_bp=4.0367022410500875 P1_target=0 nonzero_intents=225 print_buy=0.100000 print_sell=0.000000
+[2026-12-04 17:43:43 JST] M1_SIGNAL_HB frames=447 gaps=0 wobi_1s=0.25417966067347414 ofi_1s=0.0 spread_bp=2.905541222641939 P1_target=0 nonzero_intents=225 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:43:48 JST] M1_SIGNAL_HB frames=462 gaps=0 wobi_1s=-0.24526660069408837 ofi_1s=-1.0 spread_bp=2.5912047667376132 P1_target=-1 nonzero_intents=226 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:43:53 JST] M1_SIGNAL_HB frames=478 gaps=0 wobi_1s=-0.8109525512717284 ofi_1s=1.0 spread_bp=3.8400842758725373 P1_target=-1 nonzero_intents=242 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:43:59 JST] M1_SIGNAL_HB frames=493 gaps=0 wobi_1s=0.9830571703767905 ofi_1s=1.0 spread_bp=3.074146076317942 P1_target=0 nonzero_intents=248 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:44:04 JST] M1_SIGNAL_HB frames=509 gaps=0 wobi_1s=0.489471787379155 ofi_1s=-1.0 spread_bp=4.517459632475453 P1_target=0 nonzero_intents=248 print_buy=0.000000 print_sell=0.001995
+[2026-12-04 17:44:09 JST] M1_SIGNAL_HB frames=524 gaps=0 wobi_1s=-0.0717211617967119 ofi_1s=0.0 spread_bp=2.4284367370186706 P1_target=0 nonzero_intents=248 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:44:14 JST] M1_SIGNAL_HB frames=538 gaps=0 wobi_1s=0.35048407467013243 ofi_1s=0.7847772 spread_bp=4.4146973653909285 P1_target=0 nonzero_intents=248 print_buy=0.000000 print_sell=0.001000
+[2026-12-04 17:44:19 JST] M1_SIGNAL_HB frames=553 gaps=0 wobi_1s=-0.28677233692970655 ofi_1s=-0.8867164313434049 spread_bp=3.2967798221872178 P1_target=-1 nonzero_intents=249 print_buy=0.000000 print_sell=0.233645
+[2026-12-04 17:44:22 JST] UDS_ERR timed out
+[2026-12-04 17:44:23 JST] UDS_ERR timed out
+[2026-12-04 17:44:24 JST] M1_SIGNAL_HB frames=564 gaps=0 wobi_1s=-0.08835455618560888 ofi_1s=1.0 spread_bp=2.4810356527153483 P1_target=-1 nonzero_intents=258 print_buy=0.000000 print_sell=0.500000
+[2026-12-04 17:44:29 JST] M1_SIGNAL_HB frames=578 gaps=0 wobi_1s=-0.1385711133067881 ofi_1s=1.0 spread_bp=4.384189977967421 P1_target=-1 nonzero_intents=272 print_buy=0.002000 print_sell=0.000000
+[2026-12-04 17:44:35 JST] M1_SIGNAL_HB frames=593 gaps=0 wobi_1s=-0.2547600820403147 ofi_1s=1.0 spread_bp=3.5717102396099967 P1_target=0 nonzero_intents=284 print_buy=0.016136 print_sell=0.500000
+[2026-12-04 17:44:40 JST] M1_SIGNAL_HB frames=608 gaps=0 wobi_1s=-0.39729547310143337 ofi_1s=1.0 spread_bp=3.433371043661505 P1_target=-1 nonzero_intents=291 print_buy=0.000000 print_sell=0.491446
+[2026-12-04 17:44:45 JST] M1_SIGNAL_HB frames=619 gaps=0 wobi_1s=-0.432085518123037 ofi_1s=-1.0 spread_bp=4.464062519912439 P1_target=0 nonzero_intents=293 print_buy=0.205582 print_sell=0.000000
+[2026-12-04 17:44:50 JST] M1_SIGNAL_HB frames=634 gaps=0 wobi_1s=-0.2463143905860821 ofi_1s=-0.22146477215085786 spread_bp=1.3190466415872257 P1_target=-1 nonzero_intents=304 print_buy=0.082292 print_sell=0.074000
+[2026-12-04 17:44:56 JST] M1_SIGNAL_HB frames=647 gaps=0 wobi_1s=0.00027116184330646564 ofi_1s=0.0 spread_bp=0.8503275292557392 P1_target=0 nonzero_intents=316 print_buy=0.001000 print_sell=0.000000
+[2026-12-04 17:45:01 JST] M1_SIGNAL_HB frames=659 gaps=0 wobi_1s=-0.42646828330576947 ofi_1s=-1.0 spread_bp=6.887869698865965 P1_target=-1 nonzero_intents=317 print_buy=0.046743 print_sell=0.000000
+[2026-12-04 17:45:06 JST] M1_SIGNAL_HB frames=673 gaps=0 wobi_1s=0.6510027381408175 ofi_1s=1.0 spread_bp=3.462968394323523 P1_target=0 nonzero_intents=327 print_buy=0.001000 print_sell=0.000000
+[2026-12-04 17:45:11 JST] M1_SIGNAL_HB frames=688 gaps=0 wobi_1s=0.17013787991758908 ofi_1s=-1.0 spread_bp=3.982173170719775 P1_target=0 nonzero_intents=327 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:45:16 JST] M1_SIGNAL_HB frames=702 gaps=0 wobi_1s=-0.03884935345486708 ofi_1s=0.0 spread_bp=5.553507765854909 P1_target=0 nonzero_intents=327 print_buy=0.000000 print_sell=0.200000
+[2026-12-04 17:45:21 JST] M1_SIGNAL_HB frames=718 gaps=0 wobi_1s=0.05723673634311746 ofi_1s=-0.12121325298293176 spread_bp=3.8186213601929286 P1_target=0 nonzero_intents=327 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:45:26 JST] M1_SIGNAL_HB frames=733 gaps=0 wobi_1s=0.13473056740502484 ofi_1s=0.0 spread_bp=0.9973338756871661 P1_target=0 nonzero_intents=327 print_buy=0.146752 print_sell=0.000000
+[2026-12-04 17:45:32 JST] M1_SIGNAL_HB frames=748 gaps=0 wobi_1s=0.40541250261636874 ofi_1s=0.0 spread_bp=4.966519106055912 P1_target=0 nonzero_intents=327 print_buy=0.010000 print_sell=0.211482
+[2026-12-04 17:45:37 JST] M1_SIGNAL_HB frames=763 gaps=0 wobi_1s=-0.20127158180686014 ofi_1s=0.0 spread_bp=2.776942520225806 P1_target=0 nonzero_intents=327 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:45:42 JST] M1_SIGNAL_HB frames=777 gaps=0 wobi_1s=-0.3205309082992878 ofi_1s=0.0 spread_bp=3.1018667731702103 P1_target=0 nonzero_intents=327 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:45:47 JST] M1_SIGNAL_HB frames=792 gaps=0 wobi_1s=-0.14199698946312087 ofi_1s=-1.0 spread_bp=5.052074570873652 P1_target=0 nonzero_intents=327 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:45:52 JST] M1_SIGNAL_HB frames=807 gaps=0 wobi_1s=-0.4813767090994815 ofi_1s=-0.9402985074626865 spread_bp=1.6702598478594102 P1_target=1 nonzero_intents=334 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:45:57 JST] M1_SIGNAL_HB frames=823 gaps=0 wobi_1s=-0.7625324113575048 ofi_1s=-1.0 spread_bp=1.7458380948492749 P1_target=1 nonzero_intents=350 print_buy=0.257000 print_sell=0.000000
+[2026-12-04 17:46:02 JST] M1_SIGNAL_HB frames=838 gaps=0 wobi_1s=-0.023587118627835985 ofi_1s=0.0 spread_bp=3.5520022450224134 P1_target=0 nonzero_intents=358 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:46:07 JST] M1_SIGNAL_HB frames=853 gaps=0 wobi_1s=0.5898667130307359 ofi_1s=0.0 spread_bp=3.833386118062157 P1_target=0 nonzero_intents=358 print_buy=0.219809 print_sell=0.000000
+[2026-12-04 17:46:13 JST] M1_SIGNAL_HB frames=869 gaps=0 wobi_1s=0.2518426152887658 ofi_1s=-1.0 spread_bp=4.090414843595583 P1_target=1 nonzero_intents=367 print_buy=0.014400 print_sell=0.000000
+[2026-12-04 17:46:18 JST] M1_SIGNAL_HB frames=885 gaps=0 wobi_1s=-0.4848251334844726 ofi_1s=-1.0 spread_bp=3.8717895747345503 P1_target=1 nonzero_intents=383 print_buy=0.000000 print_sell=0.019915
+[2026-12-04 17:46:23 JST] M1_SIGNAL_HB frames=900 gaps=0 wobi_1s=0.4950210519781342 ofi_1s=-1.0 spread_bp=5.828754386597841 P1_target=1 nonzero_intents=398 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:46:28 JST] M1_SIGNAL_HB frames=915 gaps=0 wobi_1s=0.896507744123207 ofi_1s=0.0 spread_bp=4.233644160429474 P1_target=1 nonzero_intents=413 print_buy=0.138877 print_sell=0.000000
+[2026-12-04 17:46:33 JST] M1_SIGNAL_HB frames=929 gaps=0 wobi_1s=0.5127219974087128 ofi_1s=0.0 spread_bp=3.807795537945916 P1_target=0 nonzero_intents=414 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:46:38 JST] M1_SIGNAL_HB frames=945 gaps=0 wobi_1s=0.6198274140924913 ofi_1s=1.0 spread_bp=3.3558134373938264 P1_target=0 nonzero_intents=414 print_buy=0.397433 print_sell=0.000000
+[2026-12-04 17:46:43 JST] M1_SIGNAL_HB frames=961 gaps=0 wobi_1s=0.429760155125083 ofi_1s=0.0 spread_bp=3.2581388431017775 P1_target=0 nonzero_intents=414 print_buy=0.000000 print_sell=0.010000
+[2026-12-04 17:46:48 JST] M1_SIGNAL_HB frames=976 gaps=0 wobi_1s=0.2293509865051258 ofi_1s=0.0 spread_bp=4.908465704427412 P1_target=0 nonzero_intents=414 print_buy=0.137673 print_sell=0.000000
+[2026-12-04 17:46:54 JST] M1_SIGNAL_HB frames=992 gaps=0 wobi_1s=0.7516547916874915 ofi_1s=1.0 spread_bp=1.9184480491260083 P1_target=0 nonzero_intents=414 print_buy=0.118717 print_sell=0.000000
+[2026-12-04 17:46:59 JST] M1_SIGNAL_HB frames=1007 gaps=0 wobi_1s=0.3348415410247002 ofi_1s=1.0 spread_bp=1.188362582300854 P1_target=0 nonzero_intents=414 print_buy=0.001000 print_sell=0.000000
+[2026-12-04 17:47:04 JST] M1_SIGNAL_HB frames=1021 gaps=0 wobi_1s=-0.09399237308232855 ofi_1s=-0.9930699282356419 spread_bp=3.150456871409996 P1_target=1 nonzero_intents=426 print_buy=0.071842 print_sell=0.001000
+[2026-12-04 17:47:09 JST] M1_SIGNAL_HB frames=1032 gaps=0 wobi_1s=-0.16568186143858582 ofi_1s=0.42857142857142855 spread_bp=2.7019353240329362 P1_target=1 nonzero_intents=437 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:47:14 JST] M1_SIGNAL_HB frames=1047 gaps=0 wobi_1s=0.5281260692368349 ofi_1s=0.0 spread_bp=2.6146865669005943 P1_target=1 nonzero_intents=452 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:47:19 JST] M1_SIGNAL_HB frames=1062 gaps=0 wobi_1s=0.5444015444015444 ofi_1s=1.0 spread_bp=3.144029165991982 P1_target=0 nonzero_intents=462 print_buy=0.030000 print_sell=0.000000
+[2026-12-04 17:47:25 JST] M1_SIGNAL_HB frames=1078 gaps=0 wobi_1s=-0.27499543800283605 ofi_1s=0.0 spread_bp=4.445473784775983 P1_target=-1 nonzero_intents=471 print_buy=0.000000 print_sell=0.000000
+[2026-12-04 17:47:30 JST] M1_SIGNAL_HB frames=1092 gaps=0 wobi_1s=0.2202925562840252 ofi_1s=-0.7391304347826088 spread_bp=1.6990942171665684 P1_target=0 nonzero_intents=476 print_buy=0.407000 print_sell=0.000000
+[2026-12-04 17:47:33 JST] M1_SIGNAL_STOP

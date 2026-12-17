@@ -24,6 +24,7 @@ assert (
     and AUTO_APPLY_LIVE is False
 ), "GOVERNANCE_VIOLATION"
 
+import argparse
 import hashlib
 import json
 import math
@@ -83,12 +84,32 @@ from scripts.research.hybrid_taker_maker_bt import maker_exit_px  # noqa: E402
 OUT_DIR = ROOT / "data" / "research" / "discovery_v2"
 OUT_MD = OUT_DIR / "latest_cycle.md"
 OUT_JSON = OUT_DIR / "latest_cycle.json"
-# Schema bump: exhausted 45-sig liveparity ledger must not empty feature_lake cycles.
-TRIED_PATH = OUT_DIR / "tried_signatures_fl_v1.jsonl"
+# Schema-separated signature ledgers so feature_lake and mirror_bars_1s never collide.
+TRIED_PATH_FL = OUT_DIR / "tried_signatures_fl_v1.jsonl"
+TRIED_PATH_MT = OUT_DIR / "tried_signatures_mt_v1.jsonl"
+TRIED_PATH = TRIED_PATH_FL
 WEBHOOK_CFG = ROOT / "data" / "config" / "discord_webhooks.json"
 ENV_PATH = ROOT / ".env"
 
-AGENT_VERSION = "1.2-fl"
+AGENT_VERSION_FL = "1.2-fl"
+AGENT_VERSION_MT = "1.3-mt"
+AGENT_VERSION = AGENT_VERSION_FL
+
+
+def configure_source_schema(source: str, out_dir: Optional[Path] = None) -> Tuple[str, Path]:
+    """Select version tag + tried-signature ledger per data source (fl vs mirror_bars_1s)."""
+    global OUT_DIR, OUT_MD, OUT_JSON, TRIED_PATH, AGENT_VERSION
+    if out_dir is not None:
+        OUT_DIR = Path(out_dir)
+        OUT_MD = OUT_DIR / "latest_cycle.md"
+        OUT_JSON = OUT_DIR / "latest_cycle.json"
+    if source == "mirror_bars_1s":
+        AGENT_VERSION = AGENT_VERSION_MT
+        TRIED_PATH = OUT_DIR / "tried_signatures_mt_v1.jsonl"
+    else:
+        AGENT_VERSION = AGENT_VERSION_FL
+        TRIED_PATH = OUT_DIR / "tried_signatures_fl_v1.jsonl"
+    return AGENT_VERSION, TRIED_PATH
 
 # Frozen M1 Control Anchor = P1 + P2 (immutable)
 P1_T_UNWIND = 15.0
@@ -1658,13 +1679,40 @@ def format_discord_summary(payload: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def main() -> int:
+def main(argv: Optional[Sequence[str]] = None) -> int:
     t0 = time.time()
     _load_dotenv()
     assert WIRE == "NO" and ENFORCE == 0 and LIVE == "OFF" and AUTO_APPLY_LIVE is False
 
+    ap = argparse.ArgumentParser(description="Agy V2 Continuous Discovery Agent (WIRE=NO)")
+    ap.add_argument(
+        "--source",
+        choices=("auto", "mirror_bars_1s", "feature_lake"),
+        default=None,
+        help="Input bar source (default: auto = mirror_bars_1s once warmed up, else feature_lake)",
+    )
+    ap.add_argument(
+        "--min-mirror-bars",
+        type=int,
+        default=None,
+        help="Min 1s bars required before auto-selecting mirror_bars_1s (default: env/72000)",
+    )
+    ap.add_argument(
+        "--out-dir",
+        type=Path,
+        default=None,
+        help="Optional output directory override (isolates offline dry-runs)",
+    )
+    ap.add_argument(
+        "--dry-run-no-discord",
+        action="store_true",
+        help="Skip all Discord posts (offline verification only)",
+    )
+    args = ap.parse_args(list(argv) if argv is not None else None)
+
+    if args.out_dir is not None:
+        configure_source_schema("feature_lake", out_dir=args.out_dir)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    tried = load_tried()
     cycle = 1
     if OUT_JSON.exists():
         try:
@@ -1673,23 +1721,31 @@ def main() -> int:
         except Exception:
             cycle = 1
 
-    print(
-        f"[v2disc] start v{AGENT_VERSION} cycle={cycle} WIRE={WIRE} ENFORCE={ENFORCE} "
-        f"LIVE={LIVE} AUTO_APPLY_LIVE={AUTO_APPLY_LIVE}",
-        flush=True,
-    )
     assert CTAKER_PRIMARY == 1.25
 
     print("[v2disc] load tape…", flush=True)
-    bar = load_bars()
+    bar = load_bars(source=args.source, min_mirror_bars=args.min_mirror_bars)
+    bar_source = str(bar.get("source") or "feature_lake")
+    configure_source_schema(bar_source, out_dir=args.out_dir)
+    tried = load_tried()
+
+    print(
+        f"[v2disc] start v{AGENT_VERSION} cycle={cycle} source={bar_source} "
+        f"ledger={TRIED_PATH.name} WIRE={WIRE} ENFORCE={ENFORCE} "
+        f"LIVE={LIVE} AUTO_APPLY_LIVE={AUTO_APPLY_LIVE}",
+        flush=True,
+    )
     lat = latency_health(bar)
     if not lat["ok"]:
         msg = (
             f"[agy-v2-discovery] DATA_HEALTH latency_p90={lat['latency_p90_ms']} "
             f"> {LATENCY_P90_MAX_MS}ms — cycle aborted"
         )
-        ok, st = post_discord("audit_agent", msg)
-        print(f"[v2disc] abort latency {st}", flush=True)
+        if not args.dry_run_no_discord:
+            ok, st = post_discord("audit_agent", msg)
+            print(f"[v2disc] abort latency {st}", flush=True)
+        else:
+            print(f"[v2disc] abort latency (dry-run)", flush=True)
         return 2
 
     n = len(bar["ts"])
@@ -1776,13 +1832,16 @@ def main() -> int:
                     f"OOS_PF={(c.get('oos') or {}).get('Net_PF')} "
                     f"WF={c.get('wf_pass')}/5 (Cycle #{cycle} v{AGENT_VERSION})"
                 )
-                ok, st = post_discord("agy_research", note)
-                print(f"[v2disc] VERIFIED research post {st} ok={ok}", flush=True)
-                pok, pst = post_discord(
-                    "promote",
-                    f"[agy-昇格候補] {note} ≠LIVE_GO ≠WIRE (review only)",
-                )
-                print(f"[v2disc] VERIFIED promote post {pst} ok={pok}", flush=True)
+                if not args.dry_run_no_discord:
+                    ok, st = post_discord("agy_research", note)
+                    print(f"[v2disc] VERIFIED research post {st} ok={ok}", flush=True)
+                    pok, pst = post_discord(
+                        "promote",
+                        f"[agy-昇格候補] {note} ≠LIVE_GO ≠WIRE (review only)",
+                    )
+                    print(f"[v2disc] VERIFIED promote post {pst} ok={pok}", flush=True)
+                else:
+                    print(f"[v2disc] VERIFIED (dry-run no discord): {note}", flush=True)
 
     elapsed = time.time() - t0
     payload = {
@@ -1820,7 +1879,13 @@ def main() -> int:
             "volume_ok": bool(bar.get("volume_ok")),
             "mean_gap_s": bar.get("mean_gap_s"),
             "unique_sec": bar.get("unique_sec"),
-            "sparse_note": "event-subsampled lake; use ts windows not row-index rolling",
+            "tap_drops_max": bar.get("tap_drops_max"),
+            "tried_ledger": TRIED_PATH.name,
+            "sparse_note": (
+                "true 1s Go MirrorTap bars (direct bitFlyer Public WS)"
+                if bar_source == "mirror_bars_1s"
+                else "event-subsampled lake; use ts windows not row-index rolling"
+            ),
         },
         "trials_tested": trials,
         "tried_signatures_total": len(tried),
@@ -1841,22 +1906,27 @@ def main() -> int:
     }
 
     summary = format_discord_summary(payload)
-    ok, st = post_discord("agy_research", summary)
-    payload["discord_agy_research"] = st
-    print(f"[v2disc] discord agy_research {st}", flush=True)
+    if args.dry_run_no_discord:
+        st = "skipped_dry_run"
+        payload["discord_agy_research"] = st
+        print(f"[v2disc] discord agy_research {st}", flush=True)
+    else:
+        ok, st = post_discord("agy_research", summary)
+        payload["discord_agy_research"] = st
+        print(f"[v2disc] discord agy_research {st}", flush=True)
 
-    for blocked in ("live",):
-        burl = resolve_channel_url(blocked)
-        if burl:
-            assert _webhook_id(burl) in BLOCKED_WEBHOOK_IDS, f"map_mismatch:{blocked}"
-    promote_url = resolve_channel_url("promote")
-    if promote_url:
-        _assert_not_blocked(promote_url, "promote")
-        assert _webhook_id(promote_url) == ALLOWED_PROMOTE_ID, "map_mismatch:promote"
-    research_url = resolve_channel_url("agy_research")
-    assert research_url, "agy_research webhook missing"
-    _assert_not_blocked(research_url, "agy_research")
-    assert _webhook_id(research_url) in ALLOWED_RESEARCH_IDS
+        for blocked in ("live",):
+            burl = resolve_channel_url(blocked)
+            if burl:
+                assert _webhook_id(burl) in BLOCKED_WEBHOOK_IDS, f"map_mismatch:{blocked}"
+        promote_url = resolve_channel_url("promote")
+        if promote_url:
+            _assert_not_blocked(promote_url, "promote")
+            assert _webhook_id(promote_url) == ALLOWED_PROMOTE_ID, "map_mismatch:promote"
+        research_url = resolve_channel_url("agy_research")
+        assert research_url, "agy_research webhook missing"
+        _assert_not_blocked(research_url, "agy_research")
+        assert _webhook_id(research_url) in ALLOWED_RESEARCH_IDS
 
     write_cycle(payload)
     print(

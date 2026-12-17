@@ -1,0 +1,518 @@
+preflight venue_net=0.0 active=0
+=== WOBIMM5 LIVE SHORT soak start max_runtime=1200s max_fills=5 ===
+WOBIMM5 LIVE REAL → /home/azureuser/antigravity/logs/wobimm5_live.log (GO gates passed · size=0.001)
+pid=2482986 log=/home/azureuser/antigravity/logs/wobimm5_live.log state=/home/azureuser/antigravity/data/wobimm5_live_state.json
+2026-11-10T15:34:28+09:00 [2026-11-10 15:34:28 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T15:34:43+09:00 [2026-11-10 15:34:43 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T15:34:59+09:00 [2026-11-10 15:34:59 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T15:35:14+09:00 [2026-11-10 15:35:14 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T15:35:29+09:00 [2026-11-10 15:35:29 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T15:35:45+09:00 [2026-11-10 15:35:45 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T15:36:00+09:00 [2026-11-10 15:36:00 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T15:36:15+09:00 [2026-11-10 15:36:15 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T15:36:30+09:00 [2026-11-10 15:36:30 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T15:36:46+09:00 [2026-11-10 15:36:46 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=1 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T15:37:01+09:00 [2026-11-10 15:37:01 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T15:37:03+09:00 [2026-11-10 15:37:03 JST] [WOBIMM5_LIVE] PREDICT[BOARD_TRADE] BUY @ 11,782,741 id=JRF20261110-063702-062083 — cancel+ghost, no inventory
+2026-11-10T15:37:17+09:00 [2026-11-10 15:37:17 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=1 fills=0 predict=1 adopt=0 match=True
+2026-11-10T15:37:32+09:00 [2026-11-10 15:37:32 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=1 fills=0 predict=1 adopt=0 match=True
+2026-11-10T15:37:33+09:00 [2026-11-10 15:37:33 JST] [WOBIMM5_LIVE] PREDICT_MISS drop ghost id=JRF20261110-063702-062083
+2026-11-10T15:37:47+09:00 [2026-11-10 15:37:47 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=1 adopt=0 match=True
+2026-11-10T15:38:03+09:00 [2026-11-10 15:38:03 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=1 adopt=0 match=True
+2026-11-10T15:38:18+09:00 [2026-11-10 15:38:18 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=1 adopt=0 match=True
+2026-11-10T15:38:34+09:00 [2026-11-10 15:38:34 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=1 adopt=0 match=True
+2026-11-10T15:38:49+09:00 [2026-11-10 15:38:49 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=1 ghosts=0 fills=0 predict=1 adopt=0 match=True
+2026-11-10T15:38:50+09:00 [2026-11-10 15:38:50 JST] [WOBIMM5_LIVE] PREDICT[BOARD_TRADE] BUY @ 11,783,959 id=JRF20261110-063847-065022 — cancel+ghost, no inventory
+2026-11-10T15:39:04+09:00 [2026-11-10 15:39:04 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=1 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:39:19+09:00 [2026-11-10 15:39:19 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=1 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:39:20+09:00 [2026-11-10 15:39:20 JST] [WOBIMM5_LIVE] PREDICT_MISS drop ghost id=JRF20261110-063847-065022
+2026-11-10T15:39:35+09:00 [2026-11-10 15:39:35 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:39:50+09:00 [2026-11-10 15:39:50 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:40:05+09:00 [2026-11-10 15:40:05 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:40:20+09:00 [2026-11-10 15:40:20 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:40:36+09:00 [2026-11-10 15:40:36 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:40:51+09:00 [2026-11-10 15:40:51 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:41:06+09:00 [2026-11-10 15:41:06 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:41:22+09:00 [2026-11-10 15:41:22 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:41:37+09:00 [2026-11-10 15:41:37 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:41:52+09:00 [2026-11-10 15:41:52 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:42:08+09:00 [2026-11-10 15:42:08 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:42:23+09:00 [2026-11-10 15:42:23 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:42:39+09:00 [2026-11-10 15:42:39 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:42:54+09:00 [2026-11-10 15:42:54 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:43:09+09:00 [2026-11-10 15:43:09 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:43:24+09:00 [2026-11-10 15:43:24 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:43:40+09:00 [2026-11-10 15:43:40 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=2 adopt=0 match=True
+2026-11-10T15:43:47+09:00 [2026-11-10 15:43:47 JST] [WOBIMM5_LIVE] PRIVATE_WS_FILL SELL @ 11,790,376 id=JRF20261110-064346-063401
+2026-11-10T15:43:47+09:00 [2026-11-10 15:43:47 JST] [WOBIMM5_LIVE] FILL SELL @ 11,790,376 src=PRIVATE_WS
+2026-11-10T15:43:47+09:00 [2026-11-10 15:43:47 JST] [DISCORD] LIVE FILL sent (HTTP 204)
+2026-11-10T15:43:51+09:00 [2026-11-10 15:43:51 JST] [WOBIMM5_LIVE] PREDICT[BOARD_TRADE] BUY @ 11,790,376 id=JRF20261110-064349-063436 — cancel+ghost, no inventory
+2026-11-10T15:43:55+09:00 [2026-11-10 15:43:55 JST] [WOBIMM5_LIVE] RECONCILE local=-0.0010 venue=-0.0010 active=0 ghosts=1 fills=1 predict=3 adopt=0 match=True
+2026-11-10T15:44:09+09:00 [2026-11-10 15:44:09 JST] [WOBIMM5_LIVE] SOFT_TO_HARD_ESCALATE (soft_escalate_slip (-1.80bp<=-1.5))
+2026-11-10T15:44:10+09:00 [2026-11-10 15:44:10 JST] [WOBIMM5_LIVE] FILL BUY @ 11,793,380 src=HARD_MARKET
+2026-11-10T15:44:12+09:00 [2026-11-10 15:44:12 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=1 fills=2 predict=3 adopt=0 match=True
+2026-11-10T15:44:22+09:00 [2026-11-10 15:44:22 JST] [WOBIMM5_LIVE] PREDICT_MISS drop ghost id=JRF20261110-064349-063436
+2026-11-10T15:44:27+09:00 [2026-11-10 15:44:27 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=2 predict=3 adopt=0 match=True
+2026-11-10T15:44:42+09:00 [2026-11-10 15:44:42 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=2 predict=3 adopt=0 match=True
+2026-11-10T15:44:58+09:00 [2026-11-10 15:44:58 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=2 predict=3 adopt=0 match=True
+2026-11-10T15:45:13+09:00 [2026-11-10 15:45:13 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=2 predict=3 adopt=0 match=True
+2026-11-10T15:45:18+09:00 [2026-11-10 15:45:18 JST] [WOBIMM5_LIVE] PRIVATE_WS_FILL SELL @ 11,789,504 id=JRF20261110-064517-062289
+2026-11-10T15:45:18+09:00 [2026-11-10 15:45:18 JST] [WOBIMM5_LIVE] FILL SELL @ 11,789,504 src=PRIVATE_WS
+2026-11-10T15:45:18+09:00 [2026-11-10 15:45:18 JST] [DISCORD] LIVE FILL sent (HTTP 204)
+2026-11-10T15:45:24+09:00 [2026-11-10 15:45:24 JST] [WOBIMM5_LIVE] SOFT_TO_HARD_ESCALATE (soft_escalate_slip (-2.71bp<=-1.5))
+2026-11-10T15:45:25+09:00 [2026-11-10 15:45:25 JST] [WOBIMM5_LIVE] FILL BUY @ 11,791,693 src=HARD_MARKET
+2026-11-10T15:45:29+09:00 [2026-11-10 15:45:29 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:45:45+09:00 [2026-11-10 15:45:45 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:46:00+09:00 [2026-11-10 15:46:00 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:46:15+09:00 [2026-11-10 15:46:15 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:46:31+09:00 [2026-11-10 15:46:31 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:46:46+09:00 [2026-11-10 15:46:46 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:47:01+09:00 [2026-11-10 15:47:01 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:47:17+09:00 [2026-11-10 15:47:17 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:47:32+09:00 [2026-11-10 15:47:32 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:47:47+09:00 [2026-11-10 15:47:47 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:48:03+09:00 [2026-11-10 15:48:03 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:48:18+09:00 [2026-11-10 15:48:18 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:48:34+09:00 [2026-11-10 15:48:34 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:48:49+09:00 [2026-11-10 15:48:49 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:49:04+09:00 [2026-11-10 15:49:04 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:49:20+09:00 [2026-11-10 15:49:20 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:49:35+09:00 [2026-11-10 15:49:35 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:49:50+09:00 [2026-11-10 15:49:50 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:50:06+09:00 [2026-11-10 15:50:06 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:50:21+09:00 [2026-11-10 15:50:21 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:50:36+09:00 [2026-11-10 15:50:36 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:50:52+09:00 [2026-11-10 15:50:52 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:51:07+09:00 [2026-11-10 15:51:07 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:51:22+09:00 [2026-11-10 15:51:22 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:51:37+09:00 [2026-11-10 15:51:37 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:51:53+09:00 [2026-11-10 15:51:53 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:52:08+09:00 [2026-11-10 15:52:08 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:52:24+09:00 [2026-11-10 15:52:23 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:52:39+09:00 [2026-11-10 15:52:39 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:52:54+09:00 [2026-11-10 15:52:54 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:53:10+09:00 [2026-11-10 15:53:09 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:53:25+09:00 [2026-11-10 15:53:25 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:53:40+09:00 [2026-11-10 15:53:40 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:53:55+09:00 [2026-11-10 15:53:55 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:54:11+09:00 [2026-11-10 15:54:11 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+2026-11-10T15:54:12+09:00 [2026-11-10 15:54:12 JST] [WOBIMM5_LIVE] FLATTEN start (max_runtime)
+2026-11-10T15:54:13+09:00 [2026-11-10 15:54:13 JST] [WOBIMM5_LIVE] FLATTEN done flat_ok=True
+2026-11-10T15:54:13+09:00 [2026-11-10 15:54:13 JST] === WOBIMM5_LIVE STOPPED reason=max_runtime ===
+runner exited after ~1210s
+{
+  "ts": "2026-11-10 15:54:16",
+  "n": 556,
+  "sum_bp": 32929.77,
+  "ev_bp": 59.2262,
+  "win_rate_pct": 18.2,
+  "win_mu_bp": 340.527,
+  "loss_mu_bp": -3.216,
+  "max_dd_bp": -542.25,
+  "exit_reasons": {
+    "ev_gone": 80,
+    "adverse_fast (adverse_fast_mae (-2.46bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.69 ofi=+0.02)": 1,
+    "flip_flatten": 33,
+    "adverse_fast (adverse_fast_mae (-4.44bp <= -1.5))": 2,
+    "adverse_cut (-2.08bp)": 2,
+    "ev_gone NO_EDGE (wobi=+0.24 ofi=-0.00)": 1,
+    "ev_gone NO_EDGE (wobi=+0.12 ofi=+0.01)": 1,
+    "adverse_cut (-2.35bp)": 2,
+    "ev_gone NO_EDGE (wobi=-0.71 ofi=+0.02)": 1,
+    "adverse_fast (adverse_fast_mae (-5.08bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=-0.06 ofi=+0.03)": 1,
+    "adverse_fast (adverse_fast_mae (-3.18bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.03 ofi=+0.02)": 1,
+    "ev_hold SELL_PRESSURE (wobi=-0.67 ofi=-0.05)": 1,
+    "ev_gone NO_EDGE (wobi=+0.47 ofi=-0.13)": 1,
+    "ev_gone NO_EDGE (wobi=+0.58 ofi=-0.21)": 1,
+    "ev_gone SELL_PRESSURE (wobi=-0.26 ofi=-0.02)": 1,
+    "ev_gone NO_EDGE (wobi=+0.10 ofi=+0.00)": 1,
+    "ev_gone NO_EDGE (wobi=+0.30 ofi=+0.01)": 1,
+    "ev_gone NO_EDGE (wobi=-0.59 ofi=+0.12)": 1,
+    "adverse_fast (adverse_fast_mae (-6.73bp <= -1.5))": 1,
+    "ev_gone SELL_PRESSURE (wobi=-0.63 ofi=-0.09)": 1,
+    "ev_gone NO_EDGE (wobi=+0.08 ofi=+0.26)": 1,
+    "ev_gone NO_EDGE (wobi=+0.10 ofi=+0.11)": 1,
+    "adverse_fast (adverse_fast_mae (-2.10bp <= -1.5))": 12,
+    "ev_gone NO_EDGE": 27,
+    "ev_gone NO_EDGE (wobi=-0.80 ofi=+0.21)": 1,
+    "adverse_cut (-3.14bp)": 1,
+    "adverse_fast (adverse_fast_mae (-4.32bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.13 ofi=+0.16)": 1,
+    "ev_gone NO_EDGE (wobi=-0.14 ofi=+0.18)": 1,
+    "ev_gone NO_EDGE (wobi=-0.11 ofi=-0.06)": 2,
+    "adverse_fast (adverse_fast_mae (-3.09bp <= -1.5))": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.39 ofi=+0.17)": 1,
+    "adverse_fast (adverse_fast_mae (-3.52bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.53 ofi=-0.03)": 1,
+    "ev_gone NO_EDGE (wobi=-0.43 ofi=+0.04)": 1,
+    "adverse_cut (-3.88bp)": 2,
+    "adverse_fast (adverse_fast_mae (-3.60bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-2.90bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-1.77bp <= -1.5))": 1,
+    "adverse_cut (-1.98bp)": 1,
+    "ev_hold BUY_PRESSURE (wobi=+0.55 ofi=+0.08)": 1,
+    "ev_hold BUY_PRESSURE (wobi=+0.73 ofi=+0.03)": 1,
+    "adverse_fast (adverse_fast_mae (-3.51bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-6.35bp <= -1.5))": 1,
+    "ev_hold SELL_PRESSURE (wobi=-0.91 ofi=-0.03)": 1,
+    "ev_gone NO_EDGE (wobi=-0.18 ofi=-0.10)": 1,
+    "adverse_fast (adverse_fast_mae (-3.58bp <= -1.5))": 2,
+    "adverse_fast (adverse_fast_mae (-2.67bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=-0.60 ofi=+0.04)": 1,
+    "ev_gone NO_EDGE (wobi=-0.37 ofi=+0.07)": 1,
+    "ev_hold SELL_PRESSURE (wobi=-0.79 ofi=-0.05)": 1,
+    "ev_gone NO_EDGE (wobi=+0.19 ofi=+0.01)": 1,
+    "adverse_fast (adverse_fast_mae (-9.41bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.17 ofi=+0.04)": 1,
+    "adverse_fast (adverse_fast_ae1s (-1.00bp <= -1.0))": 5,
+    "ev_gone BUY_PRESSURE (wobi=+0.54 ofi=+0.59)": 1,
+    "adverse_fast (adverse_fast_mae (-2.37bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.51 ofi=-0.37)": 1,
+    "adverse_fast (adverse_fast_ae1s (-1.20bp <= -1.0))": 2,
+    "adverse_cut (-2.18bp)": 1,
+    "adverse_fast (adverse_fast_mae (-3.66bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.01 ofi=-0.01)": 1,
+    "adverse_cut (-5.12bp)": 1,
+    "ev_hold SELL_PRESSURE (wobi=-0.52 ofi=-0.08)": 1,
+    "adverse_cut (-2.00bp)": 1,
+    "adverse_cut (-3.04bp)": 1,
+    "adverse_fast (adverse_fast_mae (-2.71bp <= -1.5))": 1,
+    "ev_hold BUY_PRESSURE (wobi=+0.33 ofi=+0.08)": 1,
+    "adverse_fast (adverse_fast_mae (-2.03bp <= -1.5))": 2,
+    "ev_gone NO_EDGE (wobi=-0.31 ofi=+0.00)": 1,
+    "adverse_fast (adverse_fast_mae (-2.14bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-2.48bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-3.68bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-5.02bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_ae1s (-1.10bp <= -1.0))": 2,
+    "ev_gone NO_EDGE (wobi=+0.36 ofi=-0.10)": 1,
+    "adverse_fast (adverse_fast_mae (-2.04bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-2.60bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.26 ofi=+0.01)": 1,
+    "ev_gone SELL_PRESSURE (wobi=-0.59 ofi=-0.12)": 1,
+    "ev_gone NO_EDGE (wobi=-0.24 ofi=+0.08)": 1,
+    "ev_gone NO_EDGE (wobi=-0.31 ofi=+0.04)": 2,
+    "ev_gone BUY_PRESSURE (wobi=+0.73 ofi=+0.10)": 1,
+    "adverse_fast (adverse_fast_mae (-11.63bp <= -1.5))": 1,
+    "adverse_cut (-3.76bp)": 1,
+    "adverse_fast (adverse_fast_mae (-2.74bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.21 ofi=-0.00)": 1,
+    "ev_hold BUY_PRESSURE (wobi=+0.23 ofi=+0.05)": 1,
+    "ev_gone NO_EDGE (wobi=-0.40 ofi=+0.01)": 1,
+    "adverse_fast (adverse_fast_mae (-5.37bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-3.82bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=-0.27 ofi=-0.01)": 2,
+    "adverse_fast (adverse_fast_mae (-3.16bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-2.27bp <= -1.5))": 1,
+    "ev_hold SELL_PRESSURE (wobi=-0.44 ofi=-0.07)": 1,
+    "ev_gone NO_EDGE (wobi=+0.20 ofi=-0.01)": 1,
+    "ev_gone NO_EDGE (wobi=-0.11 ofi=+0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.26 ofi=-0.05)": 1,
+    "ev_gone NO_EDGE (wobi=-0.43 ofi=-0.00)": 1,
+    "ev_gone NO_EDGE (wobi=-0.51 ofi=+0.05)": 1,
+    "adverse_fast (adverse_fast_mae (-7.37bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-2.35bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-2.34bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-1.95bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.33 ofi=-0.03)": 1,
+    "ev_gone NO_EDGE (wobi=+0.68 ofi=-0.20)": 1,
+    "adverse_fast (adverse_fast_mae (-4.93bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.93 ofi=-0.08)": 1,
+    "ev_gone NO_EDGE (wobi=+0.51 ofi=-0.41)": 1,
+    "ev_gone NO_EDGE (wobi=+0.51 ofi=-0.01)": 1,
+    "ev_gone SELL_PRESSURE (wobi=-0.26 ofi=-0.06)": 1,
+    "ev_gone NO_EDGE (wobi=+0.14 ofi=-0.02)": 1,
+    "ev_gone NO_EDGE (wobi=+0.43 ofi=-0.12)": 1,
+    "adverse_cut (-2.11bp)": 1,
+    "adverse_fast (adverse_fast_mae (-3.65bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=-0.13 ofi=+0.04)": 1,
+    "adverse_fast (adverse_fast_mae (-4.13bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-1.51bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-5.65bp <= -1.5))": 1,
+    "adverse_cut (-4.22bp)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.51 ofi=+0.05)": 1,
+    "adverse_fast (adverse_fast_mae (-1.72bp <= -1.5))": 1,
+    "adverse_cut (-3.46bp)": 1,
+    "ev_gone SELL_PRESSURE (wobi=-0.32 ofi=-0.17)": 1,
+    "ev_hold SELL_PRESSURE (wobi=-0.26 ofi=-0.09)": 1,
+    "ev_gone NO_EDGE (wobi=-0.08 ofi=-0.10)": 1,
+    "adverse_fast (adverse_fast_mae (-2.78bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-2.83bp <= -1.5))": 1,
+    "venue_force_sync": 20,
+    "ev_gone NO_EDGE (wobi=+0.04 ofi=+0.00)": 1,
+    "ev_gone NO_EDGE (wobi=-0.11 ofi=-0.07)": 1,
+    "adverse_fast (adverse_fast_mae (-2.15bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.29 ofi=-0.11)": 1,
+    "adverse_cut (-7.60bp)": 1,
+    "ev_gone NO_EDGE (wobi=+0.14 ofi=-0.01)": 1,
+    "adverse_fast (adverse_fast_mae (-2.22bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_ae1s (-1.50bp <= -1.0))": 2,
+    "ev_hold BUY_PRESSURE (wobi=+0.25 ofi=+0.14)": 1,
+    "ev_gone NO_EDGE (wobi=+0.02 ofi=+0.10)": 1,
+    "ev_gone NO_EDGE (wobi=+0.53 ofi=-0.04)": 1,
+    "ev_gone NO_EDGE (wobi=+0.37 ofi=+0.01)": 1,
+    "ev_gone SELL_PRESSURE (wobi=-0.39 ofi=-0.21)": 1,
+    "adverse_fast (adverse_fast_ae1s (-1.30bp <= -1.0))": 2,
+    "adverse_cut (-3.55bp)": 1,
+    "adverse_cut (-4.67bp)": 1,
+    "ev_gone NO_EDGE (wobi=+0.10 ofi=+0.01)": 8,
+    "ev_hold BUY_PRESSURE (wobi=+0.36 ofi=+0.04)": 1,
+    "ev_gone NO_EDGE (wobi=-0.39 ofi=-0.01)": 1,
+    "adverse_cut (-2.78bp)": 1,
+    "ev_gone NO_EDGE (wobi=-0.46 ofi=+0.00)": 2,
+    "ev_gone NO_EDGE (wobi=-0.37 ofi=-0.01)": 1,
+    "ev_gone NO_EDGE (wobi=-0.14 ofi=+0.20)": 1,
+    "ev_gone NO_EDGE (wobi=+0.14 ofi=+0.06)": 1,
+    "ev_gone NO_EDGE (wobi=-0.33 ofi=-0.00)": 1,
+    "ev_gone NO_EDGE (wobi=-0.77 ofi=+0.03)": 1,
+    "ev_gone NO_EDGE (wobi=+0.02 ofi=-0.02)": 1,
+    "ev_gone NO_EDGE (wobi=+0.01 ofi=-0.11)": 1,
+    "ev_gone NO_EDGE (wobi=-0.41 ofi=+0.01)": 1,
+    "adverse_fast (adverse_fast_mae (-2.18bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.12 ofi=-0.01)": 1,
+    "adverse_cut (-6.04bp)": 1,
+    "ev_gone NO_EDGE (wobi=+0.48 ofi=-0.04)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.22 ofi=+0.04)": 1,
+    "ev_gone NO_EDGE (wobi=-0.12 ofi=+0.01)": 1,
+    "adverse_cut (-4.11bp)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.70 ofi=+0.03)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.39 ofi=+0.16)": 1,
+    "ev_gone NO_EDGE (wobi=-0.37 ofi=+0.02)": 1,
+    "ev_gone NO_EDGE (wobi=-0.54 ofi=+0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.52 ofi=-0.10)": 1,
+    "adverse_cut (-3.38bp)": 1,
+    "ev_gone NO_EDGE (wobi=-0.24 ofi=+0.02)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.26 ofi=+0.24)": 1,
+    "ev_gone NO_EDGE (wobi=+0.32 ofi=-0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.48 ofi=-0.06)": 1,
+    "ev_gone NO_EDGE (wobi=+0.09 ofi=-0.05)": 1,
+    "ev_gone NO_EDGE (wobi=+0.15 ofi=-0.07)": 1,
+    "ev_gone NO_EDGE (wobi=-0.73 ofi=+0.01)": 1,
+    "ev_gone NO_EDGE (wobi=-0.01 ofi=-0.06)": 1,
+    "adverse_cut (-4.01bp)": 1,
+    "adverse_cut (-7.48bp)": 1,
+    "ev_gone SELL_PRESSURE (wobi=-0.32 ofi=-0.03)": 1,
+    "ev_gone NO_EDGE (wobi=+0.42 ofi=+0.00)": 1,
+    "ev_gone NO_EDGE (wobi=+0.84 ofi=-0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.47 ofi=-0.04)": 1,
+    "adverse_cut (-2.15bp)": 1,
+    "ev_gone NO_EDGE (wobi=-0.75 ofi=+0.03)": 1,
+    "adverse_cut (-3.06bp)": 1,
+    "ev_gone NO_EDGE (wobi=-0.60 ofi=+0.20)": 1,
+    "ev_gone NO_EDGE (wobi=-0.44 ofi=+0.00)": 1,
+    "adverse_cut (-3.09bp)": 1,
+    "ev_gone NO_EDGE (wobi=+0.31 ofi=-0.02)": 2,
+    "ev_gone NO_EDGE (wobi=+0.63 ofi=+0.01)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.32 ofi=+0.07)": 1,
+    "ev_gone NO_EDGE (wobi=-0.59 ofi=-0.01)": 1,
+    "adverse_cut (-2.98bp)": 1,
+    "ev_gone NO_EDGE (wobi=+0.05 ofi=+0.03)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.21 ofi=+0.06)": 1,
+    "ev_gone NO_EDGE (wobi=-0.36 ofi=+0.01)": 2,
+    "ev_gone NO_EDGE (wobi=+0.70 ofi=-0.02)": 1,
+    "ev_hold SELL_PRESSURE (wobi=-0.81 ofi=-0.06)": 1,
+    "adverse_cut (-2.03bp)": 1,
+    "adverse_cut (-2.09bp)": 1,
+    "adverse_cut (-8.08bp)": 1,
+    "ev_gone NO_EDGE (wobi=-0.43 ofi=+0.02)": 1,
+    "ev_gone NO_EDGE (wobi=-0.24 ofi=+0.12)": 1,
+    "ev_gone NO_EDGE (wobi=-0.46 ofi=+0.03)": 1,
+    "ev_gone NO_EDGE (wobi=-0.63 ofi=+0.01)": 2,
+    "ev_gone NO_EDGE (wobi=-0.00 ofi=-0.02)": 1,
+    "ev_gone SELL_PRESSURE (wobi=-0.27 ofi=-0.34)": 1,
+    "adverse_cut (-5.88bp)": 1,
+    "ev_gone NO_EDGE (wobi=+0.18 ofi=-0.10)": 1,
+    "ev_gone NO_EDGE (wobi=+0.58 ofi=-0.03)": 1,
+    "adverse_cut (-3.07bp)": 1,
+    "adverse_cut (-5.02bp)": 1,
+    "ev_gone NO_EDGE (wobi=-0.44 ofi=-0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.15 ofi=-0.02)": 1,
+    "ev_gone NO_EDGE (wobi=+0.01 ofi=-0.06)": 1,
+    "ev_gone NO_EDGE (wobi=+0.07 ofi=-0.06)": 1,
+    "ev_gone NO_EDGE (wobi=+0.40 ofi=-0.08)": 1,
+    "ev_gone NO_EDGE (wobi=+0.47 ofi=-0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.05 ofi=-0.14)": 1,
+    "ev_gone NO_EDGE (wobi=+0.20 ofi=+0.00)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.29 ofi=+0.06)": 1,
+    "adverse_cut (-2.68bp)": 1,
+    "ev_gone NO_EDGE (wobi=-0.33 ofi=+0.02)": 1,
+    "ev_gone NO_EDGE (wobi=+0.70 ofi=-0.07)": 1,
+    "ev_gone NO_EDGE (wobi=+0.55 ofi=+0.00)": 1,
+    "ev_hold BUY_PRESSURE (wobi=+0.28 ofi=+0.11)": 1,
+    "ev_gone NO_EDGE (wobi=+0.23 ofi=-0.03)": 1,
+    "adverse_cut (-2.51bp)": 1,
+    "adverse_cut (-5.84bp)": 1,
+    "ev_gone SELL_PRESSURE (wobi=-0.27 ofi=-0.13)": 1,
+    "ev_gone NO_EDGE (wobi=-0.78 ofi=+0.08)": 1,
+    "ev_gone NO_EDGE (wobi=-0.59 ofi=+0.00)": 1,
+    "ev_gone NO_EDGE (wobi=-0.15 ofi=-0.08)": 1,
+    "ev_gone NO_EDGE (wobi=+0.09 ofi=+0.02)": 1,
+    "ev_gone NO_EDGE (wobi=-0.08 ofi=-0.01)": 1,
+    "adverse_cut (-2.06bp)": 1,
+    "ev_gone NO_EDGE (wobi=+0.18 ofi=-0.04)": 1,
+    "ev_gone NO_EDGE (wobi=-0.59 ofi=+0.03)": 1,
+    "ev_gone NO_EDGE (wobi=+0.56 ofi=-0.03)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.33 ofi=+0.02)": 1,
+    "ev_gone NO_EDGE (wobi=-0.30 ofi=+0.03)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.21 ofi=+0.11)": 1,
+    "ev_gone NO_EDGE (wobi=+0.02 ofi=+0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.03 ofi=+0.00)": 1,
+    "ev_gone NO_EDGE (wobi=-0.24 ofi=+0.00)": 1,
+    "ev_gone NO_EDGE (wobi=+0.04 ofi=+0.06)": 1,
+    "ev_gone NO_EDGE (wobi=+0.65 ofi=-0.02)": 1,
+    "ev_gone NO_EDGE (wobi=+0.44 ofi=-0.03)": 1,
+    "ev_gone NO_EDGE (wobi=+0.79 ofi=-0.02)": 1,
+    "adverse_fast (adverse_fast_mae (-1.70bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=-0.10 ofi=-0.10)": 1,
+    "ev_gone NO_EDGE (wobi=-0.71 ofi=+0.00)": 1,
+    "ev_gone NO_EDGE (wobi=-0.32 ofi=+0.03)": 1,
+    "ev_gone NO_EDGE (wobi=+0.36 ofi=-0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.11 ofi=+0.07)": 1,
+    "ev_gone NO_EDGE (wobi=-0.64 ofi=+0.08)": 1,
+    "ev_gone NO_EDGE (wobi=+0.28 ofi=-0.12)": 1,
+    "ev_gone NO_EDGE (wobi=+0.01 ofi=-0.09)": 1,
+    "adverse_cut (-2.05bp)": 1,
+    "adverse_fast (adverse_fast_mae (-1.56bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.41 ofi=-0.02)": 1,
+    "ev_gone NO_EDGE (wobi=-0.02 ofi=+0.03)": 1,
+    "ev_gone NO_EDGE (wobi=-0.13 ofi=-0.15)": 1,
+    "ev_gone NO_EDGE (wobi=-0.17 ofi=+0.00)": 1,
+    "adverse_cut (-2.16bp)": 1,
+    "ev_gone NO_EDGE (wobi=-0.24 ofi=+0.11)": 1,
+    "ev_gone NO_EDGE (wobi=+0.19 ofi=+0.06)": 1,
+    "adverse_cut (-2.72bp)": 1,
+    "adverse_cut (-1.90bp)": 1,
+    "ev_gone NO_EDGE (wobi=+0.24 ofi=-0.02)": 1,
+    "ev_gone NO_EDGE (wobi=+0.03 ofi=+0.03)": 1,
+    "ev_gone NO_EDGE (wobi=-0.34 ofi=+0.02)": 1,
+    "ev_gone NO_EDGE (wobi=-0.42 ofi=+0.04)": 1,
+    "ev_gone NO_EDGE (wobi=-0.60 ofi=+0.08)": 1,
+    "ev_gone NO_EDGE (wobi=-0.34 ofi=+0.03)": 1,
+    "adverse_cut (-2.75bp)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.24 ofi=+0.16)": 1,
+    "ev_gone NO_EDGE (wobi=-0.07 ofi=+0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.18 ofi=+0.11)": 1,
+    "adverse_cut (-2.17bp)": 1,
+    "ev_gone NO_EDGE (wobi=-0.09 ofi=-0.03)": 1,
+    "ev_gone NO_EDGE (wobi=+0.47 ofi=-0.03)": 1,
+    "ev_gone NO_EDGE (wobi=-0.38 ofi=+0.04)": 1,
+    "ev_gone NO_EDGE (wobi=+0.24 ofi=-0.15)": 1,
+    "ev_gone NO_EDGE (wobi=-0.19 ofi=-0.06)": 1,
+    "ev_gone NO_EDGE (wobi=+0.65 ofi=+0.00)": 1,
+    "adverse_cut (-2.80bp)": 1,
+    "ev_gone NO_EDGE (wobi=+0.41 ofi=-0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.49 ofi=-0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.40 ofi=-0.06)": 1,
+    "adverse_fast (adverse_fast_mae (-1.89bp <= -1.5))": 1,
+    "ev_gone NO_EDGE (wobi=+0.15 ofi=-0.04)": 1,
+    "ev_gone NO_EDGE (wobi=-0.51 ofi=+0.10)": 1,
+    "ev_gone NO_EDGE (wobi=+0.20 ofi=+0.04)": 1,
+    "ev_gone NO_EDGE (wobi=+0.24 ofi=-0.01)": 1,
+    "adverse_cut (-3.15bp)": 1,
+    "ev_gone NO_EDGE (wobi=-0.36 ofi=+0.06)": 1,
+    "ev_gone NO_EDGE (wobi=+0.13 ofi=-0.01)": 1,
+    "adverse_fast (adverse_fast_mae (-2.12bp <= -1.5))": 1,
+    "ev_hold BUY_PRESSURE (wobi=+0.39 ofi=+0.20)": 1,
+    "adverse_cut (-3.32bp)": 1,
+    "ev_gone NO_EDGE (wobi=+0.02 ofi=-0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.23 ofi=-0.10)": 1,
+    "ev_gone NO_EDGE (wobi=+0.31 ofi=-0.00)": 1,
+    "ev_gone NO_EDGE (wobi=+0.42 ofi=-0.04)": 1,
+    "ev_gone SELL_PRESSURE (wobi=-0.25 ofi=-0.10)": 1,
+    "ev_gone NO_EDGE (wobi=+0.14 ofi=+0.01)": 1,
+    "adverse_cut (-2.29bp)": 1,
+    "ev_gone NO_EDGE (wobi=-0.35 ofi=+0.01)": 1,
+    "ev_gone NO_EDGE (wobi=+0.23 ofi=-0.02)": 1,
+    "ev_gone NO_EDGE (wobi=-0.03 ofi=-0.03)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.60 ofi=+0.03)": 1,
+    "ev_gone NO_EDGE (wobi=-0.18 ofi=+0.08)": 1,
+    "ev_gone BUY_PRESSURE (wobi=+0.29 ofi=+0.04)": 1,
+    "ev_gone NO_EDGE (wobi=+0.02 ofi=+0.06)": 1,
+    "ev_gone NO_EDGE (wobi=+0.39 ofi=+0.00)": 1,
+    "adverse_cut (-2.0bp)": 9,
+    "adverse_fast (adverse_fast_mae (-4.59bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_mae (-5.88bp <= -1.5))": 1,
+    "adverse_fast (adverse_fast_ae1s (-1.40bp <= -1.0))": 1,
+    "adverse_fast (mae)": 6,
+    "soft_escalate_reprice (n=3>=3)": 5,
+    "soft_escalate_slip (-1.60bp<=-1.5)": 5,
+    "soft_escalate_slip (-2.40bp<=-1.5)": 1,
+    "ev_gone NO_EDGE (wobi=+0.17 ofi=+0.01)": 1,
+    "ev_hold SELL_PRESSURE (wobi=-0.64 ofi=-0.08)": 1,
+    "ev_hold": 4,
+    "ev_gone NO_EDGE (wobi=+0.06 ofi=-0.05)": 1,
+    "ev_gone SELL_PRESSURE (wobi=-0.29 ofi=-0.05)": 1,
+    "soft_escalate_slip (-1.80bp<=-1.5)": 1,
+    "soft_escalate_slip (-2.71bp<=-1.5)": 1
+  },
+  "flatten": {
+    "reason": "max_runtime",
+    "ts": "2026-11-10 15:54:12 JST",
+    "actions": [
+      "cancel_all_ok_1"
+    ],
+    "real": true,
+    "flat_ok": true,
+    "net_before": 0,
+    "venue_net": 0.0,
+    "venue_net_after": 0.0
+  },
+  "state_snippet": {
+    "mode": "REAL",
+    "wire": "YES",
+    "pnl_bp": 32929.78,
+    "total_trades": 556,
+    "posts": 22,
+    "fills": 4,
+    "net_lots": 0,
+    "rejects": 0,
+    "api_errors": 0
+  }
+}
+wrote /home/azureuser/antigravity/data/mm_research/wobimm5_live/soak_report_20261110_155416.json
+=== SHORT soak done ===
+log=/home/azureuser/antigravity/logs/wobimm5_live.log watch=/home/azureuser/antigravity/logs/wobimm5_live_soak_watch.log
+--- soak KPI grep ---
+[2026-11-10 15:44:27 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=2 predict=3 adopt=0 match=True
+[2026-11-10 15:44:42 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=2 predict=3 adopt=0 match=True
+[2026-11-10 15:44:58 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=2 predict=3 adopt=0 match=True
+[2026-11-10 15:45:13 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=2 predict=3 adopt=0 match=True
+[2026-11-10 15:45:29 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:45:45 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:46:00 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:46:15 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:46:31 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:46:46 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:47:01 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:47:17 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:47:32 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:47:47 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:48:03 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:48:18 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:48:34 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:48:49 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:49:04 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:49:20 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:49:35 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:49:50 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:50:06 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:50:21 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:50:36 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:50:52 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:51:07 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:51:22 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:51:37 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:51:53 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:52:08 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:52:23 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:52:39 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:52:54 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:53:09 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:53:25 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:53:40 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:53:55 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:54:11 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=4 predict=3 adopt=0 match=True
+[2026-11-10 15:54:13 JST] === WOBIMM5_LIVE STOPPED reason=max_runtime ===

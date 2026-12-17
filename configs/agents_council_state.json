@@ -1,61 +1,61 @@
 {
-  "timestamp": 1794208183147,
+  "timestamp": 1796793685569,
   "conclusions": {
     "MicrostructureAgent": {
       "agent_name": "MicrostructureAgent",
-      "timestamp": 1794208183143,
+      "timestamp": 1796793685459,
       "verdict": "NEUTRAL",
       "confidence": 0.0,
       "primary_action": "hold",
       "metrics": {
-        "imbalance": 0.166,
-        "micro_dev": -475.3,
+        "imbalance": 0.162,
+        "micro_dev": 757.6,
         "pressure_side": "none",
         "pressure_score": 0.0,
-        "buy_pressure_v2": 0.6017,
-        "sell_pressure_v2": 0.0008,
+        "buy_pressure_v2": 0.1863,
+        "sell_pressure_v2": 0.0,
         "fake_breakout": false,
         "latency_risk": true,
         "adverse_risk_side": "none",
         "adverse_risk_score": 0.0,
         "adverse_warning": false,
         "is_vacuum": false,
-        "vacuum_score": 0.249,
-        "vacuum_risk_level": "NORMAL_DEPTH",
+        "vacuum_score": 0.51,
+        "vacuum_risk_level": "REFILL_BUFFERED",
         "vacuum_side": "none",
-        "micro_dev_acceleration": -22.33
+        "micro_dev_acceleration": 63.29
       },
       "parameters": {},
       "hard_veto": false,
       "emergency_cancel": false,
-      "explanation": "Imbalance: +0.17, MicroDev: -475円"
+      "explanation": "Imbalance: +0.16, MicroDev: +758円"
     },
     "TrendFollowAgent": {
       "agent_name": "TrendFollowAgent",
-      "timestamp": 1794208183143,
-      "verdict": "WARMUP",
-      "confidence": 0.0,
-      "primary_action": "hold",
+      "timestamp": 1796793685459,
+      "verdict": "HIGH_VOL_DOWN",
+      "confidence": 0.275,
+      "primary_action": "sell",
       "metrics": {
-        "trend_direction": "neutral",
-        "trend_strength": 0.0,
-        "strength_raw": 0.0,
-        "strength_clipped": 0.0,
-        "raw_move": 0.0,
-        "regime_tag": "warmup",
-        "price_delta": 0.0,
-        "price_range": 0.0,
-        "sample_ready": false,
-        "n_samples": 12
+        "trend_direction": "down",
+        "trend_strength": 0.2752,
+        "strength_raw": 0.2752,
+        "strength_clipped": 0.2752,
+        "raw_move": -688.0,
+        "regime_tag": "high_vol",
+        "price_delta": -688.0,
+        "price_range": 11533.0,
+        "sample_ready": true,
+        "n_samples": 60
       },
       "parameters": {},
       "hard_veto": false,
       "emergency_cancel": false,
-      "explanation": "サンプル不足 (12/20) — トレンド未確定"
+      "explanation": "レジーム: high_vol, トレンド: DOWN (強度: 0.28, 変動幅: ¥-688)"
     },
     "DuckDBOptimizerAgent": {
       "agent_name": "DuckDBOptimizerAgent",
-      "timestamp": 1794208167615,
+      "timestamp": 1796793679561,
       "verdict": "LIBRARIAN_MIXED",
       "confidence": 0.4,
       "primary_action": "hold",
@@ -63,8 +63,8 @@
         "role": "research_librarian",
         "portfolio_verdict": "MIXED",
         "usable_counts": {
-          "USEFUL": 4,
-          "NEED_MORE": 1,
+          "USEFUL": 3,
+          "NEED_MORE": 2,
           "NOT_USEFUL": 2,
           "CONTEXT": 2
         },
@@ -77,13 +77,13 @@
           "TrendFollowResearch": "NOT_USEFUL",
           "FusionParquet": "USEFUL",
           "MMQuoteResearch": "USEFUL",
-          "FactorICResearch": "USEFUL"
+          "FactorICResearch": "NEED_MORE"
         },
         "next_experiments": [
           {
             "lane": "PegResearch",
             "usable": "NOT_USEFUL",
-            "advise": "Peg NOT_USEFUL(v2): Maker Entry ablation / Aging CF / opportunity attribution（threshold·PEG_v4·promotion 禁止）",
+            "advise": "direction: 継続蓄積。特徴コントラスト（勝ち/負け）を日次で出す",
             "priority": "high"
           },
           {
@@ -101,13 +101,13 @@
           {
             "lane": "AdverseAdvance",
             "usable": "NEED_MORE",
-            "advise": "AdverseAdvance: UMM 教師サンプルを増やす（pre5/pre10 付き完了約定を優先）",
+            "advise": "Adverse: 健全性ゲート通過後にのみ経済評価を検討",
             "priority": "normal"
           },
           {
-            "lane": "AdverseAdvance",
+            "lane": "FactorICResearch",
             "usable": "NEED_MORE",
-            "advise": "decisive_pre_features が空 — toxic vs normal コントラストが出るまで特徴採択禁止",
+            "advise": "FactorIC: orderbook_micro サンプル増やすか horizon 再設計（経済判定禁止）",
             "priority": "normal"
           }
         ],
@@ -135,27 +135,27 @@
       },
       "hard_veto": false,
       "emergency_cancel": false,
-      "explanation": "Librarian: portfolio=MIXED USEFUL=4 NEED_MORE=1 NOT_USEFUL=2. 次: Peg NOT_USEFUL(v2): Maker Entry ablation / Aging CF / opportunity attribution（threshold·PEG_v4·promotion 禁止）; Peg NOT_USEFUL(v2): metric audit + failure_class attribution（FILTERED/NO_POST/NO_FILL/AGING_EXIT）· thr retune禁止; TrendFollow NOT_USEFUL(v2): label redesign / tip-pattern / confidence calibration / flip attribution（¥400·30s tuning禁止）。重み自動適用=OFF。"
+      "explanation": "Librarian: portfolio=MIXED USEFUL=3 NEED_MORE=2 NOT_USEFUL=2. 次: direction: 継続蓄積。特徴コントラスト（勝ち/負け）を日次で出す; Peg NOT_USEFUL(v2): metric audit + failure_class attribution（FILTERED/NO_POST/NO_FILL/AGING_EXIT）· thr retune禁止; TrendFollow NOT_USEFUL(v2): label redesign / tip-pattern / confidence calibration / flip attribution（¥400·30s tuning禁止）。重み自動適用=OFF。"
     },
     "AdverseResearchAgent": {
       "agent_name": "AdverseResearchAgent",
-      "timestamp": 1794208183143,
-      "verdict": "ADVERSE_OFF",
-      "confidence": 0.0,
-      "primary_action": "avoid_off",
+      "timestamp": 1796793685459,
+      "verdict": "ADVERSE_SAFE",
+      "confidence": 1.0,
+      "primary_action": "avoid_on",
       "metrics": {
         "agent_rank": "RESEARCH_AGENT",
         "is_shadow_active": true,
-        "avoidance_on": false,
-        "adverse_side": "none",
-        "adverse_score": 41.8,
-        "research_score": 41.8,
+        "avoidance_on": true,
+        "adverse_side": "sell",
+        "adverse_score": 34.4,
+        "research_score": 34.4,
         "lead_ms_estimated": 0.0,
-        "buy_state": "NORMAL",
-        "sell_state": "NORMAL",
-        "episode_id": 0,
-        "total_episodes": 1,
-        "intercepted_kills": 1,
+        "buy_state": "PRE_ADVERSE",
+        "sell_state": "DEPLETING",
+        "episode_id": 1441,
+        "total_episodes": 2871,
+        "intercepted_kills": 2871,
         "ae_latest": {},
         "ae_summary": {
           "total_tracked_trades": 0,
@@ -167,6 +167,17 @@
           "latency_stats": {},
           "capture_rate_stats": {},
           "agent_attribution": {}
+        },
+        "csr539_adverse_veto": {
+          "agent": "adverse_csr539",
+          "level": "ADVERSE_SAFE",
+          "veto": false,
+          "lot_multiplier": 1.0,
+          "score": 34.4,
+          "wire": "NO",
+          "enforce": 0,
+          "side_passthrough": "sell",
+          "direction_modified": false
         }
       },
       "parameters": {
@@ -174,32 +185,32 @@
       },
       "hard_veto": false,
       "emergency_cancel": false,
-      "explanation": "OFF research_score=42 episodes=1"
+      "explanation": "CSR539 ADVERSE_SAFE lot×1.0"
     }
   },
-  "trend_direction": "neutral",
-  "trend_strength": 0.0,
-  "trend_regime": "warmup",
-  "candidate_action": "hold",
-  "candidate_confidence": 0.0,
+  "trend_direction": "down",
+  "trend_strength": 0.275,
+  "trend_regime": "high_vol",
+  "candidate_action": "sell",
+  "candidate_confidence": 0.275,
   "micro_state": "NEUTRAL",
   "pressure_side": "none",
   "pressure_score": 0.0,
   "veto": false,
   "veto_reason": null,
   "veto_effective": false,
-  "adverse_score": 41.8,
+  "adverse_score": 34.4,
   "adverse_score_valid": true,
-  "decision_action": "exit",
-  "decision_confidence": 0.0,
-  "decision_gate_reason": "OTHER_GATE",
+  "decision_action": "hold",
+  "decision_confidence": 0.275,
+  "decision_gate_reason": "CONFIDENCE_GATE",
   "execution_allowed": false,
   "execution_gate_reason": "OBSERVE_MODE",
   "final_action": "hold",
-  "final_confidence": 0.0,
+  "final_confidence": 0.275,
   "size_multiplier": 1.0,
-  "active_regime": "warmup",
-  "adverse_risk_level": "SHADOW_ON",
+  "active_regime": "high_vol",
+  "adverse_risk_level": "ADVERSE_SAFE",
   "hard_veto_active": false,
   "emergency_cancel_active": false,
   "applied_weights": {
@@ -220,18 +231,19 @@
     "label": "research_reference_weights_not_applied"
   },
   "strategy_directives": [
-    "Adverse SHADOW_ON (research_score=41.80 · MONITOR) side=none lead_ms=0",
+    "Adverse SHADOW_ON (research_score=34.40 · AVOID) side=sell lead_ms=0",
+    "【ADVERSE 専門防護】 CSR539 level=ADVERSE_SAFE veto=False lot×1.00 score=34.4 wire=NO",
     "Research reference weights: W_PRESSURE={'trend': 0.6, 'range': 0.4, 'high_vol': 0.7, 'low_vol': 0.3} · spread_cap=¥2,500 · auto_apply=OFF",
-    "hypothesis_direction=NEUTRAL strength=0.00 regime=warmup → candidate mapping",
-    "Micro risk: NONE score=0.00 imb=+0.17",
-    "decision_action=EXIT conf=0.00 (低確信度)",
-    "final_action=HOLD · execution_allowed=false (OBSERVE) · 教師ラベルに使うな: candidate=hold/decision=exit"
+    "hypothesis_direction=DOWN strength=0.28 regime=high_vol → candidate mapping",
+    "Micro risk: NONE score=0.00 imb=+0.16",
+    "decision_action=HOLD conf=0.28 (<0.65)",
+    "final_action=HOLD · execution_allowed=false (OBSERVE) · 教師ラベルに使うな: candidate=sell/decision=hold"
   ],
   "schema_version": "csr564_v1",
   "wire": "NO",
   "enforce": 0,
-  "state_write_ts_ms": 1794208183147,
+  "state_write_ts_ms": 1796793685569,
   "freshness_max_age_sec": 120.0,
-  "buy_pressure_v2": 0.6017,
-  "sell_pressure_v2": 0.0008
+  "buy_pressure_v2": 0.1863,
+  "sell_pressure_v2": 0.0
 }

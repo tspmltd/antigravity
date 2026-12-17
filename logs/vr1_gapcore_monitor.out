@@ -1,0 +1,3 @@
+[monitor] VR1 start t0=1795952495 ledger=/home/azureuser/antigravity/data/mm_research/vr1_gapcore_live/paired_ledger.jsonl
+[monitor] GO flag status=STOPPED -> exit
+[monitor] done

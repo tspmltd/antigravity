@@ -1,0 +1,129 @@
+preflight venue_net=0.0 active=0
+=== WOBIMM5 LIVE SHORT soak start max_runtime=1200s max_fills=5 ===
+WOBIMM5 LIVE REAL → /home/azureuser/antigravity/logs/wobimm5_live.log (GO gates passed · size=0.001)
+pid=2448720 log=/home/azureuser/antigravity/logs/wobimm5_live.log state=/home/azureuser/antigravity/data/wobimm5_live_state.json
+2026-11-10T13:06:27+09:00 [2026-11-10 13:06:27 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:06:42+09:00 [2026-11-10 13:06:42 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:06:57+09:00 [2026-11-10 13:06:57 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=1 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:07:14+09:00 [2026-11-10 13:07:14 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:07:29+09:00 [2026-11-10 13:07:29 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=1 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:07:44+09:00 [2026-11-10 13:07:44 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:08:00+09:00 [2026-11-10 13:08:00 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:08:15+09:00 [2026-11-10 13:08:15 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:08:30+09:00 [2026-11-10 13:08:30 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:08:46+09:00 [2026-11-10 13:08:46 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:09:01+09:00 [2026-11-10 13:09:01 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:09:16+09:00 [2026-11-10 13:09:16 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:09:32+09:00 [2026-11-10 13:09:32 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:09:47+09:00 [2026-11-10 13:09:47 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:10:03+09:00 [2026-11-10 13:10:03 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=1 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:10:18+09:00 [2026-11-10 13:10:18 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=1 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:10:34+09:00 [2026-11-10 13:10:34 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:10:49+09:00 [2026-11-10 13:10:49 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:11:05+09:00 [2026-11-10 13:11:05 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:11:20+09:00 [2026-11-10 13:11:20 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:11:35+09:00 [2026-11-10 13:11:35 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:11:51+09:00 [2026-11-10 13:11:51 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:12:06+09:00 [2026-11-10 13:12:06 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:12:22+09:00 [2026-11-10 13:12:22 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:12:37+09:00 [2026-11-10 13:12:37 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:12:53+09:00 [2026-11-10 13:12:53 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:13:09+09:00 [2026-11-10 13:13:08 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=+0.0000 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=True
+2026-11-10T13:13:24+09:00 [2026-11-10 13:13:24 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:13:24+09:00 [2026-11-10 13:13:24 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:13:25+09:00 [2026-11-10 13:13:25 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:13:39+09:00 [2026-11-10 13:13:39 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:13:39+09:00 [2026-11-10 13:13:39 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:13:40+09:00 [2026-11-10 13:13:40 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:13:54+09:00 [2026-11-10 13:13:54 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:13:54+09:00 [2026-11-10 13:13:54 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:13:55+09:00 [2026-11-10 13:13:55 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:14:10+09:00 [2026-11-10 13:14:10 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=1 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:14:10+09:00 [2026-11-10 13:14:10 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:14:12+09:00 [2026-11-10 13:14:12 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:14:12+09:00 [2026-11-10 13:14:12 JST] [WOBIMM5_LIVE] PURGE_ORPHAN JRF20261110-041408-062489
+2026-11-10T13:14:25+09:00 [2026-11-10 13:14:25 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:14:25+09:00 [2026-11-10 13:14:25 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:14:27+09:00 [2026-11-10 13:14:27 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:14:41+09:00 [2026-11-10 13:14:41 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:14:41+09:00 [2026-11-10 13:14:41 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:14:42+09:00 [2026-11-10 13:14:42 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:14:57+09:00 [2026-11-10 13:14:57 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:14:57+09:00 [2026-11-10 13:14:57 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:14:58+09:00 [2026-11-10 13:14:58 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:15:12+09:00 [2026-11-10 13:15:12 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:15:12+09:00 [2026-11-10 13:15:12 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:15:14+09:00 [2026-11-10 13:15:14 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:15:28+09:00 [2026-11-10 13:15:28 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:15:28+09:00 [2026-11-10 13:15:28 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:15:29+09:00 [2026-11-10 13:15:29 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:15:43+09:00 [2026-11-10 13:15:43 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:15:43+09:00 [2026-11-10 13:15:43 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:15:45+09:00 [2026-11-10 13:15:45 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:15:59+09:00 [2026-11-10 13:15:59 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:15:59+09:00 [2026-11-10 13:15:59 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:16:01+09:00 [2026-11-10 13:16:01 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:16:15+09:00 [2026-11-10 13:16:15 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:16:15+09:00 [2026-11-10 13:16:15 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:16:16+09:00 [2026-11-10 13:16:16 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:16:31+09:00 [2026-11-10 13:16:31 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:16:31+09:00 [2026-11-10 13:16:31 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:16:32+09:00 [2026-11-10 13:16:32 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:16:46+09:00 [2026-11-10 13:16:46 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=1 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:16:46+09:00 [2026-11-10 13:16:46 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:16:48+09:00 [2026-11-10 13:16:48 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:16:48+09:00 [2026-11-10 13:16:48 JST] [WOBIMM5_LIVE] PURGE_ORPHAN JRF20261110-041644-063904
+2026-11-10T13:17:02+09:00 [2026-11-10 13:17:02 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:17:02+09:00 [2026-11-10 13:17:02 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:17:03+09:00 [2026-11-10 13:17:03 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:17:17+09:00 [2026-11-10 13:17:17 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:17:17+09:00 [2026-11-10 13:17:17 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:17:19+09:00 [2026-11-10 13:17:19 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:17:32+09:00 [2026-11-10 13:17:32 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:17:32+09:00 [2026-11-10 13:17:32 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:17:34+09:00 [2026-11-10 13:17:34 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:17:47+09:00 [2026-11-10 13:17:47 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:17:47+09:00 [2026-11-10 13:17:47 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:17:49+09:00 [2026-11-10 13:17:49 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:18:03+09:00 [2026-11-10 13:18:03 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:18:03+09:00 [2026-11-10 13:18:03 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:18:04+09:00 [2026-11-10 13:18:04 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:18:19+09:00 [2026-11-10 13:18:19 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:18:19+09:00 [2026-11-10 13:18:19 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:18:20+09:00 [2026-11-10 13:18:20 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:18:34+09:00 [2026-11-10 13:18:34 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:18:34+09:00 [2026-11-10 13:18:34 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:18:35+09:00 [2026-11-10 13:18:35 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:18:50+09:00 [2026-11-10 13:18:50 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:18:50+09:00 [2026-11-10 13:18:50 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:18:51+09:00 [2026-11-10 13:18:51 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:19:05+09:00 [2026-11-10 13:19:05 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:19:05+09:00 [2026-11-10 13:19:05 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:19:06+09:00 [2026-11-10 13:19:06 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:19:20+09:00 [2026-11-10 13:19:20 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:19:20+09:00 [2026-11-10 13:19:20 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:19:21+09:00 [2026-11-10 13:19:21 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:19:35+09:00 [2026-11-10 13:19:35 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:19:35+09:00 [2026-11-10 13:19:35 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:19:37+09:00 [2026-11-10 13:19:37 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:19:51+09:00 [2026-11-10 13:19:51 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:19:51+09:00 [2026-11-10 13:19:51 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:19:52+09:00 [2026-11-10 13:19:52 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:20:07+09:00 [2026-11-10 13:20:07 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=0 predict=0 adopt=0 match=False
+2026-11-10T13:20:07+09:00 [2026-11-10 13:20:07 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:20:08+09:00 [2026-11-10 13:20:08 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side= close_oid= reason=reconcile_flat_open_forbid
+2026-11-10T13:20:12+09:00 [2026-11-10 13:20:12 JST] [WOBIMM5_LIVE] PRIVATE_WS_FILL BUY @ 11,784,116 id=JRF20261110-042010-068848
+2026-11-10T13:20:12+09:00 [2026-11-10 13:20:12 JST] [WOBIMM5_LIVE] FILL BUY @ 11,784,116 src=PRIVATE_WS
+2026-11-10T13:20:12+09:00 [2026-11-10 13:20:12 JST] [DISCORD] LIVE FILL sent (HTTP 204)
+2026-11-10T13:20:13+09:00 [2026-11-10 13:20:13 JST] [WOBIMM5_LIVE] ADOPT_FILL SELL @ 11,783,754 id=JRF20261110-042013-063643 exec_sz=0.001 state=COMPLETED mid=11,784,760 adv=-0.85bp src=PRIVATE_RECONCILE_ADOPT
+2026-11-10T13:20:13+09:00 [2026-11-10 13:20:13 JST] [WOBIMM5_LIVE] FILL SELL @ 11,783,754 src=PRIVATE_RECONCILE_ADOPT
+2026-11-10T13:20:13+09:00 [2026-11-10 13:20:13 JST] [WOBIMM5_LIVE] CLOSE pnl=-0.31bp src=PRIVATE_RECONCILE_ADOPT (ev_hold)
+2026-11-10T13:20:22+09:00 [2026-11-10 13:20:22 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=2 predict=0 adopt=1 match=False
+2026-11-10T13:20:22+09:00 [2026-11-10 13:20:22 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:20:23+09:00 [2026-11-10 13:20:23 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=True settle_side=SELL close_oid=JRF20261110-042013-063643 reason=reconcile_flat_open_forbid
+2026-11-10T13:20:38+09:00 [2026-11-10 13:20:38 JST] [WOBIMM5_LIVE] RECONCILE local=+0.0000 venue=-0.0010 active=0 ghosts=0 fills=2 predict=0 adopt=1 match=False
+2026-11-10T13:20:38+09:00 [2026-11-10 13:20:38 JST] [WOBIMM5_LIVE] RECONCILE_DRIFT local=+0.0000 venue=-0.0010 — working/ghost adopt then venue force-sync
+2026-11-10T13:20:39+09:00 [2026-11-10 13:20:39 JST] [WOBIMM5_LIVE] GHOST_POSITION_BLOCKED venue=-0.0010 target_lots=-1 settle=False settle_side=SELL close_oid=JRF20261110-042013-063643 reason=reconcile_flat_open_forbid
+2026-11-10T13:20:47+09:00 [2026-11-10 13:20:47 JST] [WOBIMM5_LIVE] FLATTEN start (clean)
+2026-11-10T13:20:48+09:00 [2026-11-10 13:20:48 JST] [WOBIMM5_LIVE] FLATTEN done flat_ok=True
+2026-11-10T13:20:48+09:00 [2026-11-10 13:20:48 JST] === WOBIMM5_LIVE STOPPED reason=clean ===
