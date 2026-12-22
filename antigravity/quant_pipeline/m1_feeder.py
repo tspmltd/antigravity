@@ -7,6 +7,7 @@ The WebSocket thread only enqueues. Book apply, logging, and readers run elsewhe
 """
 from __future__ import annotations
 
+import heapq
 import json
 import math
 import os
@@ -215,18 +216,22 @@ class OrderBookReplica:
             snap["board_wall_ms"] = self.board_wall_ms
             return snap
 
-    def export_book(self) -> Dict[str, Any]:
-        """Full-depth book for IPC consumers. Strategy logic stays out of the feeder."""
+    def board_state_token(self) -> Tuple[Optional[int], bool, bool]:
+        with self._lock:
+            return (self.board_wall_ms, self.stale, self.awaiting_snapshot)
+
+    def export_book(self, max_levels: Optional[int] = None) -> Dict[str, Any]:
+        """Book snapshot for IPC consumers (optionally capped to top N levels). Strategy logic stays out of the feeder."""
         with self._lock:
             top = self.top_unlocked()
-            bids = [
-                {"price": px, "size": sz}
-                for px, sz in sorted(self.bids.items(), reverse=True)
-            ]
-            asks = [
-                {"price": px, "size": sz}
-                for px, sz in sorted(self.asks.items())
-            ]
+            if max_levels is not None and max_levels > 0:
+                bid_pairs = heapq.nlargest(max_levels, self.bids.items())
+                ask_pairs = heapq.nsmallest(max_levels, self.asks.items())
+            else:
+                bid_pairs = sorted(self.bids.items(), reverse=True)
+                ask_pairs = sorted(self.asks.items())
+            bids = [{"price": px, "size": sz} for px, sz in bid_pairs]
+            asks = [{"price": px, "size": sz} for px, sz in ask_pairs]
             return {
                 "best_bid": top["best_bid"],
                 "best_ask": top["best_ask"],

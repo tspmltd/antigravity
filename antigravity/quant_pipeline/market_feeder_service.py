@@ -182,6 +182,9 @@ class MarketFeederService:
         self._started_wall_ms = int(time.time() * 1000)
         self._last_latest_pub = 0.0
         self._last_health_pub = 0.0
+        self._last_published_board_token: Optional[Tuple[Any, ...]] = None
+        self._last_latest_write_ts = 0.0
+        self._latest_max_levels = int(os.environ.get("AGY_FEEDER_LATEST_MAX_LEVELS", "80"))
         self._inbound_q_peak = 0
         self._raw_q_peak = 0
 
@@ -378,7 +381,8 @@ class MarketFeederService:
 
     def _book_snapshot(self) -> Dict[str, Any]:
         assert self._feeder is not None
-        book = self._feeder.replica.export_book()
+        max_lv = self._latest_max_levels if self._latest_max_levels > 0 else None
+        book = self._feeder.replica.export_book(max_levels=max_lv)
         now_ms = int(time.time() * 1000)
         board_age_ms = None
         if book.get("board_wall_ms"):
@@ -388,8 +392,21 @@ class MarketFeederService:
     def _publish_latest(self) -> None:
         if self._feeder is None:
             return
+        now_mono = time.monotonic()
+        token_fn = getattr(self._feeder.replica, "board_state_token", None)
+        token = token_fn() if callable(token_fn) else None
+        if (
+            token is not None
+            and token == self._last_published_board_token
+            and (now_mono - self._last_latest_write_ts) < 1.0
+        ):
+            return
         snap = self._book_snapshot()
+        self._last_published_board_token = token
+        self._last_latest_write_ts = now_mono
         book = snap["book"]
+        bids = book.get("bids") or []
+        asks = book.get("asks") or []
         latest = {
             "symbol": self.symbol,
             "wall_ms": snap["now_ms"],
@@ -400,10 +417,12 @@ class MarketFeederService:
             "mid": book.get("mid"),
             "best_bid_size": book.get("best_bid_size"),
             "best_ask_size": book.get("best_ask_size"),
-            "bid_levels": book.get("bid_levels"),
-            "ask_levels": book.get("ask_levels"),
-            "bids": book.get("bids") or [],
-            "asks": book.get("asks") or [],
+            "bid_levels": len(bids),
+            "ask_levels": len(asks),
+            "bid_levels_total": book.get("bid_levels"),
+            "ask_levels_total": book.get("ask_levels"),
+            "bids": bids,
+            "asks": asks,
             "stale": bool(book.get("stale")),
             "awaiting_snapshot": bool(book.get("awaiting_snapshot")),
             "source": "shared_feeder",
